@@ -134,4 +134,6 @@ func raws(a):          # raw <묶음> <크기>: 밉맵까지 들어 있는 RGBA8
 	var t := TexPack.new(); t.images = L; save(t, "res://gen/tex/%s.res" % a[0]); print(a[0], " layers ", L.size())
 func plants():
 	var J: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("%s/export/tree/tree.json" % W)); var d := DataRes.new()
-	d.d = {names = J.names, info = J.info, buf = FileAccess.get_file_as_bytes("%s/export/tree/plants.bin" % W).to_float32_array(), typ = FileAccess.get_file_as_bytes("%s/export/tree/plants.typ" % W)}; save(d, "res://gen/plants.res")
+	d.d = {names = J.names, info = J.info, buf = FileAccess.get_file_as_bytes("%s/export/tree/plants.bin" % W).to_float32_array(), typ = FileAccess.get_file_as_bytes("%s/export/tree/plants.typ" % W)}
+	if FileAccess.file_exists("%s/export/tree/far.bin" % W): d.d.far = FileAccess.get_file_as_bytes("%s/export/tree/far.bin" % W).to_float32_array(); d.d.farn = JSON.parse_string(FileAccess.get_file_as_string("%s/export/tree/far.json" % W))
+	save(d, "res://gen/plants.res")

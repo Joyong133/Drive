@@ -50,7 +50,12 @@ def scene():
     KJ = json.load(open(f'{E}/kit.json')); X['kit'] = {v['id']: (k, v, readbin(f'{E}/kit/{k}.bin')) for k, v in KJ.items()}; G = np.array([[1, 0, 0, 0], [0, 0, -1, 0], [0, 1, 0, 0], [0, 0, 0, 1.]])     # 고도->블렌더
     for q, R in X['inst'].items():
         R = np.concatenate(R); X['inst'][q] = R; d = X['kit'][q][2]; me = mesh(f'k{q}', d['pos'], d['idx'], albedo(d['col'], 'facade'), link=False).data; M = np.tile(np.eye(4), (len(R), 1, 1)); M[:, :3] = R[:, :12].reshape(-1, 3, 4); inst(me, G @ M @ G.T, f'k{q}_', X['bcol'])
-    T = np.load(f'{CACHE}/plants.npz')
+    L = [readbin(f) for f in sorted(glob.glob(f'{E}/far/b_*.bin')) if int(f[-6:-4]) < 12]; P, I, C = cat([(d, np.full((len(d['pos']), 3), .36)) for d in L]); o = mesh('far', P, I, C, link=False); X['bcol'].objects.link(o); d = readbin(f'{E}/far/g.bin'); k = (np.abs(d['pos'][:, :2]) < 1500).all(1)[d['idx']].all(1); X['ground'].append(mesh('farg', d['pos'], d['idx'][k], np.full((len(d['pos']), 3), .13))); X['ground'][-1].visible_camera = False
+    PJ = json.load(open(f'{E}/oprop/place.json')); PD = np.fromfile(f'{E}/oprop/place.dat', '<f4').reshape(-1, 16)      # 차·소품·시계탑: 바닥에 닿은 그림자
+    for nm, (a, n) in PJ.items():
+        if nm in ('tnetn', 'goaln', 'sgoaln') or nm.startswith('ban'): continue
+        d = readbin(f'{E}/oprop/{nm}.bin'); me = mesh('o_' + nm, d['pos'], d['idx'], np.full((len(d['pos']), 3), .22), link=False).data; M = np.tile(np.eye(4), (int(n), 1, 1)); M[:, :3] = PD[int(a):int(a) + int(n), :12].reshape(-1, 3, 4); inst(me, G @ M @ G.T, f'o_{nm}_', X['tcol'])
+    T = np.load(f'{CACHE}/plants.npz'); T = {k: np.concatenate([T[k], np.load(f'{CACHE}/farplants.npz')[k]]) for k in ('t', 'p', 's', 'a')}
     for t, sn in enumerate(trees.SN):
         z = np.load(f'{CACHE}/prox_{sn}.npz'); q = z['q']; n = len(q); P = np.concatenate([q.reshape(-1, 3), z['bv']]); F = np.concatenate([np.stack([np.arange(n) * 4, np.arange(n) * 4 + 1, np.arange(n) * 4 + 2], 1), np.stack([np.arange(n) * 4, np.arange(n) * 4 + 2, np.arange(n) * 4 + 3], 1), z['bi'] + n * 4]); C = np.concatenate([np.tile(z['col'], (n * 4, 1)), np.full((len(z['bv']), 3), .13)]); me = mesh(sn, P, F, C, link=False).data; k = T['t'] == t
         c, w = np.cos(T['a'][k]) * T['s'][k], np.sin(T['a'][k]) * T['s'][k]; M = np.zeros((k.sum(), 4, 4)); M[:, 0, 0] = c; M[:, 0, 1] = -w; M[:, 1, 0] = w; M[:, 1, 1] = c; M[:, 2, 2] = T['s'][k]; M[:, :3, 3] = T['p'][k]; M[:, 3, 3] = 1; inst(me, M, sn, X['tcol'])

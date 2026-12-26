@@ -6,7 +6,7 @@ var sim := {l = Vector2.ZERO, r = Vector2.ZERO, b = {}}                       # 
 var opt := {smooth = true, speed = 1, turn = 0, vig = true, seat = false, vol = 1., q = 0}
 var menu; var lift; var ptr := 1; var beam: MeshInstance3D; var veil: ShaderMaterial; var arc: MultiMeshInstance3D; var ring: MeshInstance3D; var vel := Vector2.ZERO; var fy := 0.; var armed := true; var aiming := false; var goal = null; var gd := {}; var tick_n := 0; var dist := 0.; var vk := 0.; var down := {}; var run := false; var toast: Label3D; var tt := 0.; var lastw := ""; var busy := false; var moved := 0.
 func setup(world, walk, stream, sound):
-	W = world; w = walk; S = stream; sfx = sound; load_opt(); add_child(rig); rig.add_child(cam); cam.near = .06; cam.far = 1800.; cam.position.y = 1.62; cam.fov = 80.
+	W = world; w = walk; S = stream; sfx = sound; load_opt(); add_child(rig); rig.add_child(cam); cam.near = .06; cam.far = 12000.; cam.position.y = 1.62; cam.fov = 80.
 	for i in 2:
 		var a: Array = [hand, aim]
 		for j in 2: var c := XRController3D.new(); c.tracker = ["left_hand", "right_hand"][i]; c.pose = ["grip_pose", "aim_pose"][j]; rig.add_child(c); a[j].append(c)

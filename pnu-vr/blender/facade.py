@@ -173,10 +173,30 @@ def main():
         town(at, KID, out, E if pas else None)
         if not pas: at = at.pack()
     open(f'{E}/inst.dat', 'wb').write(bytes(blob)); json.dump(J, open(f'{E}/bld.json', 'w'), ensure_ascii=False); pickle.dump(bs, open(f'{CACHE}/bld.pkl', 'wb')); pickle.dump(out, open(f'{CACHE}/faclm.pkl', 'wb')); print('inst', ni, 'static tris', nt, 'blob MB', round(len(blob) / 1e6, 2))
+def board(st, p0, p1, nn, z0, z1, dp, r, lm, back=False):
+    """간판 상자. r = signs.rect, 앞면(back 이면 뒷면도)에 그림"""
+    q, u0, v0, u1, v1 = r; mt = m(q); n3 = np.array([*nn, 0]); a, b = np.array([*p0, 0]), np.array([*p1, 0]); z = lambda v: np.array([0, 0, v]); f = n3 * dp; k = [(u0 + .004, v0 + .004)] * 4
+    F = [([a + f + z(z0), b + f + z(z0), b + f + z(z1), a + f + z(z1)], [(u0, v1), (u1, v1), (u1, v0), (u0, v0)]), ([a + f + z(z1), b + f + z(z1), b + z(z1), a + z(z1)], k), ([a + z(z0), b + z(z0), b + f + z(z0), a + f + z(z0)], k), ([a + z(z0), a + f + z(z0), a + f + z(z1), a + z(z1)], k), ([b + f + z(z0), b + z(z0), b + z(z1), b + f + z(z1)], k)]
+    if back: F.append(([b + z(z0), a + z(z0), a + z(z1), b + z(z1)], [(u0, v1), (u1, v1), (u1, v0), (u0, v0)]))
+    st.quads(np.array([x[0] for x in F]), mt, np.array([x[1] for x in F])); st.L[-1][:] = lm
+def shopsigns(st, a, q, nn, nb, z0, H, nf, X, Y, k0, C2, rnd):
+    """길 쪽 벽: 1층 가로 간판, 위층 간판, 돌출 세로 간판"""
+    from signs import rect; ln = np.hypot(*(q - a)); e = (q - a) / ln; w = ln / nb; t = 0; lm = lambda s, k: np.array([(X + (s / w) * C2) / AW, (Y + (k - k0 + .85) * C2) / AH])
+    while t < nb:
+        c = 2 if nb - t >= 2 and rnd.random() < .5 else 1; s0, s1 = t * w + .15, (t + c) * w - .15; h = np.clip((s1 - s0) / 6., .60, .95); W = min(s1 - s0, h * 6.6); s = (s0 + s1) / 2; board(st, a + e * (s - W / 2), a + e * (s + W / 2), nn, z0 + H - .12 - h, z0 + H - .12, .20, rect('h', rnd.randrange(30)), lm(s, 0))
+        for k in range(1, min(nf, 4)):
+            if rnd.random() < (.60, .38, .22)[k - 1]: h2 = .62; W2 = min(s1 - s0, h2 * 6.4); board(st, a + e * (s - W2 / 2), a + e * (s + W2 / 2), nn, z0 + k * H + .06, z0 + k * H + .06 + h2, .12, rect('h', rnd.randrange(30)), lm(s, k))
+        if rnd.random() < .62:
+            sx = s0 - .10; b = a + e * sx; z = z0 + H + .35
+            for j in range(rnd.choice((1, 1, 2, 3))):
+                if z + 1.75 > z0 + nf * H + .6: break
+                board(st, b + nn * .15, b + nn * .73, -e, z, z + 1.74, .17, rect('v', rnd.randrange(16)), lm(sx + .2, 1), True); z += 1.86
+        t += c
 def town(at, KID, out, E):
     """캠퍼스 밖 동네 건물: 윤곽 그대로 LOD1 만"""
     from btable import B as BT; L = layout.get(); D = L['D']; rnd = __import__('random').Random(5); ch = {}; n = 0
     TS = ['brick_red', 'tile_beige', 'granite', 'white80', 'brick_brown', 'tile_white', 'dorm_old', 'granite_bg', 'white60']
+    road = L['regions']['road'].buffer(1.5); shapely.prepare(road)
     for i, (g, p) in enumerate(load('building')):
         if i in BT or not g.intersects(D) or g.area < 25: continue
         g = max(polys(g), key=lambda q: q.area).simplify(.5); g = shapely.geometry.polygon.orient(g, 1.); c = np.array(g.exterior.coords); h = terrain.height(c[:, 0], c[:, 1]); nm = name(p) or ''; nf = p.get('num_floors') or (int(round(p['height'] / 3.4)) if p.get('height') else None) or (rnd.choice((2, 3, 4, 5)) if g.area < 260 else rnd.choice((4, 5, 6, 7)) if g.area < 900 else 5); H = 3.3 if g.area < 900 else 4.2; sn = 'curtain' if 'NC' in nm or '백화점' in nm else rnd.choice(TS)
@@ -186,12 +206,14 @@ def town(at, KID, out, E):
             ln = np.hypot(*(q - a)); 
             if ln < .4: continue
             nb = max(1, int(round(ln / 3.8))); e = (q - a) / ln; nn = np.array([e[1], -e[0]]); fl = nf - kmin; C2 = 8; X, Y = at.get(nb * C2, (fl + 1) * C2); out['walls'].append((i, X, Y, [(a + e * ln * t / nb, a + e * ln * (t + 1) / nb, nn) for t in range(nb)], z0 + kmin * H, H, fl + 1, C2))
+            md = (a + q) / 2; front = ln > 3.2 and road.intersects(LineString([md + nn, md + nn * 9.5])); shop = front and g.area < 1500 and (p.get('infill') or rnd.random() < .8); gmx = terrain.height(np.array([a[0], q[0]]) + nn[0] * .5, np.array([a[1], q[1]]) + nn[1] * .5).max()
+            if shop and gmx < z0 + 1.: shopsigns(st, a, q, nn, nb, z0, H, nf, X, Y, kmin, C2, rnd)
             for t in range(nb):
                 p0, p1 = a + e * ln * t / nb, a + e * ln * (t + 1) / nb; gh = terrain.height(np.array([(p0 + p1)[0] / 2 + nn[0] * .5]), np.array([(p0 + p1)[1] / 2 + nn[1] * .5]))[0]
                 for fi, k in enumerate(range(kmin, nf)):
                     z = z0 + k * H
                     if gh > z + H - .3: continue
-                    s2 = 'curtain' if k == 0 and g.area < 1500 and rnd.random() < .75 else sn; kd = 'blank' if gh > z + 1 or (ln < 2.2) or (k > 0 and rnd.random() < .12) else 'win2' if rnd.random() < .3 and STY[s2].get('ac') and k > 0 else 'win'; K2 = KID[f'{s2}_{kd}']; u = np.array([((X + t * C2) / AW, (Y + fi * C2) / AH), ((X + (t + 1) * C2) / AW, (Y + fi * C2) / AH), ((X + (t + 1) * C2) / AW, (Y + (fi + 1) * C2) / AH), ((X + t * C2) / AW, (Y + (fi + 1) * C2) / AH)])
+                    s2 = 'curtain' if k == 0 and g.area < 1500 and (shop or rnd.random() < .25) else sn; kd = 'blank' if gh > z + 1 or (ln < 2.2) or (k > 0 and rnd.random() < .12) else 'win2' if rnd.random() < .3 and STY[s2].get('ac') and k > 0 else 'win'; K2 = KID[f'{s2}_{kd}']; u = np.array([((X + t * C2) / AW, (Y + fi * C2) / AH), ((X + (t + 1) * C2) / AW, (Y + fi * C2) / AH), ((X + (t + 1) * C2) / AW, (Y + (fi + 1) * C2) / AH), ((X + t * C2) / AW, (Y + (fi + 1) * C2) / AH)])
                     l1.quads(quadgrid(p0, p1, z, z + H)[None], (K2 / 255., rnd.randrange(256) / 255., (6 if k == 0 else 2) / 255., 0), np.array([[(0, 0), (1, 0), (1, 1), (0, 1)]], float)); l1.L[-1][:] = u
             ut = np.array([(X / AW, (Y + fl * C2 + 1) / AH), ((X + nb * C2) / AW, (Y + fl * C2 + 1) / AH), ((X + nb * C2) / AW, (Y + fl * C2 + 4) / AH), (X / AW, (Y + fl * C2 + 4) / AH)]); n3 = np.array([*nn, 0]); A, Q = np.array([*a, 0]), np.array([*q, 0])
             st.quads(quadgrid(a, q, zt, zt + 1.)[None], m(wl, wp), (np.array([[(0, 0), (ln, 0), (ln, 1), (0, 1)]]) / 2.)); st.L[-1][:] = ut; st.quads(np.array([[A + n3 * .05 + [0, 0, zt + 1], Q + n3 * .05 + [0, 0, zt + 1], Q - n3 * .2 + [0, 0, zt + 1], A - n3 * .2 + [0, 0, zt + 1]], [Q - n3 * .2 + [0, 0, zt], A - n3 * .2 + [0, 0, zt], A - n3 * .2 + [0, 0, zt + 1], Q - n3 * .2 + [0, 0, zt + 1]]]), m('concrete_wall', 'offwhite')); st.L[-1][:] = np.tile(ut, (2, 1)); lo = h.min() - 1

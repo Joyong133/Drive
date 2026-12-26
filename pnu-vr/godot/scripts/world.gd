@@ -21,7 +21,7 @@ func stages(all := true) -> Array[Callable]:      # 불러오기를 짧은 단�
 		for f in files("tex"):
 			var n: String = f.get_file().get_basename()
 			if n != "intlm" and n != "pal": L.append(T.bind(n))
-	L.append_array([sky, ground, buildings])
+	L.append_array([sky, ground, faraway, buildings])
 	L.append(func(): trees = preload("res://scripts/trees.gd").new(); add_child(trees); trees.setup(self))
 	L.append(func(): props = preload("res://scripts/props.gd").new(); add_child(props); props.setup(self))
 	inner = preload("res://scripts/interior.gd").new(); add_child(inner); L.append_array(inner.stages(self))
@@ -51,6 +51,12 @@ func ground():
 	if l == null: var i := Image.create(4, 4, false, Image.FORMAT_RGBA8); i.fill(Color(.55, .58, .67, 1)); l = ImageTexture.create_from_image(i)
 	m.set_shader_parameter("lm", l); ground_mat = m
 	for f in files("ground"): inst(load(f), m)
+
+var fm := []
+func faraway():                                    # 캠퍼스 밖: 산, 부산 시가지, 먼 나무
+	if not ResourceLoader.exists("res://gen/far/g.res"): return
+	var g := mat("farg", {t0 = "far_edge", t1 = "far_near", t2 = "far_wide", noise = "noise"}); var b := mat("farb", {env_tex = "env"}); fm = [g, b]
+	for f in files("far"): inst(load(f), g if f.ends_with("/g.res") else b)
 
 # ---------- 건물 외관: 가까우면 LOD0(칸 모듈 인스턴스), 멀면 LOD1(칸 텍스처)
 var bld := {}; var kit := {}; var m0: ShaderMaterial; var m1: ShaderMaterial; var ms: ShaderMaterial; var near := {}

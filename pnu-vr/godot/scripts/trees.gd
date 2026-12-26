@@ -22,6 +22,14 @@ func setup(w):
 		coarse[c].append(f)
 	var am := ArrayMesh.new(); am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, [PackedVector3Array([Vector3(-.5, 0, 0), Vector3(.5, 0, 0), Vector3(.5, 1, 0), Vector3(-.5, 1, 0)]), PackedVector3Array([Vector3.UP, Vector3.UP, Vector3.UP, Vector3.UP]), null, null, PackedVector2Array([Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]), null, null, null, null, null, null, null, PackedInt32Array([0, 1, 2, 0, 2, 3])])
 	for c in coarse: imp[c] = node(am, mt.i, AABB(Vector3(c.x * CELL - 8, 0, c.y * CELL - 8), Vector3(CELL + 16, 260, CELL + 16))); near = {}; fill(imp[c], improws(c))
+	if D.has("far"):                               # 경계 밖 먼 나무(움직이지 않는다)
+		var o := 0
+		for c in D.farn:
+			var b: PackedFloat32Array = D.far.slice(o * 20, (o + int(c)) * 20); o += int(c)
+			if b.is_empty(): continue
+			var bb := AABB(Vector3(b[3], b[7], b[11]), Vector3.ZERO)
+			for i in int(c): bb = bb.expand(Vector3(b[i * 20 + 3], b[i * 20 + 7], b[i * 20 + 11]))
+			fill(node(am, mt.i, bb.grow(22.)), b)
 	for key in D.names.size() * 2:                 # 메시와 노드는 미리 만들어 둔다
 		var nm := "res://gen/tree/%s_%d" % [D.names[key >> 1], key & 1]; var a := []
 		for s in ["l", "b"]:

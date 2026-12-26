@@ -67,6 +67,7 @@ INTERIOR = [
 SETS = dict(ground=GROUND, facade=FACADE, interior=INTERIOR)
 IDX = {s: {m[0]: i for i, m in enumerate(L)} for s, L in SETS.items()}
 SIZE = {s: {m[0]: m[2] for m in L} for s, L in SETS.items()}
+for _i, _n in enumerate(('sign0', 'sign1')): IDX['facade'][_n] = len(FACADE) + _i; SIZE['facade'][_n] = 1.      # 동네 간판(signs.py 가 그린다)
 ALB = {s: {m[0]: m[3]['tint'] for m in L} for s, L in SETS.items()}
 # 페인트 팔레트(곱하기 색, 선형). 0 = 흰색(원본)
 PALETTE = [(1,1,1)]

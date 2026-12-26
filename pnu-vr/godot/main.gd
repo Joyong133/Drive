@@ -28,7 +28,7 @@ func boot():
 func prog(v: float): bar.scale.x = maxf(v, .001); bar.position.x = -.55 * (1. - v)
 func warm():                                      # 셰이더를 미리 한 번씩 그려 둔다(걷다가 멈칫하지 않게)
 	var A := []; A.resize(Mesh.ARRAY_MAX); A[Mesh.ARRAY_VERTEX] = PackedVector3Array([Vector3.ZERO, Vector3(.002, 0, 0), Vector3(0, .002, 0)]); A[Mesh.ARRAY_NORMAL] = PackedVector3Array([Vector3.BACK, Vector3.BACK, Vector3.BACK]); A[Mesh.ARRAY_TEX_UV] = PackedVector2Array([Vector2.ZERO, Vector2.ONE, Vector2.ONE]); A[Mesh.ARRAY_TEX_UV2] = A[Mesh.ARRAY_TEX_UV]; A[Mesh.ARRAY_COLOR] = PackedColorArray([Color.WHITE, Color.WHITE, Color.WHITE]); A[Mesh.ARRAY_CUSTOM0] = PackedFloat32Array([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]); A[Mesh.ARRAY_INDEX] = PackedInt32Array([0, 1, 2, 0, 2, 1]); var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, A, [], {}, Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
-	var M: Array = [W.m0, W.m1, W.ms, W.ground_mat, W.props.mo, W.props.mn] + W.trees.mt.values() + W.inner.mt.values(); var N := []
+	var M: Array = [W.m0, W.m1, W.ms, W.ground_mat, W.props.mo, W.props.mn] + W.fm + W.trees.mt.values() + W.inner.mt.values(); var N := []
 	if W.props.marks.size(): M.append(W.props.marks[0].material_override)
 	for i in M.size():
 		for k in 2:

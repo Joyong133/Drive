@@ -2,7 +2,9 @@
 from common import *
 import vis, trees, cv2
 from PIL import Image
-Z = np.load(f'{CACHE}/plants.npz'); t, P, s, a = Z['t'], Z['p'], Z['s'], Z['a']; n = len(t); J = json.load(open(f'{WORK}/export/tree/tree.json')); H = np.array([J['info'][k]['H'] for k in trees.SN]); W = np.array([J['info'][k]['W'] for k in trees.SN])
+Z = np.load(f'{CACHE}/plants.npz'); t, P, s, a = Z['t'], Z['p'], Z['s'], Z['a']
+if os.path.exists(f'{CACHE}/farplants.npz'): Y = np.load(f'{CACHE}/farplants.npz'); t, P, s, a = [np.concatenate([u, Y[k]]) for u, k in ((t, 't'), (P, 'p'), (s, 's'), (a, 'a'))]      # 경계 바로 밖 나무
+n = len(t); J = json.load(open(f'{WORK}/export/tree/tree.json')); H = np.array([J['info'][k]['H'] for k in trees.SN]); W = np.array([J['info'][k]['W'] for k in trees.SN])
 Q = P + np.c_[np.zeros((n, 2)), H[t] * s * .72]; S = vis.sun(Q); K = vis.sky(Q); low = np.isin(t, [trees.SN.index('hedge1'), trees.SN.index('shrub1')]); G = np.ones(n)
 f = f'{WORK}/export/ground_lm.png'
 if os.path.exists(f):

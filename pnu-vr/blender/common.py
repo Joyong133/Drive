@@ -19,7 +19,10 @@ def tolocal(g): return shapely.transform(shape(g) if isinstance(g, dict) else g,
 def load(typ):
     """[(geometry(local m), props)]"""
     fs = json.load(open(f'{DATA}/ov_{typ}.geojson'))['features']
-    return [(tolocal(f['geometry']), f['properties']) for f in fs]
+    r = [(tolocal(f['geometry']), f['properties']) for f in fs]
+    if typ == 'building' and os.path.exists(f'{DATA}/infill.json'): r += infill()      # 뒤에 붙이므로 기존 번호는 그대로
+    return r
+def infill(): return [(Polygon(q['c']), dict(num_floors=q['n'], infill=True)) for q in json.load(open(f'{DATA}/infill.json'))]
 def polys(g):
     if g is None or g.is_empty: return []
     if g.geom_type == 'Polygon': return [g]
