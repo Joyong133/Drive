@@ -133,6 +133,19 @@ def build(b, at, KID, out):
         w = b.wings[wi]; X, Y = rects[wi]
         def f(p): s, t = w.st(p); return np.stack([(X + 1 + np.clip(s, 0, w.L) * 2) / AW, (Y + 1 + np.clip(t, 0, w.W) * 2) / AH], -1)
         return f
+    def edge(f, u2, low, L):
+        """기단(땅 밑까지) + 난간벽"""
+        low = zt if low is None else low; gmin = min(f['g'], f['g2'], *terrain.height(np.array([f['p0'][0], f['p1'][0]]), np.array([f['p0'][1], f['p1'][1]])), cutz(f['p0']), cutz(f['p1'])) - .5
+        if gmin < low and not b.wings[f['w']].pas:                    # 기단
+            q = quadgrid(f['p0'], f['p1'], gmin, low); d = L; uv = np.array([(d, gmin), (d + f['w_'], gmin), (d + f['w_'], low), (d, low)]) / 2.6; h = np.clip((low - gmin) / H, 0, 1); fr = b.floors.index(int(round((low - b.z0) / H))) if low < zt - .1 else nf
+            st.quads(q[None], m('granite_wall', 'grey'), uv[None]); st.L[-1][:] = u2(fr + 1 - h, fr + 1); 
+            if low - gmin < 3: q2 = q.copy(); off = np.array([*f['n'], 0]) * .05
+        if f.get('only'): return                      # 필로티 옆벽에는 난간이 없다
+        # 난간벽
+        q = quadgrid(f['p0'], f['p1'], zt, zt + PAR); uv = np.stack([np.array([0, f['w_'], f['w_'], 0]) + L, np.array([0, 0, PAR, PAR])], 1) / kit.SIZE['facade'][wl]
+        st.quads(q[None], m(wl, wp) if not S.get('curtain') else m('panel_alu', 'white'), uv[None]); st.L[-1][:] = u2(nf + 1, nf + 1.3); e = (f['p1'] - f['p0']) / f['w_']; n3 = np.array([*f['n'], 0])
+        ext = .06; a, c = np.array([*f['p0'], 0]), np.array([*f['p1'], 0]); top = zt + PAR
+        st.quads(np.array([[a + n3 * ext + [0, 0, top], c + n3 * ext + [0, 0, top], c - n3 * .26 + [0, 0, top + .02], a - n3 * .26 + [0, 0, top + .02]], [a + n3 * ext + [0, 0, top - .09], c + n3 * ext + [0, 0, top - .09], c + n3 * ext + [0, 0, top], a + n3 * ext + [0, 0, top]], [c - n3 * .2 + [0, 0, zt], a - n3 * .2 + [0, 0, zt], a - n3 * .2 + [0, 0, top], c - n3 * .2 + [0, 0, top]]]), m('concrete_wall', 'offwhite') if wl != 'corrugated' else m('metal_paint', 'grey')); st.L[-1][:] = np.tile(u2(nf + 1.05, nf + 1.25), (3, 1))
     for R in runs:
         X, Y = at.get(len(R) * CELL, (nf + 2) * CELL); L = 0.
         if R[0].get('only'): pasr.append((X, Y, R))
@@ -152,17 +165,16 @@ def build(b, at, KID, out):
                 if k in f.get('thru', ()): f['kd'].pop(k); continue            # 옆 날개로 뚫린 자리
                 inst.setdefault(KID[nm], []).append(np.r_[B.ravel(), (X + bi * CELL) / 4, (Y + (fi + 1) * CELL) / 4, code, sd + (2048 if bw < 3 else 0)])
                 q = quadgrid(f['p0'], f['p1'], z, z + H); l1.quads(q[None], ((KID[nm]) / 255., (sd % 256) / 255., code / 255., 0), np.array([[(0, 0), (1, 0), (1, 1), (0, 1)]], float), L=u2(fi + 1, fi + 2)[None].reshape(1, 4, 2) if False else None); l1.L[-1][:] = u2(fi + 1, fi + 2)
-            low = zt if low is None else low; gmin = min(f['g'], f['g2'], *terrain.height(np.array([f['p0'][0], f['p1'][0]]), np.array([f['p0'][1], f['p1'][1]])), cutz(f['p0']), cutz(f['p1'])) - .5
-            if gmin < low and not b.wings[f['w']].pas:                    # 기단
-                q = quadgrid(f['p0'], f['p1'], gmin, low); d = L; uv = np.array([(d, gmin), (d + f['w_'], gmin), (d + f['w_'], low), (d, low)]) / 2.6; h = np.clip((low - gmin) / H, 0, 1); fr = b.floors.index(int(round((low - b.z0) / H))) if low < zt - .1 else nf
-                st.quads(q[None], m('granite_wall', 'grey'), uv[None]); st.L[-1][:] = u2(fr + 1 - h, fr + 1); 
-                if low - gmin < 3: q2 = q.copy(); off = np.array([*f['n'], 0]) * .05
-            if f.get('only'): L += f['w_']; continue                      # 필로티 옆벽에는 난간이 없다
-            # 난간벽
-            q = quadgrid(f['p0'], f['p1'], zt, zt + PAR); uv = np.stack([np.array([0, f['w_'], f['w_'], 0]) + L, np.array([0, 0, PAR, PAR])], 1) / kit.SIZE['facade'][wl]
-            st.quads(q[None], m(wl, wp) if not S.get('curtain') else m('panel_alu', 'white'), uv[None]); st.L[-1][:] = u2(nf + 1, nf + 1.3); e = (f['p1'] - f['p0']) / f['w_']; n3 = np.array([*f['n'], 0])
-            ext = .06; a, c = np.array([*f['p0'], 0]), np.array([*f['p1'], 0]); top = zt + PAR
-            st.quads(np.array([[a + n3 * ext + [0, 0, top], c + n3 * ext + [0, 0, top], c - n3 * .26 + [0, 0, top + .02], a - n3 * .26 + [0, 0, top + .02]], [a + n3 * ext + [0, 0, top - .09], c + n3 * ext + [0, 0, top - .09], c + n3 * ext + [0, 0, top], a + n3 * ext + [0, 0, top]], [c - n3 * .2 + [0, 0, zt], a - n3 * .2 + [0, 0, zt], a - n3 * .2 + [0, 0, top], c - n3 * .2 + [0, 0, top]]]), m('concrete_wall', 'offwhite') if wl != 'corrugated' else m('metal_paint', 'grey')); st.L[-1][:] = np.tile(u2(nf + 1.05, nf + 1.25), (3, 1)); L += f['w_']
+            edge(f, u2, low, L); L += f['w_']
+    for f in b.fx:                                                         # 자투리 벽
+        cl = CELL if f['w_'] > 1.2 else 8; X, Y = at.get(cl, (nf + 2) * cl); walls.append((b.id, X, Y, [(f['p0'], f['p1'], f['n'])], b.z0 + (b.kmin - 1) * H, H, nf + 2, cl)); low = None; A = kit.piece(b.style, f['w_']); e = (f['p1'] - f['p0']) / f['w_']
+        u2 = lambda r0, r1: np.array([(X / AW, (Y + r0 * cl) / AH), ((X + cl) / AW, (Y + r0 * cl) / AH), ((X + cl) / AW, (Y + r1 * cl) / AH), (X / AW, (Y + r1 * cl) / AH)])
+        for fi, k in enumerate(b.floors):
+            z = b.z0 + k * H; w = b.wings[f['w']]
+            if not w.here(k) or w.pas and k < min(w.vf) or f['g'] > z + H - .25 or f['ks'] and k not in f['ks']: continue
+            low = z if low is None else low; p = A['pos']; n = A['nrm']; Q = np.c_[f['p0'] + np.outer(p[:, 0], e) - np.outer(p[:, 1], f['n']), z + p[:, 2] * H / BH]; st.add(Q, np.c_[np.outer(n[:, 0], e) - np.outer(n[:, 1], f['n']), n[:, 2]], A['uv'], A['idx'], A['col'], np.c_[(X + np.clip(p[:, 0] / f['w_'], 0, 1) * cl) / AW, (Y + (fi + 1 + p[:, 2] / BH) * cl) / AH])
+            kb = KID[f'{b.style}_blank']; l1.quads(quadgrid(f['p0'], f['p1'], z, z + H)[None], (kb / 255., 7 / 255., 0, 0), np.array([[(0, 0), (f['w_'] / 4, 0), (f['w_'] / 4, 1), (0, 1)]], float)); l1.L[-1][:] = u2(fi + 1, fi + 2)
+        if not f['ks']: edge(f, u2, low, 0.)
     rf = m('roof_green') if b.style not in ('factory', 'curtain', 'glass_lib', 'hq', 'gym', 'stone', 'inmun') else m('roof_grey')
     done = Polygon()
     for wi, w in enumerate(b.wings):

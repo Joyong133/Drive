@@ -137,7 +137,28 @@ def assign(b, L, seg, tree, allpoly):
         if all(W[i].bands[0][0] == 'one' for i in comp[ci]) and len(W) > 1 and not any(b.comp[e['f']['w']] == ci for e in b.doors):
             c3 = [(abs(b.z0 + k * H - f['g2'] - .2) - f['w_'] * .1, id(f), f, k) for f in b.fb if b.comp[f['w']] == ci and f['w_'] > 2.2 for k in b.floors if here(b, f, k) and -.5 < b.z0 + k * H - f['g2'] < 1.6]
             if c3: r = min(c3); b.doors.append(dict(f=r[2], k=r[3], main=False))
-    fixed(b, rnd); corelinks(b); rooms(b, rnd); through(b); return b
+    fixed(b, rnd); corelinks(b); rooms(b, rnd); through(b); b.fx = gaps(b); return b
+def gaps(b):
+    """윤곽선에서 벽 칸이 덮지 않는 자투리(옆 날개에 절반 넘게 가린 칸은 통째로 빠진다). 바깥 면만 있으면 되므로 b.fb 와 따로 둔다"""
+    R = []; W = b.wings; F = [f for f in b.fb if not f.get('only')]
+    for P in polys(b.poly.buffer(.25, join_style=2).buffer(-.25, join_style=2)):          # 날개 사이 50 cm 아래 틈은 양 끝을 막는다
+        P = shapely.geometry.polygon.orient(P.simplify(.02))
+        for r in [P.exterior, *[i for i in P.interiors if Polygon(i).area > 2]]:
+            c = np.array(r.coords)
+            for a, e in zip(c[:-1], c[1:]):
+                l = np.hypot(*(e - a)); d = (e - a) / l; N = np.array([d[1], -d[0]]); I = []; v = 0.
+                for f in F:
+                    if np.dot(f['n'], N) > .95 and abs(np.dot(f['p0'] - a, N)) < .25 and abs(np.dot(f['p1'] - a, N)) < .25: I.append((*sorted((np.dot(f['p0'] - a, d), np.dot(f['p1'] - a, d))), f))
+                def free(lo, hi, J):                                    # [lo, hi] 에서 J 가 덮지 않는 구간
+                    v = lo; r = []
+                    for s, t, _ in sorted(J, key=lambda q: q[0]) + [(hi, hi, None)]:
+                        if min(s, hi) - v > .015: r.append((v, min(s, hi)))
+                        v = max(v, t)
+                    return r
+                for ks, J in [(None, free(0., l, I))] + [(f['thru'], free(max(s, 0.), min(t, l), [q for q in I if q[2] is not f])) for s, t, f in I if f.get('thru')]:       # 통로로 비운 칸이 옆 날개보다 넓으면 남는 만큼
+                    for v, s in J:
+                        p0, p1 = a + d * v, a + d * s; m = (p0 + p1) / 2; D = [w.poly.exterior.distance(Point(m)) + (.1 if w.pas else 0) for w in W]; h = terrain.height(*(m + np.outer((.6, 1.6), N)).T); R.append(dict(w=int(np.argmin(D)), side=-1, p0=p0, p1=p1, n=N, w_=float(s - v), g=float(h[0]), g2=float(h[1]), ks=ks))
+    return R
 def here(b, f, k):
     """외벽 칸 f 가 층 k 에 있는가(필로티)"""
     w = b.wings[f['w']]; return k in w.vf if f.get('only') else w.here(k)

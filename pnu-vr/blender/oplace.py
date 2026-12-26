@@ -100,8 +100,9 @@ def marks(dr):
     return XW, segs, node
 # ---------------------------------------------------------------- 주차
 CARW = [('car0', .40), ('car1', .36), ('car2', .16), ('car3', .08)]; CH = dict(car0=(.90, 2.35), car1=(.93, 2.30), car2=(.80, 1.80), car3=(.99, 2.55)); COLP = [.27, .20, .13, .14, .07, .04, .04, .03, .03, .02, .02, .01]
+FOOTP = unary_union([g for g, c, sc, w, f, n in L['segs'] if c not in CAR and sc != 'crosswalk']).buffer(.5); shapely.prepare(FOOTP)       # 보행로 한가운데: 차를 세우지 않는다
 def carat(x, y, a, kinds=('road',), p=1., frac=.9):
-    k = rs.choice(4, p=[w for _, w in CARW]); nm = CARW[k][0]; return put(nm, x, y, a + rs.normal(0, .02), CH[nm], kinds, c2=float(rs.choice(12, p=COLP)), tilt=True, pad=.02, frac=frac)
+    k = rs.choice(4, p=[w for _, w in CARW]); nm = CARW[k][0]; a += rs.normal(0, .02); c2 = float(rs.choice(12, p=COLP)); return not FOOTP.intersects(rect(x, y, a, *CH[nm])) and put(nm, x, y, a, CH[nm], kinds, c2=c2, tilt=True, pad=.02, frac=frac)
 def parking(dr, segs):
     drv = unary_union([g.buffer(2.7, cap_style=2) for g, c, sc, w, f, n in segs]); ns = nc = 0; done = []
     def stall(q, fill=.7, dis=False):

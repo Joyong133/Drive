@@ -56,10 +56,15 @@ cd ..; tools/build_meshopt.sh; tools/build_engine.sh android; tools/setup_androi
 - 구획 순서와 모양은 `layout.py`. 캠퍼스 밖에서 동네 건물이 9 m 안에 없는 'block'(콘크리트 마당)은 `infill.wild` 가 숲이나 풀밭으로 바꾸고, `plant.py` 가 나무를 따로 뽑아 더한다(기존 나무 자리는 그대로).
 - `ground.spikes` 가 길을 파고드는 30 cm 아래 가시와 구획 사이의 가는 포장 띠를 이웃에 넘긴다. 남겨 두면 연석이 길을 가로지르거나 흙길 가장자리에 흰 선이 생긴다.
 - 먼 땅(`far.py`)은 건물에서 26 m 안만 시가지로 칠한다.
+- `ground.splat`: 잔디·마른 풀·숲·흙은 경계선 없이 정점마다 섞는다. `ground.skirts`: 높이가 다른 구획이 만나는 자리에는 옆면을 세운다(없으면 땅 밑이 비쳐 흰 선으로 보인다).
+- 계단(`ground.flights`, `stairs`): 꺾이는 곳에서 끊고 평평한 참을 넣는다. 지그재그 계단은 폭 2.4 m, 나머지는 4 m.
+- 나무를 다시 심으면(`plant.py`) 벽 조명과 어긋난다. 길을 고친 뒤에는 `plant.py clear` 로 길 가운데 선 나무만 옮기고 높이를 맞춘다.
+- 지도에 다리로 적혀 있지만 땅에서 떨어지지 않는 길 하나(-257, -130)는 `common.flags` 에서 보통 길로 바꾼다.
 
 ## 외벽
 - 벽 = 층 x 칸(약 4 m) 격자. 칸 모듈 181종(22가지 양식)을 MultiMesh 로 놓는다(가까이). 멀리서는 평면 + 구운 칸 질감.
 - 인스턴스 값: (라이트맵 x/4, y/4, 방 번호, 난수). 난수에 2048 을 더하면 2.6 m 모듈. 방 번호 = 종류 + 16 x 칸 순서 + 64 x (칸 수 - 1).
+- 옆 날개에 절반 넘게 가린 칸은 놓지 않는다. 그 자리에 남는 자투리와 통로로 비운 칸의 나머지는 `slots.gaps` 가 찾아 `kit.piece` 민벽으로 막는다(`b.fx`, 바깥 면만).
 - 유리: 환경 반사 + 창 너머 방 그림(`winview.py` 가 실제 방 모듈을 창밖에서 찍는다, 19장). 가까운 메시와 먼 메시가 같은 난수를 써서 불 켜진 창이 바뀌지 않는다.
 - 정점 색: r = 층 A, g = 층 B, b = 섞는 비율, a = 팔레트. 외벽에서 r = 255 는 유리.
 
@@ -82,6 +87,8 @@ cd ..; tools/build_meshopt.sh; tools/build_engine.sh android; tools/setup_androi
 
 ## 시험
 - `godot --headless --xr-mode off --path godot --script res://tools/walktest.gd`: 바깥문, 계단, 방문을 전부 걸어서 지나가 본다(`-- map` 을 붙이면 못 닿는 칸 그림).
+- `blender/ways.py 길.json` 다음 `godot/tools/outwalk.gd -- 길.json`: 지도의 모든 길과 계단을 양쪽으로 걸어 본다. 건물을 뚫는 길(9.7, 346.3)과 (-225, 491), 지하차도 입구 둘, (442, -206)은 막힘으로 나오는 게 정상.
+- `blender/qa_out.py 20000 100 1`: 야외 바닥의 구멍 찾기. 끝에 `하늘` 을 붙이면 하늘이 비치는 곳만, `벽` 을 붙이면 외벽에 뚫린 틈을 찾는다.
 - `godot/tools/sim.gd`: 헤드셋 없이 진짜 앱을 돌려 걷고, 누르고, 사진을 찍는다.
 - `godot/tools/boottest.gd`: 로딩 단계별 시간. `blender/qa.py`: 벽 틈 검사(동시에 두 개 돌리지 말 것).
 - `godot/tools/xrtest.gd`: 가짜 헤드셋(Monado `monado-service`, `SIMULATED_ENABLE=1`)에서 진짜 앱을 XR 모드로 돌려 두 눈 화면을 찍는다.

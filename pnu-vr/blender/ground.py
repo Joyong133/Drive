@@ -359,7 +359,7 @@ def stairs(ch, L, met):
             lo = min(float(height(*a)), float(height(*b)), z) - .4; mb.face([(*a, lo), (*b, lo), (*b, z), (*a, z)], c2, np.array([b[1] - a[1], a[0] - b[0], 0.]) / l)
     print('계단 참', len(rest), '곳', round(ar, 1), 'm2'); return info
 def bridges(L, met):
-    mb = met.setdefault('bridges', MB()); out = []
+    mb = met.setdefault('bridges', MB()); out = []; other = unary_union([g.buffer(w / 2 + .3) for g, c, sc, w, f, n in L['segs'] if not {'is_bridge', 'is_tunnel'} & set(f)]); shapely.prepare(other)
     for g, p, w in L['bridge']:
         if not g.within(L['D']): continue
         for ln in lines(g):
@@ -369,7 +369,7 @@ def bridges(L, met):
             z = np.maximum(z, gnd + .05) if not foot else z
             d = np.gradient(c, axis=0); d /= np.hypot(d[:, 0], d[:, 1])[:, None]; n = np.stack([-d[:, 1], d[:, 0]], 1)
             top = 'asphalt' if not foot else 'granite'; s = t * ln.length; th = .35 if foot else .9
-            deck = gnd < z - .4
+            deck = gnd < z - .4; cut = {sg: shapely.contains_xy(other, *((c[:-1] + c[1:]) / 2 + (n[:-1] + n[1:]) / 2 * sg * (W / 2 + .15)).T) & ~deck[:-1] & ~deck[1:] for sg in (-1, 1)}       # 땅에서 다른 길과 만나는 데는 난간을 끊는다
             for i in range(m - 1):
                 a0, a1 = c[i] - n[i] * W / 2, c[i] + n[i] * W / 2; b0, b1 = c[i + 1] - n[i + 1] * W / 2, c[i + 1] + n[i + 1] * W / 2
                 u0, u1 = s[i] / GS[top], s[i + 1] / GS[top]
@@ -377,6 +377,9 @@ def bridges(L, met):
                 if foot: continue
                 for sg in (-1, 1):                       # 방호벽 + 측면
                     o0, o1 = sg * W / 2, sg * (W / 2 + .3); P = lambda j, o, dz: (*(c[j] + n[j] * o), z[j] + dz); nn = np.array([*n[i], 0.]) * sg; cc = col('concrete')
+                    if cut[sg][i]: mb.face([P(i, o0, -th), P(i + 1, o0, -th), P(i + 1, o0, .02), P(i, o0, .02)], cc, nn); continue
+                    for j, k_ in ((i, i - 1), (i + 1, i + 1)):                # 끊긴 자리와 양 끝의 마구리
+                        if not 0 <= k_ < m - 1 or cut[sg][k_]: mb.face([P(j, o0, -th), P(j, o1, -th), P(j, o1, .55), P(j, o0, .55)], cc, np.array([*d[j], 0.]) * (1 if k_ > i or j > i else -1))
                     mb.face([P(i, o0, 0), P(i + 1, o0, 0), P(i + 1, o0, .55), P(i, o0, .55)], cc, -nn)
                     mb.face([P(i, o1, -th), P(i + 1, o1, -th), P(i + 1, o1, .55), P(i, o1, .55)], cc, nn)
                     mb.face([P(i, o0, .55), P(i + 1, o0, .55), P(i + 1, o1, .55), P(i, o1, .55)], cc, (0, 0, 1.))
@@ -388,7 +391,12 @@ def bridges(L, met):
                     for i in range(m - 1): mb.cyl(e[i] - [0, 0, .12], e[i + 1] - [0, 0, .12], .12, stl, 6)
                     rail(mb, e, 1.15, .03, 1.0, stl)
             else:
-                for sg in (-1, 1): rail(mb, np.c_[c + n * sg * (W / 2 + .15), z + .55], .5, .03, 2.0)
+                for sg in (-1, 1):
+                    q = np.c_[c + n * sg * (W / 2 + .15), z + .55]; s0 = None
+                    for i in range(m):
+                        on = i < m - 1 and not cut[sg][i]
+                        if on and s0 is None: s0 = i
+                        if not on and s0 is not None: rail(mb, q[s0:i + 1], .5, .03, 2.0); s0 = None
                 idx = np.nonzero(deck)[0]                # 아치 교각
                 if len(idx) > 2:
                     for j in idx[len(idx) // 3:: max(1, len(idx) // 3)][:2]:

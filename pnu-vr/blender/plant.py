@@ -81,7 +81,7 @@ def clear():
         k = SN[t[i]]; dl = float(shapely.distance(allw, shapely.Point(x, y)))
         if k == 'cedar1' and dl < J[k]['R'] * s[i] * .85 + 1.2: t[i] = SN.index('meta1'); s[i] *= .92; sw += 1
         elif k in ('maple1', 'mapler1') and dl < J[k]['R'] * s[i] * .6 + .8: t[i] = SN.index('cherry1'); sw += 1
-    import gridz; h = terrain.height(P[:, 0], P[:, 1]); q = gridz.hz(P[:, 0], P[:, 1]); h = np.where(np.abs(q - h) < 4, np.minimum(q, h + .3), h) + np.where(small, .12, .02); ch = np.hypot(*(P[:, :2] - z['p'][:, :2]).T) > .01; P[ch, 2] = h[ch]
+    import gridz; h = terrain.height(P[:, 0], P[:, 1]); q = gridz.hz(P[:, 0], P[:, 1]); h = np.where(np.abs(q - h) < 4, np.minimum(q, h + .3), h) + np.where(small, .12, .02); P[:, 2] = h
     np.savez(f'{CACHE}/plants.npz', t=t[keep], p=P[keep], s=s[keep], a=a[keep]); print('길을 막던 나무: 옮김', mv, '뺌', rm, '종류 바꿈', sw, '남은 수', int(keep.sum()))
 if __name__ == '__main__':
     if sys.argv[1:] != ['clear']: main()

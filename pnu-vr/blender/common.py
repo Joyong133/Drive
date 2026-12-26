@@ -45,6 +45,7 @@ X0, X1, Y0, Y1 = -560.0, 560.0, -440.0, 560.0   # 상세 지형 범위
 def flags(p):
     s = set()
     for r in p.get('road_flags') or []: s |= set(r.get('values') or [])
+    if p.get('id') == 'ac205336-911a-4a1e-a430-9a73eae6bf9f': s.discard('is_bridge')          # 자료에는 다리지만 땅에서 한 번도 떨어지지 않는 길(-257, -130): 난간이 본길을 막아 그냥 길로 만든다
     return s
 def level(p):
     v = [r.get('value') for r in p.get('level_rules') or [] if r.get('value') is not None]

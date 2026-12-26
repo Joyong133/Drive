@@ -152,6 +152,12 @@ def bay(sn, kind):
         trim(k, S, bw < 3, bw, kind in ('win', 'win2'))
     elif 'fins' in S: trim(k, S, bw < 3, bw)
     k.inner(fcu=kind in ('win', 'win2') and not cw and min([h[2] for h in k.holes] + [9]) > .72); return k
+def piece(sn, w):
+    """폭 w m 의 민벽 한 층(바깥 면만). 옆 날개에 걸려 칸을 못 놓은 자투리 자리"""
+    S = STY[sn]; k = K(w); l, p = S['wall']; bh = bandhole(S, w)
+    for z0, z1, l_, p_ in [(BH - bh, BH, *S['band'][:2]), (0, BH - bh, l, p)] if bh else [(0, BH, l, p)]: s = SIZE['facade'][l_]; q = np.array([(0, 0, z0), (w, 0, z0), (w, 0, z1), (0, 0, z1)], float); k.o.face(q, m(l_, p_), (0, -1, 0), np.stack([q[:, 0] / s, q[:, 2] / BH * max(1, round(BH / s))], 1))
+    if not S.get('curtain'): trim(k, S if w > .6 else {a: b for a, b in S.items() if a != 'col'}, True, w)
+    return k.o.arrays()
 KINDS = ('win', 'win2', 'blank', 'small', 'stair', 'corr', 'door', 'cdoor', 'main')
 def allkit():
     R = []
