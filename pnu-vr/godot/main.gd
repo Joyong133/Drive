@@ -1,9 +1,60 @@
 extends Node3D
+## 시작: XR 켜기 -> 불러오기 화면 -> 월드 조립(짧은 단계로) -> 셰이더 예열 -> 정문에서 시작
+const World = preload("res://scripts/world.gd"); const Walk = preload("res://scripts/walk.gd"); const Stream = preload("res://scripts/stream.gd"); const Sfx = preload("res://scripts/sfx.gd"); const Player = preload("res://scripts/player.gd")
+var W; var w; var S; var sfx; var P; var xr; var live := false; var ready_done := false; var o0: XROrigin3D; var c0: XRCamera3D; var L: Node3D; var bar: MeshInstance3D; var env0: WorldEnvironment; var ql := 1.; var n := 0; var slow := 0; var hold := 0.; signal booted
 func _ready():
-	var o := XROrigin3D.new(); add_child(o)
-	var c := XRCamera3D.new(); o.add_child(c)
-	var xr := XRServer.find_interface("OpenXR")
-	if xr and xr.is_initialized(): get_viewport().use_xr = true
-	var m := MeshInstance3D.new(); m.mesh = BoxMesh.new(); m.position = Vector3(0, 1, -2); add_child(m)
-	var l := DirectionalLight3D.new(); l.rotation = Vector3(-.8, .5, 0); add_child(l)
-	print("PNU boot ok")
+	xr = XRServer.find_interface("OpenXR"); live = xr != null and xr.is_initialized(); Engine.physics_ticks_per_second = 10; loading()
+	if live: get_viewport().use_xr = true; DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED); xr.session_begun.connect(begun)
+	await get_tree().process_frame; await get_tree().process_frame; boot()
+func begun():
+	var r: Array = xr.get_available_display_refresh_rates()
+	if r.has(72.0): xr.display_refresh_rate = 72.0
+	xr.set_cpu_level(OpenXRInterface.PERF_SETTINGS_LEVEL_SUSTAINED_HIGH); xr.set_gpu_level(OpenXRInterface.PERF_SETTINGS_LEVEL_SUSTAINED_HIGH)
+func loading():
+	o0 = XROrigin3D.new(); c0 = XRCamera3D.new(); add_child(o0); o0.add_child(c0); c0.position.y = 1.6; env0 = WorldEnvironment.new(); var e := Environment.new(); e.background_mode = Environment.BG_COLOR; e.background_color = Color(.012, .022, .05); env0.environment = e; add_child(env0); L = Node3D.new(); add_child(L); L.position = Vector3(0, 1.6, -2.4)
+	var f := FontFile.new(); f.data = load("res://gen/ui.res").d.fb; var y := .22
+	for s in [["부산대학교", 110, Color.WHITE], ["VR 캠퍼스", 64, Color(.62, .78, 1.)], ["캠퍼스를 짓고 있어요", 34, Color(.6, .66, .76)]]: var l := Label3D.new(); l.font = f; l.text = s[0]; l.font_size = s[1]; l.pixel_size = .0022; l.outline_size = 0; l.modulate = s[2]; l.position.y = y; L.add_child(l); y -= .001 * s[1] * 1.5 + .06
+	for i in 2: var q := MeshInstance3D.new(); var m := QuadMesh.new(); m.size = Vector2(1.1, .018); q.mesh = m; var s := StandardMaterial3D.new(); s.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; s.albedo_color = [Color(.12, .16, .25), Color(.25, .6, 1.)][i]; q.material_override = s; q.position = Vector3(0, -.36, .002 * i); L.add_child(q); bar = q
+	bar.scale.x = .001
+func boot():
+	var t0 := Time.get_ticks_msec(); W = World.new(true); W.visible = false; add_child(W); var G: Array[Callable] = W.stages(); var i := 0; var t := Time.get_ticks_msec(); var worst := 0
+	while i < G.size():
+		var a := Time.get_ticks_msec(); G[i].call(); i += 1; worst = maxi(worst, Time.get_ticks_msec() - a)
+		if Time.get_ticks_msec() - t > 30: prog(float(i) / G.size() * .9); await get_tree().process_frame; t = Time.get_ticks_msec()
+	w = Walk.new(); w.setup(W.inner); await get_tree().process_frame; S = Stream.new(); add_child(S); S.setup(W, w); sfx = Sfx.new(); add_child(sfx); sfx.setup(); S.sfx = sfx; await get_tree().process_frame
+	P = Player.new(); add_child(P); P.xr = live; P.setup(W, w, S, sfx); sfx.vol = P.opt.vol; o0.current = true; c0.current = true; prog(.94); await warm(); prog(.98)
+	var s: Array = w.N.spots.gate; var q := Vector2(s[0], s[1]); w.place(q, w.ground(q, 27.)); S.settle(Vector3(q.x, w.foot + 1.6, -q.y)); prog(1.); await get_tree().process_frame
+	P.rig.current = true; P.cam.current = true; P.cam.position = c0.position; P.cam.basis = c0.basis; P.veil.set_shader_parameter("fade", 1.); P.put(q, w.foot, s[2]); env0.queue_free(); L.queue_free(); o0.queue_free(); W.visible = true; await get_tree().process_frame; await get_tree().process_frame; ready_done = true; P.fade(0., .8); print("boot ", Time.get_ticks_msec() - t0, " ms, stages ", G.size(), ", longest ", worst, " ms"); booted.emit()
+func prog(v: float): bar.scale.x = maxf(v, .001); bar.position.x = -.55 * (1. - v)
+func warm():                                      # 셰이더를 미리 한 번씩 그려 둔다(걷다가 멈칫하지 않게)
+	var A := []; A.resize(Mesh.ARRAY_MAX); A[Mesh.ARRAY_VERTEX] = PackedVector3Array([Vector3.ZERO, Vector3(.002, 0, 0), Vector3(0, .002, 0)]); A[Mesh.ARRAY_NORMAL] = PackedVector3Array([Vector3.BACK, Vector3.BACK, Vector3.BACK]); A[Mesh.ARRAY_TEX_UV] = PackedVector2Array([Vector2.ZERO, Vector2.ONE, Vector2.ONE]); A[Mesh.ARRAY_TEX_UV2] = A[Mesh.ARRAY_TEX_UV]; A[Mesh.ARRAY_COLOR] = PackedColorArray([Color.WHITE, Color.WHITE, Color.WHITE]); A[Mesh.ARRAY_CUSTOM0] = PackedFloat32Array([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]); A[Mesh.ARRAY_INDEX] = PackedInt32Array([0, 1, 2, 0, 2, 1]); var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, A, [], {}, Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
+	var M: Array = [W.m0, W.m1, W.ms, W.ground_mat, W.props.mo, W.props.mn] + W.trees.mt.values() + W.inner.mt.values(); var N := []
+	if W.props.marks.size(): M.append(W.props.marks[0].material_override)
+	for i in M.size():
+		for k in 2:
+			var g: GeometryInstance3D
+			if k: var u := MultiMesh.new(); u.transform_format = MultiMesh.TRANSFORM_3D; u.use_colors = true; u.use_custom_data = true; u.mesh = m; u.instance_count = 1; u.set_instance_transform(0, Transform3D.IDENTITY); u.set_instance_color(0, Color.WHITE); u.set_instance_custom_data(0, Color(0, 0, 0, 0)); g = MultiMeshInstance3D.new(); g.multimesh = u
+			else: g = MeshInstance3D.new(); g.mesh = m
+			g.material_override = M[i]; g.custom_aabb = AABB(Vector3(-1, -1, -1), Vector3(2, 2, 2)); L.add_child(g); g.position = Vector3(-.5 + i * .04, -.42 - k * .01, .01); N.append(g)
+		if i % 3 == 2: await get_tree().process_frame
+	for i in 3: await get_tree().process_frame
+	for g in N: g.queue_free()
+func _process(dt: float):
+	if not ready_done:
+		if live and c0 and is_instance_valid(L): var f := -c0.global_basis.z; f.y = 0.; f = f.normalized() if f.length() > .3 else Vector3.FORWARD; var to := c0.global_position + f * 2.4; L.position = L.position.lerp(to, 1. - exp(-dt * 3.)); L.look_at(L.position * 2. - Vector3(c0.global_position.x, L.position.y, c0.global_position.z))
+		return
+	dt = minf(dt, .06); P.tick(dt); S.tick(P.cam.global_position, dt); sfx.mix(1. if w.mode != w.OUT else 0., dt); quality(dt)
+func quality(dt: float):                          # 프레임이 자꾸 밀리면 보이는 거리를 줄인다
+	if P.opt.q == 1: ql = 1.
+	elif P.opt.q == 2: ql = .55
+	elif live and not P.busy:
+		n += 1; hold -= dt
+		if dt > .0205: slow += 1
+		if n >= 144:
+			if slow > 20 and ql > .45 and hold <= 0.: ql -= .15; hold = 4.
+			elif slow < 2 and ql < 1. and hold < -40.: ql += .1; hold = 4.
+			n = 0; slow = 0
+	S.q = ql
+func _notification(what):
+	if what == NOTIFICATION_APPLICATION_PAUSED and sfx: AudioServer.set_bus_mute(0, true)
+	elif what == NOTIFICATION_APPLICATION_RESUMED: AudioServer.set_bus_mute(0, false)

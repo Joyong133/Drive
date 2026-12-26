@@ -3,15 +3,18 @@ extends Node3D
 ## 좌표 표는 블렌더 기준(동, 북), 화면은 고도 기준(x, 높이, -북).
 var W; var mod: Dictionary; var bld: Dictionary; var dat: PackedFloat32Array; var mt := {}; var ms := {}; var info := {}; var fl := {}; var queue: Array[Callable] = []; var budget := 2.0
 const R_VIS := 26.; const R_ROOM := 9.
-func setup(w):
-	W = w; var d: Dictionary = load("res://gen/inter.res").d; mod = d.mod; bld = d.bld; dat = d.dat; info = w.bld
-	var L: Array[Image] = []
-	for b in load("res://gen/tex/intlm.res").d.pages:
+var lmp: Array[Image] = []
+func setup(w): for s in stages(w): s.call()
+func stages(w) -> Array[Callable]:
+	var L: Array[Callable] = [func(): W = w; var d: Dictionary = load("res://gen/inter.res").d; mod = d.mod; bld = d.bld; dat = d.dat; info = w.bld]; var P: Array = load("res://gen/tex/intlm.res").d.pages
+	for b in P: L.append(func():
 		var im := Image.new(); im.load_webp_from_buffer(b); im.convert(Image.FORMAT_R8)
-		for q in 2: L.append(im.get_region(Rect2i(0, 1024 * q, 1024, 1024)))
-	var lm := Texture2DArray.new(); lm.create_from_images(L); var p := {ta = "interior_a", tn = "interior_n", da = "dec_a", lm = lm}
-	for n in ["inner", "front", "panel", "corr", "prop", "leaf"]: mt[n] = w.mat("int_" + n, p)
-	p.zmode = 1.; mt.stair = w.mat("int_inner", p); mt.pane = w.mat("int_pane", {env_tex = "env"})
+		for q in 2: lmp.append(im.get_region(Rect2i(0, 1024 * q, 1024, 1024))))
+	L.append(func():
+		var lm := Texture2DArray.new(); lm.create_from_images(lmp); lmp = []; var p := {ta = "interior_a", tn = "interior_n", da = "dec_a", lm = lm}
+		for n in ["inner", "front", "panel", "corr", "prop", "leaf"]: mt[n] = w.mat("int_" + n, p)
+		p.zmode = 1.; mt.stair = w.mat("int_inner", p); mt.pane = w.mat("int_pane", {env_tex = "env"}); var s := ShaderMaterial.new(); s.shader = load("res://shaders/ctl.gdshader"); s.set_shader_parameter("lit", 0.); s.set_shader_parameter("col", Color(.17, .17, .18)); mt.dark = s)
+	return L
 func mesh(n: String) -> Mesh:
 	if not ms.has(n): var f := "res://gen/int/%s.res" % n; ms[n] = load(f) if ResourceLoader.exists(f) else null
 	return ms[n]
@@ -42,15 +45,15 @@ func floor_on(b: String, k: int, now := false):
 	var R = bld[b].floors.get(str(k))
 	if R == null: return null
 	var n := Node3D.new(); add_child(n); var z := zof(b, k); var H := float(info[b].H); var bb: AABB = info[b].aabb; bb.position.y = z - .4; bb.size.y = H + .8; bb = bb.grow(.5)
-	var F := {n = n, R = R, b = b, k = k, z = z, H = H, bb = bb, rooms = {}, halls = {}, t = Time.get_ticks_msec(), doors = [], leaf = {}, row = int(bld[b].row)}; fl[key] = F; var jobs: Array[Callable] = []
-	if R.has("mesh"): jobs.append(func(): var c := MeshInstance3D.new(); c.mesh = load("res://gen/int/c_%s_%d.res" % [b, k]); c.material_override = mt.corr; c.position.y = z; c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.add_child(c))
+	var F := {n = n, R = R, b = b, k = k, z = z, H = H, bb = bb, rooms = {}, halls = {}, t = Time.get_ticks_msec(), doors = [], leaf = {}, row = int(bld[b].row)}; fl[key] = F; shutvis(b, k, false); var jobs: Array[Callable] = []
+	if R.has("mesh"): jobs.append(func(): var c := MeshInstance3D.new(); c.mesh = mesh("c_%s_%d" % [b, k]); c.material_override = mt.corr; c.position.y = z; c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.add_child(c))
 	for g in R.g: jobs.append(func(): group(g, bb, n))
 	jobs.append(func(): doors(F))
 	for j in jobs:
 		if now: j.call()
 		else: queue.append(func(): if is_instance_valid(n): j.call())
 	return F
-func floor_off(key: String): fl[key].n.queue_free(); fl.erase(key)
+func floor_off(key: String): var F = fl[key]; F.n.queue_free(); fl.erase(key); shutvis(F.b, F.k, true)
 func room_on(F: Dictionary, i: int):
 	if F.rooms.has(i): return
 	var r = F.R.rooms[i]; var n := Node3D.new(); F.n.add_child(n); F.rooms[i] = n; var bb := box_of(r.q, F.z, F.z + F.H)
@@ -88,6 +91,27 @@ func doors(F: Dictionary):
 		if nm in ["g", "x"]: var P: PackedFloat32Array = G[nm].duplicate(); for q in range(0, P.size(), 20): P[q + 16] = 1. if nm == "x" else 0.
 		if nm in ["g", "x"]: F.leaf[nm + "_p"] = mmi(mesh("l_" + nm + "_p"), mt.pane, G[nm], bb, F.n); F.leaf[nm + "_p"].multimesh.set_meta("ext", nm == "x")
 	for D in F.doors: move_door(F, D)
+func shut(b: String) -> Node3D:                    # 안을 아직 안 불러왔을 때 보이는 닫힌 바깥문
+	var n := Node3D.new(); add_child(n)
+	for ks in bld[b].floors:
+		var F := {row = 0}; var R = bld[b].floors[ks]; var B := PackedFloat32Array(); var Q := PackedFloat32Array(); var z := zof(b, int(ks))
+		for d in R.doors:
+			if int(d[8]) != 3: continue
+			var ox := v3([d[2], d[3]], 0.); var iy := v3([d[4], d[5]], 0.); var D := {c = v3(d, z), ox = ox, iy = iy, w = float(d[6]), ty = 3, t = 0.}; var c: Vector3 = D.c + iy * 1.1 + Vector3(0, 1.45, 0); var s: float = D.w + 1.6
+			for g in [-1, 1]: B.append_array(leafrow(D, ["x", 0, g, D.w / 2. / .95, D.w / 2.], F))
+			Q.append_array([ox.x * s, 0, -iy.x, c.x, 0, 2.9, 0, c.y, ox.z * s, 0, -iy.z, c.z, 1., 1., 1., 1., 0, 0, 0, 0])
+		if B.is_empty(): continue
+		var h := Node3D.new(); h.name = "k%s" % ks; n.add_child(h); var bb: AABB = info[b].aabb.grow(2.); mmi(mesh("l_x"), mt.leaf, B, bb, h); var P := B.duplicate()
+		for i in range(16, P.size(), 20): P[i] = 1.
+		mmi(mesh("l_x_p"), mt.pane, P, bb, h); mmi(quad(), mt.dark, Q, bb, h); h.visible = not fl.has("%s:%s" % [b, ks])
+	return n
+var _q: ArrayMesh
+func quad() -> Mesh:
+	if _q == null: _q = ArrayMesh.new(); _q.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, [PackedVector3Array([Vector3(-.5, -.5, 0), Vector3(.5, -.5, 0), Vector3(.5, .5, 0), Vector3(-.5, .5, 0)]), PackedVector3Array([Vector3.BACK, Vector3.BACK, Vector3.BACK, Vector3.BACK]), null, null, null, null, null, null, null, null, null, null, PackedInt32Array([0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2])])
+	return _q
+func shutvis(b: String, k: int, on: bool):
+	var B: Dictionary = info[b]
+	if B.has("shut") and is_instance_valid(B.shut) and B.shut.has_node("k%d" % k): B.shut.get_node("k%d" % k).visible = on
 func leafxf(D: Dictionary, L: Array) -> Transform3D:
 	var s: int = L[2]; var X: Vector3 = D.ox * -s; var Y: Vector3 = D.iy; var o: Vector3 = D.c + D.ox * (s * float(D.w) / 2.); var f := smoothstep(0., 1., float(D.t))
 	if D.ty >= 3: o -= X * (f * float(L[4]) * .93); o += Y * (.03 * f)
@@ -119,7 +143,7 @@ func refresh(F: Dictionary, p: Vector3, all := false):       # 층 F 에서 보�
 		var r = F.R.rooms[i]; var J: Dictionary = mod[r.m]; var c := (Vector2(r.q[0][0], r.q[0][1]) + Vector2(r.q[2][0], r.q[2][1])) * .5; var d := c.distance_to(q); var on: bool = i == here or (int(J.vis) == 1 and d < R_VIS) or (all and d < R_ROOM)
 		if not on:
 			for D in F.doors:
-				if D.ty < 3 and D.room == int(r.num) and D.t > .001 and inside_quad(r.q, Vector2(D.c.x + D.iy.x * .5, -(D.c.z + D.iy.z * .5))): on = true; break
+				if D.ty < 3 and D.room == int(r.num) and (D.t > .001 or D.get("pre", false)) and inside_quad(r.q, Vector2(D.c.x + D.iy.x * .5, -(D.c.z + D.iy.z * .5))): on = true; break
 		if on: room_on(F, i)
 		elif F.rooms.has(i): room_off(F, i)
 	for i in F.R.halls.size():
@@ -140,8 +164,15 @@ func cab_at(b: String, e: int, y: float) -> Dictionary:       # 칸 하나를 (�
 	var key := "%s:%d" % [b, e]; var q = bld[b].evs[e]
 	if not cab.has(key):
 		var X := v3(q.X, 0.).normalized(); var Y := v3(q.Y, 0.).normalized(); var o := v3(q.O, 0.) + v3(q.X, 0.) * 2. + Y * .17; var r := int(bld[b].row)
-		var n := mmi(mesh("l_cab"), mt.leaf, PackedFloat32Array([X.x, 0, -Y.x, 0, X.y, 1, -Y.y, 0, X.z, 0, -Y.z, 0, 1., 1., 1., 1., r, 0., .34, 0.]), AABB(Vector3(-2, -1, -2), Vector3(4, 4, 4)), self); cab[key] = {n = n, o = o, X = X, Y = Y, y = y, b = b, e = e}
+		var n := mmi(mesh("l_cab"), mt.leaf, PackedFloat32Array([X.x, 0, -Y.x, 0, X.y, 1, -Y.y, 0, X.z, 0, -Y.z, 0, 1., 1., 1., 1., r, 0., .34, 0.]), AABB(Vector3(-2, -1, -2), Vector3(4, 4, 4)), self); var L := PackedFloat32Array(); for s in 2: L.append_array([X.x, 0, -Y.x, 0, X.y, 1, -Y.y, 0, X.z, 0, -Y.z, 0, 1., 1., 1., 1., r, 0., .34, 0.])
+		cab[key] = {n = n, o = o, X = X, Y = Y, y = y, b = b, e = e, d = mmi(mesh("l_e"), mt.leaf, L, AABB(Vector3(-2, -1, -2), Vector3(4, 4, 4)), n), t = -1.}
 	cab[key].y = y; cab[key].n.position = cab[key].o + Vector3(0, y, 0); return cab[key]
+func cab_doors(b: String, e: int, t: float):          # 칸 안쪽 문 두 짝
+	var c = cab.get("%s:%d" % [b, e])
+	if c == null or c.t == t: return
+	c.t = t; var f := smoothstep(0., 1., t)
+	for i in 2:
+		var s := -1. if i == 0 else 1.; var X: Vector3 = c.X * -s; c.d.multimesh.set_instance_transform(i, Transform3D(Basis(X, Vector3.UP, -c.Y), c.X * (s * .475 * (1. + .95 * f)) + c.Y * -.03))
 func preview_at(p: Vector3):
 	for key in fl.keys(): floor_off(key)
 	var a := locate(p); print("  at ", a)

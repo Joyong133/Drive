@@ -20,6 +20,9 @@ func _init():
 		"lm": lmpages()
 		"inter": inter()
 		"oplace": oplace()
+		"nav": nav()
+		"ui": packs("ui", ["b.ttf", "r.ttf", "map.webp"], ["fb", "fr", "map"])
+		"sfx": packs("sfx", Array(DirAccess.get_files_at("%s/export/sfx" % W)), [])
 		"noise": save(noise(), "res://gen/tex/noise.res")
 	print("import ", a, " ", Time.get_ticks_msec() - t, " ms"); quit()
 func astc(im: Image, q8 := true) -> Image:
@@ -94,6 +97,15 @@ func inter():
 	var M: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("%s/export/int/int.json" % W)); var J: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("%s/export/int/inter.json" % W)); var d := DataRes.new()
 	for b in J.values(): for f in b.floors.values(): f.seg = PackedFloat32Array(f.seg)
 	d.d = {mod = M, bld = J, dat = FileAccess.get_file_as_bytes("%s/export/int/inter.dat" % W).to_float32_array()}; save(d, "res://gen/inter.res")
+func packs(n: String, F: Array, K: Array):       # 파일을 그대로 묶음
+	var d := DataRes.new(); var m := {}
+	for i in F.size(): m[K[i] if K.size() else F[i].get_basename()] = FileAccess.get_file_as_bytes("%s/export/%s/%s" % [W, n, F[i]])
+	d.d = m; save(d, "res://gen/%s.res" % n); print(n, " ", m.size())
+func nav():           # 걷기 데이터
+	var o := "%s/export/nav/" % W; var J: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(o + "nav.json")); var f := FileAccess.get_file_as_bytes(o + "nav.bin"); var d := DataRes.new(); var A = J.arrays; J.erase("arrays")
+	for k in A:
+		var b := f.slice(int(A[k][0]), int(A[k][0]) + int(A[k][1])); J[k + "_"] = b if k == "fur" else b.to_int32_array() if k in ["ss", "si", "cs", "ci", "bi", "fs", "fi"] else b.to_float32_array()
+	J.hw = FileAccess.get_file_as_bytes(o + "h.webp"); d.d = J; save(d, "res://gen/nav.res")
 func oplace():        # 야외 소품: {이름: [시작, 개수]}, 20 float 행, 상자
 	var o := "%s/export/oprop/" % W; var J: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(o + "place.json")); var f := FileAccess.get_file_as_bytes(o + "place.dat").to_float32_array(); var b := PackedFloat32Array(); var x := {}
 	for i in f.size() / 16: b.append_array(f.slice(i * 16, i * 16 + 12)); b.append_array([1., 1., 1., 1.]); b.append_array(f.slice(i * 16 + 12, i * 16 + 16))

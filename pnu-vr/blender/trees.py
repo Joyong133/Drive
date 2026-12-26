@@ -181,11 +181,11 @@ def skeleton(P, H, cb, kind, tr, r):
     return S
 def tree(sn, lod=0):
     lf, bk, H, cb, R, kind, n, sz, tr, sd = SP[sn]; r = np.random.RandomState(sd); P = crown(H, cb, R, kind, n, r); S = skeleton(P, H, cb, kind, tr, r); bark = MB(); leaf = MB(); ctr = np.array([0, 0, cb + (H - cb) * .42]); ext = np.array([R, R, (H - cb) * .55]) + .3
-    cb_ = (bk / 255., 1., 0., 0.); tl = BARK[bk][1]; mn = .020 if lod == 0 else .040
+    cb_ = (bk / 255., 1., 0., 0.); tl = BARK[bk][1]; mn = .020 if lod == 0 else sorted([q.max() for _, q in S], reverse=True)[:34][-1] if S and kind not in ('bush', 'hedge') else 9.       # 멀리: 굵은 가지 34개만
     sw = lambda z: min(1., max(0, (z - cb) / (H - cb + .1))) * .4
     for p, q in S:
         if q.max() < mn: continue
-        if lod: p, q = (p[::len(p) - 1], q[::len(q) - 1]) if len(p) < 7 else (p[::3], q[::3])
+        if lod: p, q = (p[::len(p) - 1], q[::len(q) - 1]) if len(p) < 7 or q.max() < .1 else (p[::3], q[::3])
         tube(bark, p, q, (10 if q.max() > .1 else 6 if q.max() > .05 else 4) if lod == 0 else (6 if q.max() > .1 else 3), cb_, sw, 1 / tl)
     if kind not in ('bush', 'hedge', 'culm') and lod == 0:       # 뿌리 퍼짐
         for i in range(5): a = i * 1.257 + r.rand(); d = C(np.cos(a), np.sin(a), 0); bark.cyl(d * tr * .55 + [0, 0, .32], d * tr * 2.1 + [0, 0, -.12], tr * .50, (*cb_[:2], 0., 0.), 6, tr * .22, caps=False, us=1 / tl)

@@ -160,6 +160,10 @@ def fields(dr):
                 if ft: x, y = q(s * a, 0); f = face(-u * s); ln(arc(q(s * a, 0), -u * s, v, 6., -np.pi / 2, np.pi / 2, 18), WH, .07); put('sgoal', x, y, f, (1.6, .6), force=True, off=(0, .55)); put('sgoaln', x, y, f)
                 else: ln([q(s * a, -2.45), q(s * (a - 5.8), -2.45), q(s * (a - 5.8), 2.45), q(s * a, 2.45)], WH, .06); ln(arc(q(s * (a - 1.6), 0), -u * s, v, 6.75, -1.25, 1.25, 20), WH, .06); x, y = q(s * (a - 1.2), 0); put('hoopo', x, y, face(-u * s), (.4, 1.), force=True, off=(0, 1.))
             if ft: fence(g.buffer(1.0))
+_DF = []
+def doorfront():
+    if not _DF: _DF.append(unary_union([ground.rectp(x, y, nx, ny, -w / 2 - .5, w / 2 + .5, 0, 5) for x, y, nx, ny, w, *_ in ground.doors()]))
+    return _DF[0]
 def fence(P, gap=3.4):
     """둘레 철망. 한 변마다 출입구 하나"""
     for p in polys(P.simplify(.4)):
@@ -171,7 +175,7 @@ def fence(P, gap=3.4):
             for k in range(n):
                 if n > 4 and k == n // 2: continue
                 m = a + d * (k + .5) * w; q = rect(*m, 0, .2, .2)
-                if L['wings'].intersects(q) or R['road'].intersects(q): continue
+                if L['wings'].intersects(q) or R['road'].intersects(q) or doorfront().intersects(rect(*m, float(np.arctan2(d[1], d[0])), w / 2, .3)): continue
                 h = hz(*(m - d * w / 2)), hz(*(m + d * w / 2)); z = float(max(h[0][0], h[1][0])); f = float(np.arctan2(d[1], d[0])); [put(nm, *m, f, z=z - .02) for nm in ('fencep', 'fencen')]; stamp(rect(*m, f, w / 2, .15))
 # ---------------------------------------------------------------- 길가 시설
 WALK = ('walk', 'apron', 'pave', 'grass', 'grass2', 'block', 'forest'); PAVE = ('walk', 'apron', 'pave', 'block')

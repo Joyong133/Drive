@@ -10,6 +10,11 @@ boot_splash/bg_color=Color(0.02, 0.05, 0.12, 1)
 boot_splash/show_image=false
 config/icon="res://icon.png"
 
+[compression]
+
+formats/zstd/compression_level=19
+formats/zstd/long_distance_matching=true
+
 [display]
 
 window/size/viewport_width=1280

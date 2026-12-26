@@ -1,18 +1,17 @@
 extends Node3D
-## 야외 소품과 노면 표시. 종류마다 MultiMesh 하나, 걸어가면서 가까운 것만 담는다.
-const CELL := 32.
-var D: Dictionary; var buf: PackedFloat32Array; var T := []; var last := Vector3(1e9, 0, 0); var mo: ShaderMaterial; var mn: ShaderMaterial; var marks := []; var full := 1.
+## 야외 소품과 노면 표시. 종류마다 MultiMesh 하나(차는 LOD1 하나 더), 걸어가면서 가까운 칸만 담는다.
+var D: Dictionary; var T := []; var last := Vector3(1e9, 0, 0); var lq := 1.; var mo: ShaderMaterial; var mn: ShaderMaterial; var marks := []; var jobs: Array[Callable] = []; const STEP := 5.
 # 종류별 보이는 거리(없으면 크기로 계산)
 const FAR := {arch = 900., clockt = 700., gatep = 500., floodl = 600., lampA = 190., lampB = 120., bus = 260., plate = 130., totem = 110., busstop = 200., goal = 200., flag0 = 240., flag1 = 240., flag2 = 240., goaln = 60., sgoaln = 45., tnetn = 60., fencen = 95., fencep = 130., tnet = 110.}
 func setup(w):
-	D = load("res://gen/oplace.res").d; buf = D.buf; var p := {ta = "interior_a", tn = "interior_n", od = "odec_a", env_tex = "env"}; mo = w.mat("oprop", p); mn = w.mat("onet", p)
+	D = load("res://gen/oplace.res").d; var buf: PackedFloat32Array = D.buf; var p := {ta = "interior_a", tn = "interior_n", od = "odec_a", env_tex = "env"}; mo = w.mat("oprop", p); mn = w.mat("onet", p)
 	for n in D.idx:
-		var q = D.idx[n]; var bb: Array = D.box[n]; var sz := maxf(maxf(bb[3] - bb[0], bb[4] - bb[1]), bb[5] - bb[2]); var far: float = FAR.get(n, clampf(sz * 42., 38., 150.)); var c := {}
+		var q = D.idx[n]; var bb: Array = D.box[n]; var sz := maxf(maxf(bb[3] - bb[0], bb[4] - bb[1]), bb[5] - bb[2]); var far: float = FAR.get(n, clampf(sz * 42., 38., 150.)); var car: bool = n.begins_with("car"); var cs := 8. if car else clampf(far / 6., 6., 32.); var c := {}
 		for i in range(int(q[0]), int(q[0]) + int(q[1])):
-			var k := Vector2i(floori(buf[i * 20 + 3] / CELL), floori(buf[i * 20 + 11] / CELL))
-			if not c.has(k): c[k] = PackedInt32Array()
-			c[k].append(i)
-		var t := {n = n, far = far, c = c, L = [], net = n in ["goaln", "sgoaln", "tnetn", "fencen"], near = 26. if n.begins_with("car") else 1e9}; T.append(t)
+			var r := buf.slice(i * 20, i * 20 + 20); var k := Vector2i(floori(r[3] / cs), floori(r[11] / cs)); var v := Vector3(r[3], r[7], r[11])
+			if not c.has(k): c[k] = [PackedFloat32Array(), v, v]
+			c[k][0].append_array(r); c[k][1] = v.min(c[k][1]); c[k][2] = v.max(c[k][2])
+		T.append({n = n, far = far, c = c, L = [], net = n in ["goaln", "sgoaln", "tnetn", "fencen"], near = 26. if car else 1e9, sz = sz})
 	if DirAccess.dir_exists_absolute("res://gen/mark"):
 		var m = w.mat("mark", {od = "odec_a", noise = "noise", env_tex = "env"}); m.set_shader_parameter("lm", w.ground_mat.get_shader_parameter("lm")); m.render_priority = -1
 		for f in w.files("mark"): var i = w.inst(load(f), m, self); i.visibility_range_end = 230.; marks.append(i)
@@ -23,25 +22,25 @@ func node(t: Dictionary, l: int) -> MultiMeshInstance3D:
 	return t.L[l]
 func put(t: Dictionary, l: int, b: PackedFloat32Array, bb: AABB):
 	if b.is_empty() and (t.L.size() <= l or t.L[l] == null): return
-	var i := node(t, l); i.multimesh.custom_aabb = bb; i.multimesh.instance_count = b.size() / 20; i.visible = b.size() > 0
-	if b.size(): i.multimesh.buffer = b
-func update(p: Vector3, force := false):
-	if not force and Vector2(p.x - last.x, p.z - last.z).length() < 5.: return
-	last = p
-	for t in T:
-		var far: float = t.far * full; var a := PackedFloat32Array(); var b := PackedFloat32Array(); var n := ceili(far / CELL); var c0 := Vector2i(floori(p.x / CELL), floori(p.z / CELL)); var lo := Vector3(1e9, 1e9, 1e9); var hi := -lo
-		var S = t.c.keys() if t.c.size() < (2 * n + 1) * (2 * n + 1) else null
-		if S == null:
-			S = []
-			for i in range(-n, n + 1):
-				for j in range(-n, n + 1): if t.c.has(c0 + Vector2i(i, j)): S.append(c0 + Vector2i(i, j))
-		for k in S:
-			if absi(k.x - c0.x) > n or absi(k.y - c0.y) > n: continue
-			for i in t.c[k]:
-				var q := Vector3(buf[i * 20 + 3], buf[i * 20 + 7], buf[i * 20 + 11]); var d := Vector2(q.x - p.x, q.z - p.z).length()
-				if d > far: continue
-				lo = lo.min(q); hi = hi.max(q)
-				if d < t.near: a.append_array(buf.slice(i * 20, i * 20 + 20))
-				else: b.append_array(buf.slice(i * 20, i * 20 + 20))
-		var bb := AABB(lo, hi - lo).grow(14.) if hi.x > -1e8 else AABB(); put(t, 0, a, bb)
-		if t.near < 1e8: put(t, 1, b, bb)
+	var i := node(t, l); var c := b.size() / 20; i.visible = c > 0
+	if i.multimesh.instance_count != c: i.multimesh.instance_count = c
+	if c: i.multimesh.custom_aabb = bb; i.multimesh.buffer = b
+func one(t: Dictionary, p: Vector3, q: float):
+	var far: float = t.far * (q if t.far < 400. else 1.); var a := PackedFloat32Array(); var b := PackedFloat32Array(); var la := Vector3(1e9, 1e9, 1e9); var ha := -la; var lb := la; var hb := ha
+	for k in t.c:
+		var c = t.c[k]; var lo: Vector3 = c[1]; var hi: Vector3 = c[2]; var d := Vector2(maxf(maxf(lo.x - p.x, p.x - hi.x), 0.), maxf(maxf(lo.z - p.z, p.z - hi.z), 0.)).length()
+		if d > far: continue
+		if d < t.near: a.append_array(c[0]); la = la.min(lo); ha = ha.max(hi)
+		else: b.append_array(c[0]); lb = lb.min(lo); hb = hb.max(hi)
+	put(t, 0, a, AABB(la, ha - la).grow(t.sz + 1.) if a.size() else AABB())
+	if t.near < 1e8: put(t, 1, b, AABB(lb, hb - lb).grow(t.sz + 1.) if b.size() else AABB())
+func want(p: Vector3, q := 1.):
+	if jobs.size():
+		var t := Time.get_ticks_usec()
+		while jobs.size() and Time.get_ticks_usec() - t < 250: jobs.pop_front().call()
+	elif Vector2(p.x - last.x, p.z - last.z).length() > STEP or absf(q - lq) > .04:
+		last = p; lq = q
+		for t in T: jobs.append(one.bind(t, p, q))
+func update(p: Vector3, _force := false, q := 1.):
+	jobs.clear(); last = p; lq = q
+	for t in T: one(t, p, q)

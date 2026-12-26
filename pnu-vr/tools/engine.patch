@@ -1,3 +1,16 @@
+diff --git a/core/io/resource_format_binary.cpp b/core/io/resource_format_binary.cpp
+index 2b251da..441dea0 100644
+--- a/core/io/resource_format_binary.cpp
++++ b/core/io/resource_format_binary.cpp
+@@ -2107,7 +2107,7 @@ Error ResourceFormatSaverBinaryInstance::save(const String &p_path, const Ref<Re
+ 	if (p_flags & ResourceSaver::FLAG_COMPRESS) {
+ 		Ref<FileAccessCompressed> fac;
+ 		fac.instantiate();
+-		fac->configure("RSCC");
++		fac->configure("RSCC", Compression::MODE_ZSTD, 1 << 20); // 큰 블록: 훨씬 잘 눌린다
+ 		f = fac;
+ 		err = fac->open_internal(p_path, FileAccess::WRITE);
+ 	} else {
 diff --git a/drivers/gles3/rasterizer_scene_gles3.cpp b/drivers/gles3/rasterizer_scene_gles3.cpp
 index bf41012..f05f6a2 100644
 --- a/drivers/gles3/rasterizer_scene_gles3.cpp

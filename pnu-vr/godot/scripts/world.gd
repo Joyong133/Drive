@@ -13,10 +13,30 @@ var trees
 var inner
 var props
 var ground_mat: ShaderMaterial
-func _init():
-	sky(); ground(); buildings(); trees = preload("res://scripts/trees.gd").new(); add_child(trees); trees.setup(self)
-	if ResourceLoader.exists("res://gen/oplace.res"): props = preload("res://scripts/props.gd").new(); add_child(props); props.setup(self)
-	if ResourceLoader.exists("res://gen/inter.res"): inner = preload("res://scripts/interior.gd").new(); add_child(inner); inner.setup(self)
+func _init(staged := false):
+	if not staged: for s in stages(false): s.call()
+func stages(all := true) -> Array[Callable]:      # 불러오기를 짧은 단계로 나눈 것(all: 메시까지 전부 미리)
+	var L: Array[Callable] = []
+	if all:
+		for f in files("tex"):
+			var n: String = f.get_file().get_basename()
+			if n != "intlm" and n != "pal": L.append(T.bind(n))
+	L.append_array([sky, ground, buildings])
+	L.append(func(): trees = preload("res://scripts/trees.gd").new(); add_child(trees); trees.setup(self))
+	L.append(func(): props = preload("res://scripts/props.gd").new(); add_child(props); props.setup(self))
+	inner = preload("res://scripts/interior.gd").new(); add_child(inner); L.append_array(inner.stages(self))
+	if all:
+		for d in ["int", "kit", "oprop"]:
+			var F := files(d)
+			for i in range(0, F.size(), 24): L.append(pre.bind(d, F.slice(i, i + 24)))
+	return L
+var keep := []
+func pre(d: String, F: Array):
+	for f in F:
+		var n: String = f.get_file().get_basename(); var m = load(f)
+		if d == "int": inner.ms[n] = m
+		elif d == "kit": kit[n] = m
+		else: keep.append(m)
 func sky():
 	var e := Environment.new(); e.background_mode = Environment.BG_SKY; e.sky = Sky.new(); e.sky.sky_material = mat("sky", {tex = "sky"}); e.sky.radiance_size = Sky.RADIANCE_SIZE_32; e.ambient_light_source = Environment.AMBIENT_SOURCE_DISABLED; e.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	var w := WorldEnvironment.new(); w.environment = e; add_child(w)
@@ -46,16 +66,27 @@ func buildings():
 func kitmesh(n: String) -> Mesh:
 	if not kit.has(n): kit[n] = load("res://gen/kit/%s.res" % n)
 	return kit[n]
-func lod0(b: Dictionary, on: bool):
+var queue: Array[Callable] = []
+func lod0(b: Dictionary, on: bool, now := true):
 	if on == b.has("mm"): return
-	b.lod1.visible = not on
 	if not on:
+		b.lod1.visible = true
 		for x in b.mm: x.queue_free()
-		b.erase("mm"); return
-	b.mm = []
+		b.erase("mm")
+		if b.has("shut"): b.shut.queue_free(); b.erase("shut")
+		return
+	var L := []; b.mm = L; var left := [b.inst.size()]; var bid = b.get("id", bld.find_key(b)); b.id = bid
+	if inner: b.shut = inner.shut(bid)
 	for g in b.inst:
-		var m := MultiMesh.new(); m.transform_format = MultiMesh.TRANSFORM_3D; m.use_colors = true; m.use_custom_data = true; m.mesh = kitmesh(g[0]); m.instance_count = g[1].size() / 20; m.buffer = g[1]; m.custom_aabb = b.aabb.grow(1.)
-		var i := MultiMeshInstance3D.new(); i.multimesh = m; i.material_override = m0; i.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(i); b.mm.append(i)
+		var j := func():
+			if b.get("mm") != L: return            # 그 사이 꺼졌다
+			var m := MultiMesh.new(); m.transform_format = MultiMesh.TRANSFORM_3D; m.use_colors = true; m.use_custom_data = true; m.mesh = kitmesh(g[0]); m.instance_count = g[1].size() / 20; m.buffer = g[1]; m.custom_aabb = b.aabb.grow(1.)
+			var i := MultiMeshInstance3D.new(); i.multimesh = m; i.material_override = m0; i.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; i.visible = false; add_child(i); L.append(i); left[0] -= 1
+			if left[0] == 0:
+				b.lod1.visible = false
+				for q in L: q.visible = true
+		if now: j.call()
+		else: queue.append(j)
 func preview_at(p: Vector3): 
 	for b in bld.values(): var c := p.clamp(b.aabb.position, b.aabb.end); lod0(b, c.distance_to(p) < 70.)
 	trees.update(p, true)
