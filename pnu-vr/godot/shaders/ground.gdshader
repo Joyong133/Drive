@@ -16,7 +16,7 @@ void fragment() {
 	vec3 vd = wp - CAMERA_POSITION_WORLD; float dist = length(vd); vd /= dist; vec3 N = normalize(wn);
 	vec3 a = texture(ta, vec3(UV, la.x)).rgb; vec3 q = texture(tn, vec3(UV, la.x)).rgb; float w = COLOR.b;
 	vec4 m1 = texture(noise, wp.xz * 0.021); vec4 m2 = texture(noise, wp.xz * 0.0047 + 0.37);
-	if (w > 0.01) { vec3 a2 = texture(ta, vec3(UV.yx * 0.83 + 0.31, la.y)).rgb; vec3 q2 = texture(tn, vec3(UV.yx * 0.83 + 0.31, la.y)).rgb; float k = smoothstep(0.0, 1.0, clamp((w - 0.5) * 2.2 + 0.5 + (dot(a2 - a, vec3(1.2))) + (m1.g - 0.5) * 1.4, 0.0, 1.0)); a = mix(a, a2, k); q = mix(q, q2.yxz, k); }
+	if (w > 0.01) { vec3 a2 = texture(ta, vec3(UV.yx * 0.83 + 0.31, la.y)).rgb; vec3 q2 = texture(tn, vec3(UV.yx * 0.83 + 0.31, la.y)).rgb; float k = smoothstep(0.0, 1.0, clamp((w - 0.5) * 2.2 + 0.5 + (dot(a2 - a, vec3(1.2)) + (m1.g - 0.5) * 1.4) * min(1.0, 6.0 * w * (1.0 - w)), 0.0, 1.0)); a = mix(a, a2, k); q = mix(q, q2.yxz, k); }
 	a *= a; vec3 alb = a * tint * (0.70 + 0.36 * m1.r + 0.30 * m2.r); alb = mix(alb, alb * vec3(1.10, 1.0, 0.86), (m2.g - 0.5));
 	vec3 n = dist < 60.0 ? bump(N, wp, UV, (q.xy * 2.0 - 1.0) * 1.1) : N;
 	vec2 gu = vec2((wp.x + 560.0) / 1120.0, (wp.z + 560.0) / 1000.0); vec4 L = texture(lm, gu); vec3 ind = L.g * L.g * 3.0 * texture(lc, gu).rgb; if (tl > 0.001) { ind = vec3(1.04, 1.0, 0.90) * tl; L.a = 0.0; }

@@ -284,14 +284,17 @@ def stale(names):
         if why: out.append(nm); print(nm, why)
     print('다시 구울 것', len(out), ' '.join(out)); return out
 # ---------------------------------------------------------------- 묶기
-def unhide(z):
-    """계단판 속에 묻힌 벽 조각은 새까맣게 구워져 옆으로 번진다: 가장 가까운 보이는 조각의 밝기로 메운다(차트마다 따로)"""
+def unhide(z, s=None):
+    """가구나 계단판에 가려진 벽 조각은 새까맣게 구워져 옆으로 번지고, 방을 늘여 쓰면 물건 옆으로 삐져나온다: 가장 가까운 보이는 조각의 밝기로 메운다(차트마다 따로).
+    벽과 천장은 둘레 밝기의 8 % 보다 어두운 곳도 가려진 것으로 본다. 바닥은 물건 밑 그늘을 남기려고 완전히 까만 곳만"""
     from scipy.ndimage import distance_transform_edt, binary_dilation
-    for x, y, w, h in z['R'][:, :4].astype(int):
-        s = np.s_[y:y + h, x:x + w]; m = binary_dilation(z['s_lamp'][s] < .002, np.ones((3, 3)))
+    up = np.zeros(len(z['R']), bool)
+    if s is not None: d = s.sh.arrays(); c = d['cus'][:, 2].astype(int); up = np.array([bool(np.any(d['nrm'][c == i, 2] > .5)) for i in range(len(up))])
+    for i, (x, y, w, h) in enumerate(z['R'][:, :4].astype(int)):
+        q = np.s_[y:y + h, x:x + w]; a = z['s_lamp'][q]; v = a[a > .004]; lim = .002 if up[i] or not len(v) else max(.002, .08 * float(np.median(v))); m = binary_dilation(a < lim, np.ones((3, 3)))
         if m.all() or not m.any(): continue
-        j, i = distance_transform_edt(m, return_distances=False, return_indices=True)
-        for k in ('s_lamp', 's_win'): z[k] = z[k].copy(); z[k][s] = z[k][s][j, i]
+        j, i_ = distance_transform_edt(m, return_distances=False, return_indices=True)
+        for k in ('s_lamp', 's_win'): z[k] = z[k].copy(); z[k][q] = z[k][q][j, i_]
 def stitch(n, z, q):
     """계단 벽: 아래층 꼭대기와 이어지는 바닥 1.2 m 를 아래층 밝기에 맞추고, 맨 위층은 천장 위(하늘이 보이는 곳) 값이 새지 않게 덮는다"""
     from scipy.ndimage import gaussian_filter1d
@@ -335,7 +338,8 @@ def pack():
     IM = np.zeros((len(pages), 2, PG, PG), 'f4'); [os.remove(f'{EXP}/{f}') for f in os.listdir(EXP)]; tv = tt = 0
     for i, n in enumerate(NM):
         z = dict(Z[n]); pi, ox, oy = pos[n]; av = z['s_lamp'][z['s_lamp'] > .01] if 's_lamp' in z else []; av = float(av.mean()) if len(av) else .1; q = 1.25 if n.startswith('stair1') else .5 if n[:5] in ('lobby', 'clean') else min(1.35, max(1., (.085 / av) ** .6)) if n[0] != 'h' else 1.          # 현관 로비는 하얗게 날지 않게, 어두운 방은 조금만 올린다
-        if n.startswith('stair1'): unhide(z); stitch(n, z, dict(Z['stair1mid' + n[9:]])); z['s_lamp'] = z['s_lamp'] + .015; z['f_lamp'] = z['f_lamp'] + .015
+        if 's_lamp' in z and len(z['R']): unhide(z, build(n))
+        if n.startswith('stair1'): stitch(n, z, dict(Z['stair1mid' + n[9:]])); z['s_lamp'] = z['s_lamp'] + .015; z['f_lamp'] = z['f_lamp'] + .015
         for k_ in ('s_lamp', 'f_lamp'):
             if k_ in z: z[k_] = z[k_] * q
         w, h = [int(v) for v in z['wh']]; s = build(n); M = dict(id=i, W=round(s.W, 4), D=round(s.D, 4), H=round(s.H, 4), zs=s.zs, vis=s.vis, nm=s.nm, page=pi, doors=[[float(v) if not isinstance(v, str) else v for v in q] for q in s.doors], opens=[[float(v) for v in q[:3]] for q in s.opens], lamps=[[round(float(v), 3) for v in q] for q in s.lamps], blk=[[round(float(v), 3) for v in q] for q in s.blk]); fr = s.fr.arrays()

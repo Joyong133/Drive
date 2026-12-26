@@ -178,7 +178,7 @@ def audit(b, wi, band, k, nf):
     s = Hall(b, wi, band, k, nf, 8.); s.box(('carpet', 'maroon'), wl='veneer', wall='walnut', ceil='wall', cp='offwhite', cd=4., wd=6.); L, D, H = s.W, s.D, s.H; s.nm = 44; s.name = '공연장'; xs = L - 10.5; s.stage = xs
     ya, yb = (s.y0, s.y1 - 1.75) if not s.fac[1] else (s.y0 + 1.75, s.y1) if not s.fac[0] else (s.y0, s.y1)      # 분장실 쪽 벽을 따라 바닥 높이 통로
     s.g(lambda g: (g.b((xs, ya, 0), (s.x1, yb, .95), 'gymwood', 'none', 'zXyY'), [g.flat(xs + i * 2.05, ya + j * 3.1, xs + i * 2.05 + 2.05, min(yb, ya + j * 3.1 + 3.1), .952, c('gymwood')) for i in range(5) for j in range(5)])); s.hf.append((xs, ya, s.x1, yb, .95)); [s.g(lambda g: [g.b((xs - .30 * (3 - i), y - .7, 0), (xs - .30 * (2 - i), y + .7, .32 * (i + 1)), 'gymwood') for i in range(3)]) for y in (ya + 3.2, yb - 3.2)]; s.hf += [(xs - .9, y - .7, xs, y + .7, 'r', 0., .95) for y in (ya + 3.2, yb - 3.2)]          # 무대 계단은 옆막 안쪽으로
-    s.g(lambda g: (g.surf(lambda u, v: (s.x1 - .8 + .12 * math.sin(u * 110), ya + .2 + (yb - ya - .4) * u, .95 + (H - 2.2) * v), 90, 3, 'fabric', 'maroon', .01), [g.surf(lambda u, v, y=y, q=q: (xs + .5 + .10 * math.sin(u * 40), y + q * 2.2 * u, .95 + (H - 1.9) * v), 26, 3, 'fabric', 'red', .01) for y, q in ((ya + .1, 1), (yb - .1, -1))], g.surf(lambda u, v: (xs + .4 + .10 * math.sin(u * 90), ya + (yb - ya) * u, H - 1.4 + 1.4 * v), 80, 2, 'fabric', 'red', .01)))
+    s.g(lambda g: (g.surf(lambda u, v: (s.x1 - .8 + .12 * math.sin(u * 110), ya + .2 + (yb - ya - .4) * u, .95 + (H - 2.2) * v), 90, 3, 'carpet', 'maroon', .01), [g.surf(lambda u, v, y=y, q=q: (xs + .5 + .10 * math.sin(u * 40), y + q * 2.2 * u, .95 + (H - 1.9) * v), 26, 3, 'carpet', 'red', .01) for y, q in ((ya + .1, 1), (yb - .1, -1))], g.surf(lambda u, v: (xs + .4 + .10 * math.sin(u * 90), ya + (yb - ya) * u, H - 1.4 + 1.4 * v), 80, 2, 'carpet', 'red', .01)))
     n = 0; nr = int((xs - 6.5) / .98); r0 = xs - 3.2
     for i in range(nr):
         x = r0 - i * .98; z = max(0, i - 3) * .11
@@ -188,7 +188,10 @@ def audit(b, wi, band, k, nf):
             s.P('seat', x, y, 90 + 180, z, False)
     zt = max(0, nr - 4) * .11; xe = r0 - (nr - 1) * .98 - .55; s.hf.append((xe, ya, r0 - 3 * .98 - .5, yb, 'r', zt, 0.)); s.g(lambda g: [g.b((s.x0, ya + (yb - ya) * q / 6, zt - .11), (xe, ya + (yb - ya) * (q + 1) / 6, zt), 'carpet', 'maroon', 'zyY') for q in range(6)]); s.hf.append((s.x0, ya, xe, yb, zt)); ye, qy = (yb, 1) if yb < s.y1 - .1 else (ya, -1)
     if ya > s.y0 + .1 or yb < s.y1 - .1:                      # 통로 쪽 옆벽과 난간
+        s.g(lambda g: [g.b((xs + (s.x1 - xs) * q / 5, min(ye, ye - qy * .03), 0), (xs + (s.x1 - xs) * (q + 1) / 5, max(ye, ye - qy * .03), .94), 'veneer_dark', 'walnut', 'zZxX' + ('y' if qy > 0 else 'Y')) for q in range(5)])          # 무대 옆면
         s.g(lambda g: [g.b((x0, min(ye, ye + qy * .06), 0), (x1, max(ye, ye + qy * .06), z0 + 1.0), 'veneer', 'walnut') for x0, x1, z0 in [(s.x0, xe, zt)] + [(r0 - i * .98 - .55, r0 - i * .98 + .43, max(0, i - 3) * .11) for i in range(4, nr)]])
+        yl = s.y1 - .12 if qy > 0 else s.y0 + .12          # 통로 벽등
+        for x in np.arange(s.x0 + 2.2, s.x1 - 1, 4.2): s.lamp(x, yl, .6, .06, 2.72); s.g(lambda g: g.b((x - .36, yl - .07, 2.72), (x + .36, yl + .12 * qy if qy > 0 else yl + .07, 2.77) if qy > 0 else (x + .36, yl + .07, 2.77), 'metal', 'steel'))
     xb = r0 - (nr - 1) * .98 - .6
     for y0, y1 in ((ya + 1.5, (ya + yb) / 2 - .7), ((ya + yb) / 2 + .7, yb - 1.35)): s.blk.append((xb, y0, r0 + .35, y1))
     s.lamps2(8, 4, .5, .5); s.lpow = 1.5; s.P('piano', xs + 4, yb - 2.6, 20, .95); [s.P('mstand', xs + 3 + q * 1.2, D / 2 + (q % 2) * 1.2 - .6, 90, .95, False) for q in range(4)]; g = G(); g.merge(lectern()); s.P('chs', xs + 5.5, D / 2, 90, .95, False); return s

@@ -28,17 +28,28 @@ def ramps(tun, car, cross=()):
         if n > 14:                                             # 횡단보도 앞에서 끝난다
             l = LineString(pts); k = int(min(RL, l.length - 1., *[max(20., l.project(Point(q.coords[0])) - 3.4) for g, w in cross for q in [g.intersection(l)] if q.geom_type == 'Point'])); out.append(np.array([l.interpolate(s).coords[0][:2] for s in range(k + 1)]))
     return out
+def simp(g):
+    """계단 선: 잔굴곡을 펴고 2.2 m 보다 짧은 토막을 없앤다(꺾이는 곳마다 참이 하나씩 생긴다)"""
+    c = [np.array(q[:2]) for q in g.simplify(.4).coords]
+    while len(c) > 2:
+        l = [np.hypot(*(b - a)) for a, b in zip(c[:-1], c[1:])]; i = int(np.argmin(l))
+        if l[i] >= 2.2: break
+        c.pop(1 if i == 0 else len(c) - 2 if i == len(l) - 1 else i if l[i - 1] < l[i + 1] else i + 1)
+    return LineString(c)
 def build():
     C = campus(); D = C.buffer(48).intersection(box(X0 + 8, Y0 + 8, X1 - 8, Y1 - 8))   # 상세 구역
     segs = [(g, p) for g, p in load('segment') if usable(p) and g.intersects(D)]
     bl = [(g, p) for g, p in load('building') if g.intersects(D)]
-    B = unary_union([g.buffer(.02) for g, p in bl])
+    from btable import B as BT
+    def cut(i, g):                                                  # 바닥을 도려낼 윤곽: 동네 건물은 facade.town 의 벽 윤곽에서 30 cm 안쪽(벽 밑에 틈이 안 생기게), 안 그리는 작은 건물은 도려내지 않는다
+        return g.buffer(.02) if i in BT else Polygon() if g.area < 25 else max(polys(g), key=lambda q: q.area).simplify(.5).buffer(-.3, join_style=2)
+    B = unary_union([cut(i, g) for i, (g, p) in enumerate(load('building')) if g.intersects(D)])
     road, walk, path, steps, cross, bridge, tun = [], [], [], [], [], [], []
     for g, p in segs:
         f = flags(p); w = road_width(p)
         if 'is_bridge' in f: bridge.append((g, p, w)); continue
         if under(g, p): tun.append(g); continue                 # 지하차도는 땅 위에 그리지 않는다
-        if p['class'] == 'steps': steps.append((g, w)); continue
+        if p['class'] == 'steps': q = simp(g); steps.append((q, 2.4 if len(q.coords) > 4 else w)); continue          # 지그재그 계단은 좁게
         if p.get('subclass') == 'crosswalk': cross.append((g, w)); continue
         (road if p['class'] in CAR else path if p['class'] == 'path' else walk).append(g.buffer(w / 2, cap_style=1 if p['class'] in CAR else 3, join_style=1, quad_segs=5))
     infra = load('infrastructure')

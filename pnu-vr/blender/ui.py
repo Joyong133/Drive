@@ -10,7 +10,7 @@ def fonts():
     print('글자', len(ch), [os.path.getsize(f'{O}/{k}.ttf') for k in 'br'])
 def draw():
     """항공사진(map_photo.png)이 있으면 그 위에, 없으면 그림 지도로"""
-    L = layout.get(); R = L['regions']; S = 3; W, H = int(X1 - X0), int(Y1 - Y0); im = Image.new('RGB', (W * S, H * S), (46, 58, 62)); d = ImageDraw.Draw(im); pt = lambda c: [((x - X0) * S, (Y1 - y) * S) for x, y in np.array(c)[:, :2]]
+    import infill as INF; L = layout.get(); INF.wild(L); R = L['regions']; S = 3; W, H = int(X1 - X0), int(Y1 - Y0); im = Image.new('RGB', (W * S, H * S), (46, 58, 62)); d = ImageDraw.Draw(im); pt = lambda c: [((x - X0) * S, (Y1 - y) * S) for x, y in np.array(c)[:, :2]]
     def fill(g, c, to=None):                                       # 구멍 있는 다각형
         m = Image.new('L', (W * S, H * S), 0); q = ImageDraw.Draw(m)
         for p in polys(g): q.polygon(pt(p.exterior.coords), fill=255); [q.polygon(pt(r.coords), fill=0) for r in p.interiors]

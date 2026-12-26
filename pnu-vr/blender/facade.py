@@ -113,6 +113,13 @@ def corners(b, mb, z0, z1, uvw):
                 e = e / np.hypot(*e); f = f / np.hypot(*f); cr = e[0] * f[1] - e[1] * f[0]
                 if cr < .7: continue
                 h = terrain.height(np.array([q[0]]), np.array([q[1]]))[0] - .4; obox(mb, q - f * 0 - e * 0 + np.array([0, 0]), e, -f, pr, pr, max(h, z0 - 6), z1, m(mt[0], mt[1]), lambda p, u=uvw: np.tile(u(q), (len(p), 1)), skip='zxY', us=.33)
+DRS = []                                                                 # 모든 바깥문 (x, y, 문턱 높이, 반폭): ground.pads 가 문 앞 땅을 깎아 내린 만큼 기단도 내린다
+def cutz(p):
+    c = 1e9
+    for x, y, z, r in DRS:
+        d = np.hypot(p[0] - x, p[1] - y)
+        if d < 15.: q = max(0., d - r); c = min(c, z - .035 + .16 * q + .1 * q * q)
+    return c
 def build(b, at, KID, out):
     rnd = __import__('random').Random(b.id * 7 + 1); M = slotmap(b); dm = {(id(e['f']), e['k']): e for e in b.doors}; H = b.H; st = MB(); l1 = MB(); inst = {}; walls = []; S = STY[b.style]; wl, wp = S['wall']
     kt = b.kmax; zt = b.z0 + (kt + 1) * H; PAR = 1.15 if b.use not in ('factory', 'plant', 'gym2') else .5; runs = []
@@ -145,7 +152,7 @@ def build(b, at, KID, out):
                 if k in f.get('thru', ()): f['kd'].pop(k); continue            # 옆 날개로 뚫린 자리
                 inst.setdefault(KID[nm], []).append(np.r_[B.ravel(), (X + bi * CELL) / 4, (Y + (fi + 1) * CELL) / 4, code, sd + (2048 if bw < 3 else 0)])
                 q = quadgrid(f['p0'], f['p1'], z, z + H); l1.quads(q[None], ((KID[nm]) / 255., (sd % 256) / 255., code / 255., 0), np.array([[(0, 0), (1, 0), (1, 1), (0, 1)]], float), L=u2(fi + 1, fi + 2)[None].reshape(1, 4, 2) if False else None); l1.L[-1][:] = u2(fi + 1, fi + 2)
-            low = zt if low is None else low; gmin = min(f['g'], f['g2'], *terrain.height(np.array([f['p0'][0], f['p1'][0]]), np.array([f['p0'][1], f['p1'][1]]))) - .5
+            low = zt if low is None else low; gmin = min(f['g'], f['g2'], *terrain.height(np.array([f['p0'][0], f['p1'][0]]), np.array([f['p0'][1], f['p1'][1]])), cutz(f['p0']), cutz(f['p1'])) - .5
             if gmin < low and not b.wings[f['w']].pas:                    # 기단
                 q = quadgrid(f['p0'], f['p1'], gmin, low); d = L; uv = np.array([(d, gmin), (d + f['w_'], gmin), (d + f['w_'], low), (d, low)]) / 2.6; h = np.clip((low - gmin) / H, 0, 1); fr = b.floors.index(int(round((low - b.z0) / H))) if low < zt - .1 else nf
                 st.quads(q[None], m('granite_wall', 'grey'), uv[None]); st.L[-1][:] = u2(fr + 1 - h, fr + 1); 
@@ -182,6 +189,7 @@ def pilotis(b, w, st, pasr):
 def w_u(b, f): w = b.wings[f['w']]; return w.u if f['side'] < 2 else w.v
 def main():
     KJ = json.load(open(f'{WORK}/export/kit.json')); KID = {k: v['id'] for k, v in KJ.items()}; bs = slots.run(); E = f'{WORK}/export/fac'; os.makedirs(E, exist_ok=True); [os.remove(f'{E}/{f}') for f in os.listdir(E)]
+    DRS[:] = [(*((e['f']['p0'] + e['f']['p1']) / 2), b.z0 + e['k'] * b.H, float(np.hypot(e['f']['w_'] / 2 + .3, 2.2))) for b in bs.values() for e in b.doors]
     at = Atlas()
     for pas in (0, 1):
         out = dict(walls=[], roofs=[]); blob = bytearray(); J = {}; ni = nt = 0
@@ -231,10 +239,12 @@ def town(at, KID, out, E):
             if shop and gmx < z0 + 1.: shopsigns(st, a, q, nn, nb, z0, H, nf, X, Y, kmin, C2, rnd)
             sk = [10 + (i * 7 + int(X) + q_) % 4 for q_ in range(nb)]                # 가게 종류: 카페, 편의점, 식당, 옷 가게(두 칸에 하나)
             for t in range(nb):
-                p0, p1 = a + e * ln * t / nb, a + e * ln * (t + 1) / nb; gh = terrain.height(np.array([(p0 + p1)[0] / 2 + nn[0] * .5]), np.array([(p0 + p1)[1] / 2 + nn[1] * .5]))[0]
+                p0, p1 = a + e * ln * t / nb, a + e * ln * (t + 1) / nb; gh = terrain.height(np.array([(p0 + p1)[0] / 2 + nn[0] * .5]), np.array([(p0 + p1)[1] / 2 + nn[1] * .5]))[0]; gl = min(gh, *(min(cutz(v), float(terrain.height(*(v + nn * o)))) for v in (p0, p1) for o in (0., .5)))
                 for fi, k in enumerate(range(kmin, nf)):
                     z = z0 + k * H
-                    if gh > z + H - .3: continue
+                    if gh > z + H - .3:                                       # 거의 묻힌 칸: 비탈 낮은 쪽이 드러나면 막힌 벽으로 채운다(난수는 쓰지 않아 다른 건물이 안 바뀐다)
+                        if gl > z + H + .05: continue
+                        l1.quads(quadgrid(p0, p1, z, z + H)[None], (KID[f'{sn}_blank'] / 255., .3, 2 / 255., 0), np.array([[(0, 0), (1, 0), (1, 1), (0, 1)]], float)); l1.L[-1][:] = np.array([((X + t * C2) / AW, (Y + fi * C2) / AH), ((X + (t + 1) * C2) / AW, (Y + fi * C2) / AH), ((X + (t + 1) * C2) / AW, (Y + (fi + 1) * C2) / AH), ((X + t * C2) / AW, (Y + (fi + 1) * C2) / AH)]); continue
                     s2 = 'curtain' if k == 0 and g.area < 1500 and (shop or rnd.random() < .25) else sn; kd = 'blank' if gh > z + 1 or (ln < 2.2) or (k > 0 and rnd.random() < .12) else 'win2' if rnd.random() < .3 and STY[s2].get('ac') and k > 0 else 'win'; K2 = KID[f'{s2}_{kd}']; u = np.array([((X + t * C2) / AW, (Y + fi * C2) / AH), ((X + (t + 1) * C2) / AW, (Y + fi * C2) / AH), ((X + (t + 1) * C2) / AW, (Y + (fi + 1) * C2) / AH), ((X + t * C2) / AW, (Y + (fi + 1) * C2) / AH)])
                     l1.quads(quadgrid(p0, p1, z, z + H)[None], (K2 / 255., rnd.randrange(256) / 255., (sk[t // 2] + 16 * (t % 2) + 64 if k == 0 and s2 == 'curtain' else 2) / 255., 0), np.array([[(0, 0), (1, 0), (1, 1), (0, 1)]], float)); l1.L[-1][:] = u
             ut = np.array([(X / AW, (Y + fl * C2 + 1) / AH), ((X + nb * C2) / AW, (Y + fl * C2 + 1) / AH), ((X + nb * C2) / AW, (Y + fl * C2 + 4) / AH), (X / AW, (Y + fl * C2 + 4) / AH)]); n3 = np.array([*nn, 0]); A, Q = np.array([*a, 0]), np.array([*q, 0])

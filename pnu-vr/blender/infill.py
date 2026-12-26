@@ -27,4 +27,12 @@ def main(R=1300.):
                     if P.area > 42 and ok.contains(P):
                         c = np.array(P.exterior.coords)[:-1]; c = c if shapely.is_ccw(shapely.linearrings(np.r_[c, c[:1]])) else c[::-1]; A = P.area; nf = int(r.choice([2, 3, 4, 5], p=[.15, .3, .35, .2]) if A < 110 else r.choice([3, 4, 5, 6, 8], p=[.2, .3, .28, .14, .08])); out.append(dict(c=c.round(3).tolist(), n=nf)); own += D.intersects(P); break
     json.dump(out, open(f'{DATA}/infill.json', 'w')); print('채운 건물', len(out), '상세 구역 안', own)
+def wild(L):
+    """캠퍼스 밖 '도시 블록' 가운데 동네 건물에서 떨어진 땅: 숲에 이어지면 숲, 아니면 풀밭(자료에는 비어 있는 곳이라 추정). L['regions'] 를 고치고 L['wild'] = (숲, 풀밭) 을 남긴다"""
+    if 'wild' in L: return L['wild']
+    R, D, C = L['regions'], L['D'], L['C']; T = unary_union([shapely.make_valid(g).buffer(0) for g, _ in list(load('building')) + list(infill()) if g.intersects(D.buffer(20)) and not C.contains(g.centroid)])
+    F = R['block'].difference(T.buffer(9., join_style=2)); F = [p for p in polys(F.buffer(-1.2, join_style=2).buffer(1.25, join_style=2).intersection(R['block'])) if p.area > 30]; N = R['forest'].buffer(6.)
+    a = unary_union([p for p in F if p.intersects(N)] or [Polygon()]); b = unary_union([p for p in F if not p.intersects(N)] or [Polygon()])
+    for k, g in (('forest', a), ('grass2', b)): R[k] = shapely.make_valid(unary_union([*polys(R[k]), *[q.buffer(.02, join_style=2) for q in polys(g)]])); R['block'] = shapely.make_valid(R['block'].difference(R[k]))
+    L['wild'] = (a, b); return a, b
 if __name__ == '__main__': main()
