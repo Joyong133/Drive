@@ -7,11 +7,15 @@ import android.annotation.SuppressLint;
 import android.content.SharedPreferences;
 import android.hardware.input.InputManager;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
 import android.util.Log;
 import android.view.Display;
 import android.view.InputDevice;
 import android.view.MotionEvent;
 import android.view.accessibility.AccessibilityEvent;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.Toast;
 
 /**
@@ -33,10 +37,19 @@ public class TouchBlockService extends AccessibilityService
 
     private InputManager inputManager;
     private boolean blocking;
+    private boolean guarding;
+    private long lastExitAt;
+    private int exitStreak;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Runnable updateLater = this::update;
+    private final Runnable recheck = () -> {
+        if (LockTimer.isLocked(this)) leaveIfTamperScreen();
+    };
 
     @Override
     protected void onServiceConnected() {
         blocking = false;
+        guarding = false;
         if (inputManager == null) {
             inputManager = getSystemService(InputManager.class);
             inputManager.registerInputDeviceListener(this, null);
@@ -47,6 +60,7 @@ public class TouchBlockService extends AccessibilityService
 
     @Override
     public void onDestroy() {
+        handler.removeCallbacksAndMessages(null);
         if (inputManager != null) {
             inputManager.unregisterInputDeviceListener(this);
             Prefs.get(this).unregisterOnSharedPreferenceChangeListener(this);
@@ -56,6 +70,33 @@ public class TouchBlockService extends AccessibilityService
     }
 
     private void update() {
+        updateGuard();
+        updateBlocking();
+    }
+
+    /** 잠금 타이머가 도는 동안에만 화면 전환 이벤트를 받는다. */
+    private void updateGuard() {
+        LockTimer.releaseIfExpired(this);
+        long remaining = LockTimer.remaining(this);
+        boolean guard = remaining > 0;
+
+        handler.removeCallbacks(updateLater);
+        if (guard) handler.postDelayed(updateLater, remaining + 100);
+        if (guard == guarding) return;
+
+        AccessibilityServiceInfo info = getServiceInfo();
+        if (info == null) return;
+        info.eventTypes = guard
+                ? AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+                        | AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+                : 0;
+        setServiceInfo(info);
+        guarding = guard;
+        Log.i(TAG, "guarding = " + guard);
+        if (guard) leaveIfTamperScreen();
+    }
+
+    private void updateBlocking() {
         boolean block = Prefs.isEnabled(this) && MouseDetector.findBluetoothMouse(this) != null;
         if (block == blocking) return;
 
@@ -103,6 +144,53 @@ public class TouchBlockService extends AccessibilityService
     @Override public void onInputDeviceChanged(int id) { update(); }
     @Override public void onSharedPreferenceChanged(SharedPreferences p, String key) { update(); }
 
-    @Override public void onAccessibilityEvent(AccessibilityEvent event) {}
+    @Override
+    public void onAccessibilityEvent(AccessibilityEvent event) {
+        if (!LockTimer.isLocked(this)) {
+            update();
+        } else if (isSettingsPackage(event.getPackageName())) {
+            leaveIfTamperScreen();
+        }
+    }
+
+    /**
+     * 설정이나 앱 삭제 화면에 이 앱의 이름이 보이면 뒤로 나간다.
+     * 접근성 끄기, 강제 종료, 데이터 삭제, 기기 관리자 해제, 앱 삭제가 모두 해당한다.
+     */
+    private void leaveIfTamperScreen() {
+        AccessibilityNodeInfo root = getRootInActiveWindow();
+        if (root == null || !isSettingsPackage(root.getPackageName())) return;
+        if (root.findAccessibilityNodeInfosByText(getString(R.string.app_name)).isEmpty()) return;
+
+        long now = SystemClock.uptimeMillis();
+        if (now - lastExitAt < 500) {
+            // 뒤로 가기가 반영되는 동안 중복 실행을 막되, 그대로 머물면 다시 확인한다.
+            handler.removeCallbacks(recheck);
+            handler.postDelayed(recheck, 500);
+            return;
+        }
+        exitStreak = now - lastExitAt < 2000 ? exitStreak + 1 : 1;
+        lastExitAt = now;
+        boolean stuck = exitStreak > 3;
+        performGlobalAction(stuck ? GLOBAL_ACTION_HOME : GLOBAL_ACTION_BACK);
+        Log.i(TAG, "left protected screen, home = " + stuck);
+        if (exitStreak == 1) {
+            Toast.makeText(this, "잠금 타이머가 끝날 때까지 열 수 없습니다",
+                    Toast.LENGTH_SHORT).show();
+        }
+        handler.removeCallbacks(recheck);
+        handler.postDelayed(recheck, 600);
+    }
+
+    private static boolean isSettingsPackage(CharSequence packageName) {
+        if (packageName == null) return false;
+        String name = packageName.toString();
+        return name.contains("settings")
+                || name.contains("packageinstaller")
+                || name.contains("permissioncontroller")
+                || name.contains("securitycenter")
+                || name.equals("com.samsung.accessibility");
+    }
+
     @Override public void onInterrupt() {}
 }
