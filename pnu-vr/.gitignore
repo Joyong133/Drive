@@ -2,3 +2,6 @@ godot/.godot/
 godot/android/
 __pycache__/
 *.idsig
+
+godot/gen/
+godot/tools/_*

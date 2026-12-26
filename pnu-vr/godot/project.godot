@@ -42,3 +42,14 @@ shaders/enabled=true
 [editor_plugins]
 
 enabled=PackedStringArray("res://addons/quest_export/plugin.cfg")
+
+[shader_globals]
+
+g_exposure={
+"type": "float",
+"value": 0.64
+}
+g_pal={
+"type": "sampler2D",
+"value": "res://gen/tex/pal.res"
+}
