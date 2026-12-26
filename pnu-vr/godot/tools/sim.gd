@@ -30,8 +30,9 @@ func do(v):
 		"spot": P.act("spot", v[1] if not v[1].is_valid_int() else int(v[1])); while P.busy: await step(dt)
 		"goto": P.put(Vector2(float(v[1]), float(v[2])), float(v[3]) if v.size() > 3 else w.ground(Vector2(float(v[1]), float(v[2])), 60.)); M.S.settle(P.cam.global_position); await step(.3)
 		"ev": var e = M.W.inner.bld[v[1]].evs[int(v[3]) if v.size() > 3 else 0]; var X := Vector2(e.X[0], e.X[1]); var Y := Vector2(e.Y[0], e.Y[1]); var o := Vector2(e.O[0], e.O[1]) + X * 2. - Y.normalized() * 1.1; w.b = v[1]; w.k = int(v[2]); w.mode = w.IN; P.put(o, M.W.inner.zof(v[1], int(v[2])), rad_to_deg(atan2(Y.x, Y.y))); M.S.settle(P.cam.global_position); await step(.3); print("승강기 앞 ", w.p.snappedf(.01), " mode ", w.mode, " ", w.b, ":", w.k, " X ", X)
+		"lstick": P.sim.l = Vector2(float(v[1]), float(v[2])); await step(float(v[3]))          # 걷는 채로 두기(rel 로 멈춤)
 		"stick": P.sim.r = Vector2(float(v[1]), float(v[2])); await step(float(v[3])); 
-		"rel": P.sim.r = Vector2.ZERO; await step(.3); while P.busy: await step(dt)
+		"rel": P.sim.r = Vector2.ZERO; P.sim.l = Vector2.ZERO; await step(.3); while P.busy: await step(dt)
 		"grip": P.sim.b["0grip_click"] = v[1] == "1"
 		"cab": print("cab ", M.S.cabs)
 		"menu": P.sim.b["1ax_button"] = true; await step(dt); P.sim.b["1ax_button"] = false; await step(dt)

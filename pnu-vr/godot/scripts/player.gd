@@ -4,14 +4,19 @@ const Panel3 = preload("res://scripts/panel.gd"); const Ui = preload("res://scri
 var W; var w; var S; var sfx; var rig := XROrigin3D.new(); var cam := XRCamera3D.new(); var hand := []; var aim := []; var xr := false
 var sim := {l = Vector2.ZERO, r = Vector2.ZERO, b = {}}                       # 헤드셋 없이 시험할 때의 입력
 var opt := {smooth = true, speed = 1, turn = 0, vig = true, seat = false, vol = 1., q = 0}
-var menu; var lift; var ptr := 1; var beam: MeshInstance3D; var veil: ShaderMaterial; var arc: MultiMeshInstance3D; var ring: MeshInstance3D; var vel := Vector2.ZERO; var fy := 0.; var armed := true; var aiming := false; var goal = null; var gd := {}; var tick_n := 0; var dist := 0.; var vk := 0.; var down := {}; var run := false; var toast: Label3D; var tt := 0.; var lastw := ""; var busy := false; var moved := 0.
+var menu; var lift; var ptr := 1; var beam: MeshInstance3D; var veil: ShaderMaterial; var veilq := MeshInstance3D.new(); var arc: MultiMeshInstance3D; var ring: MeshInstance3D; var vel := Vector2.ZERO; var fy := 0.; var armed := true; var aiming := false; var goal = null; var gd := {}; var tick_n := 0; var dist := 0.; var vk := 0.; var down := {}; var run := false; var toast: Label3D; var tt := 0.; var lastw := ""; var busy := false; var moved := 0.
 func setup(world, walk, stream, sound):
 	W = world; w = walk; S = stream; sfx = sound; load_opt(); add_child(rig); rig.add_child(cam); cam.near = .06; cam.far = 12000.; cam.position.y = 1.62; cam.fov = 80.
 	for i in 2:
 		var a: Array = [hand, aim]
 		for j in 2: var c := XRController3D.new(); c.tracker = ["left_hand", "right_hand"][i]; c.pose = ["grip_pose", "aim_pose"][j]; rig.add_child(c); a[j].append(c)
 		hand[i].add_child(ctl(i)); hand[i].visible = false
-	var q := MeshInstance3D.new(); var qm := QuadMesh.new(); qm.size = Vector2.ONE; q.mesh = qm; veil = ShaderMaterial.new(); veil.shader = load("res://shaders/veil.gdshader"); veil.render_priority = 100; q.material_override = veil; q.custom_aabb = AABB(Vector3(-9, -9, -9), Vector3(18, 18, 18)); q.position.z = -1.; cam.add_child(q)
+	var A := []; A.resize(Mesh.ARRAY_MAX); var vp := PackedVector3Array(); var vi := PackedInt32Array()
+	for j in 49:
+		for i in 5: vp.append(Vector3(cos(TAU * j / 48.), sin(TAU * j / 48.), i / 4.))
+	for j in 48:
+		for i in 4: var b := j * 5 + i; vi.append_array([b, b + 1, b + 5, b + 1, b + 6, b + 5])
+	A[Mesh.ARRAY_VERTEX] = vp; A[Mesh.ARRAY_INDEX] = vi; var vm := ArrayMesh.new(); vm.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, A); veil = ShaderMaterial.new(); veil.shader = load("res://shaders/veil.gdshader"); veil.render_priority = 100; veilq.mesh = vm; veilq.material_override = veil; veilq.custom_aabb = AABB(Vector3(-9, -9, -9), Vector3(18, 18, 18)); veilq.position.z = -1.; cam.add_child(veilq)
 	beam = MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = Vector3(.004, .004, 1.); beam.mesh = bm; beam.material_override = flat(Color(.55, .8, 1.), 40); beam.visible = false; add_child(beam)
 	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; var sp := SphereMesh.new(); sp.radius = .022; sp.height = .044; sp.radial_segments = 8; sp.rings = 4; mm.mesh = sp; mm.instance_count = 26; arc = MultiMeshInstance3D.new(); arc.multimesh = mm; arc.material_override = flat(Color(.45, .85, 1.), 1); arc.visible = false; arc.custom_aabb = AABB(Vector3(-1e4, -1e4, -1e4), Vector3(2e4, 2e4, 2e4)); add_child(arc)
 	ring = MeshInstance3D.new(); var tm := TorusMesh.new(); tm.inner_radius = .24; tm.outer_radius = .30; tm.rings = 28; tm.ring_segments = 6; ring.mesh = tm; ring.material_override = arc.material_override; ring.visible = false; add_child(ring)
@@ -71,7 +76,7 @@ func tick(dt: float):
 	fy = fo if absf(fo - fy) > 1.2 or w.mode == w.CAB else lerpf(fy, fo, 1. - exp(-dt * 13.)); rig.position.y = fy + height()
 	steps(p0, dt); pointer(); signs(dt); var g := 0.
 	if opt.vig: g = clampf((S.spd - .4) / 4., 0., .85) + (.5 if opt.turn == 1 and absf(t.x) > .3 else 0.)
-	vk = move_toward(vk, clampf(g, 0., 1.), dt * 3.); veil.set_shader_parameter("k", vk)
+	vk = move_toward(vk, clampf(g, 0., 1.), dt * 3.); veil.set_shader_parameter("k", vk); var fd = veil.get_shader_parameter("fade"); veilq.visible = vk > .001 or (fd != null and fd > 0.)          # 안 쓸 때는 아예 그리지 않는다
 func turning(t: Vector2, dt: float):
 	if aiming: return
 	if opt.turn == 1:

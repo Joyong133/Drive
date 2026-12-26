@@ -60,6 +60,8 @@ cd ..; tools/build_meshopt.sh; tools/build_engine.sh android; tools/setup_androi
 - `ground.splat`: 잔디·마른 풀·숲·흙은 경계선 없이 정점마다 섞는다. `ground.skirts`: 높이가 다른 구획이 만나는 자리에는 옆면을 세운다(없으면 땅 밑이 비쳐 흰 선으로 보인다).
 - 계단(`ground.flights`, `stairs`): 꺾이는 곳에서 끊고 평평한 참을 넣는다. 지그재그 계단은 폭 2.4 m, 나머지는 4 m.
 - 나무를 다시 심으면(`plant.py`) 벽 조명과 어긋난다. 길을 고친 뒤에는 `plant.py clear` 로 길 가운데 선 나무만 옮기고 높이를 맞춘다.
+- 대운동장은 `stad.py`: 지도의 운동장 윤곽(179.5 x 87.8 m)이 표준 400 m 트랙의 바깥 가장자리라서, 그 안에 6레인 트랙과 잔디를 넣고 서쪽에 관람석(`ground.stands`)과 본부석 지붕(`outprop.stroof`)을 세운다.
+- 건물 벽이 찻길에 바로 붙은 곳에는 1.6 m 보도를 끼운다(`layout.py`). 노란 중앙선은 건물에서 2.4 m 안에는 긋지 않는다(`oplace.py`).
 - 지도에 다리로 적혀 있지만 땅에서 떨어지지 않는 길 하나(-257, -130)는 `common.flags` 에서 보통 길로 바꾼다.
 
 ## 외벽
@@ -84,7 +86,8 @@ cd ..; tools/build_meshopt.sh; tools/build_engine.sh android; tools/setup_androi
 ## 앱
 - `main.gd` 시작과 로딩(셰이더를 화면 한 장에 하나씩 준비). 새 재질을 만들면 `warm()` 목록에 넣어야 한다.
 - `walk.gd` 걷기(야외 높이 격자, 실내 층·계단, 엘리베이터), `player.gd` 손과 조작, `stream.gd` 거리별 켜고 끄기·자동문·승강기·노출, `interior.gd` 실내, `world.gd` 야외.
-- 프레임이 늦어지면 `quality()` 가 보이는 거리를 줄인다.
+- 프레임이 늦어지면 `quality()` 가 다섯 단계로 보이는 거리와 화면 해상도를 낮춘다. 여유가 생기면 다시 올리는데, 내릴 때마다 다시 올리기까지의 시간이 길어져서 오르내림이 반복되지 않는다.
+- 해상도를 바꾸면 헤드셋 화면 버퍼를 새로 만든다. 원래 엔진은 이때 옛 깊이 버퍼를 놓아 주지 않아 바꿀 때마다 100 MB 넘게 샌다. `tools/engine.patch` 의 `render_targets_forget_texture` 가 막는다.
 
 ## 시험
 - `godot --headless --xr-mode off --path godot --script res://tools/walktest.gd`: 바깥문, 계단, 방문을 전부 걸어서 지나가 본다(`-- map` 을 붙이면 못 닿는 칸 그림).
