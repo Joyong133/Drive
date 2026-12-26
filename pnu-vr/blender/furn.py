@@ -402,8 +402,8 @@ def libstack(L=3.6, seed=0):
     g = G(); n = int(round(L / .9)); w = L / n
     for i in range(n):
         for s in (0, 1): g.merge(shelf_b(w, 2.15, .26, 6, seed * 7 + i * 2 + s, 'offwhite', 'metal', False), T((.13 if s else -.13), -L / 2 + w * (i + .5), 0) @ Rz(PI / 2 if s else -PI / 2))
-    for s in (-1, 1): g.b((-.28, s * L / 2 - (.03 if s > 0 else 0), 0), (.28, s * L / 2 + (.03 if s < 0 else 0), 2.22), 'veneer', 'oakl')
-    g.b((-.28, -L / 2, 2.17), (.28, L / 2, 2.22), 'veneer', 'oakl'); g.b((-.10, -L / 2 - .006, 1.55), (.10, -L / 2, 1.85), 'plastic', 'pnublue'); return g
+    for s in (-1, 1): g.b((-.28, s * L / 2 - (.0 if s > 0 else .03), 0), (.28, s * L / 2 + (.03 if s > 0 else 0), 2.22), 'veneer', 'oakl')
+    g.b((-.28, -L / 2, 2.17), (.28, L / 2, 2.22), 'veneer', 'oakl', 'yY'); g.b((-.10, -L / 2 - .036, 1.55), (.10, -L / 2 - .03, 1.85), 'plastic', 'pnublue', 'Y'); return g
 @lru_cache(None)
 def readtable(L=2.4, part=False, lamp=False):
     """열람 책상(양쪽 앉음), 길이 x"""

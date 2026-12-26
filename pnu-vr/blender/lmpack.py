@@ -10,7 +10,7 @@ def fill(a, m, it=(2, 4, 8, 16)):
     """빈 곳(m=0)을 주변 값으로 채움"""
     w = m.astype('f4'); o = a * w[..., None]
     for s in it:
-        g = cv2.GaussianBlur(o, (0, 0), s); q = cv2.GaussianBlur(w, (0, 0), s); k = (w < .5) & (q > 1e-3); g = g / np.maximum(q, 1e-5)[..., None]; g = g if g.ndim == 3 else g[..., None]; o = np.where(k[..., None], g, o); w = np.where(k, 1, w)
+        g = cv2.GaussianBlur(o, (0, 0), s); g = g if g.ndim == 3 else g[..., None]; q = cv2.GaussianBlur(w, (0, 0), s); k = (w < .5) & (q > 1e-3); g = g / np.maximum(q, 1e-5)[..., None]; o = np.where(k[..., None], g, o); w = np.where(k, 1, w)
     return o
 def enc(ind, sun): return np.dstack([np.sqrt(np.clip(ind / 1.5, 0, 1)), np.clip(sun, 0, 1)])
 def bounce(n, size):
