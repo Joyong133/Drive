@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 13: 터치 탐색 모드를 통해서만 터치를 가로챌 수 있다. -->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:canRequestTouchExplorationMode="true"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:description="@string/service_description"
+    android:settingsActivity="com.joyong.mouseonly.MainActivity" />
