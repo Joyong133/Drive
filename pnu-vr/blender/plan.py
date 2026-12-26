@@ -172,6 +172,13 @@ def connect(b):
                 s, t = q.st(m); d = [abs(t), abs(t - q.W), abs(s), abs(s - q.L)]; r.append((int(np.argmin(d)), s, t))
             ln = max(np.ptp([w.st(c)[0] for c in I.exterior.coords]), np.ptp([w.st(c)[1] for c in I.exterior.coords]))
             if ln < 3: continue
+            def okp(q, sd, p):                              # 이 자리로 뚫으면 양쪽 다 복도(또는 열린 공간)에 닿는가
+                s, t = q.st(p)
+                return True if q.open or q.bands[0][0] == 'one' else .9 < s < q.L - .9 if sd < 2 else any(c[1] + .45 < t < c[2] - .45 for c in corrs(q))
+            cp = [m] + [p for q, (sd, _, _) in zip((w, a), r) if sd > 1 and q.bands[0][0] != 'one' and not q.open for c in corrs(q) for p in [q.p(0 if sd == 2 else q.L, (c[1] + c[2]) / 2)] if I.distance(Point(p)) < .6]
+            p = next((p for p in cp if okp(w, r[0][0], p) and okp(a, r[1][0], p)), None)
+            if p is None: continue
+            r = [(r[0][0], *w.st(p)), (r[1][0], *a.st(p))]
             for q, (sd, s, t) in zip((w, a), r):
                 hw = min(1.3, ln / 2 - .3)
                 if sd < 2: s0 = float(np.clip(s - hw, .0, q.L - 2 * hw)); link(q, sd, s0, s0 + 2 * hw)

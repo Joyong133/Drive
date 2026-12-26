@@ -78,8 +78,13 @@ def ang(f):
     r = f.minimum_rotated_rectangle
     if r.geom_type != 'Polygon': return 0.
     c = np.array(r.exterior.coords); e = np.diff(c, axis=0); k = np.argmax(np.hypot(e[:, 0], e[:, 1])); return float(np.arctan2(e[k, 1], e[k, 0]))
+def wingcut(L):
+    """실제로 세운 건물 윤곽만 바닥에서 도려내고, 지도 윤곽과의 차이(필로티, 통로, 오목한 곳)는 마당으로 채운다"""
+    import halls; bs = halls.bld(); R = L['regions']; W = unary_union([b.poly for b in bs.values()]).buffer(-.04, join_style=2); F = unary_union([b.foot for b in bs.values()]).buffer(.05, join_style=2); D = L['D']
+    for k in R: R[k] = shapely.make_valid(R[k].difference(W))
+    fill = shapely.make_valid(F.intersection(D).difference(W).difference(unary_union([R[k] for k in R]))); fill = unary_union([p for p in polys(fill) if p.area > .4]); R['apron'] = unary_union([*polys(R['apron']), *polys(fill)]); print('마당으로 채운 넓이', round(fill.area), '도려낸 넓이', round(W.area)); L['wings'] = W
 def build(extra=None, pilotis=None):
-    L = layout.get(); faces, holes = partition(L, extra); V, T, A = triang(faces); low = lowered(L)
+    L = layout.get(); wingcut(L); faces, holes = partition(L, extra); V, T, A = triang(faces); low = lowered(L)
     kind = np.array([k for _, k in faces]); print('faces', len(faces), 'tris', len(T), 'verts', len(V))
     H = height(V[:, 0], V[:, 1]); N, SL = normal(V[:, 0], V[:, 1]); lf = low(V[:, 0], V[:, 1])
     ch = {}

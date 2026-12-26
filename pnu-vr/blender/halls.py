@@ -137,7 +137,7 @@ def shopb(b, wi, band, k):
     for j, y in enumerate(ys): [s.P(f'gond{(i + j) % 2}', x, y) for i, x in enumerate(np.arange(3.0, L - 3.4, 1.85))]
     [s.P(f'show{i % 2}', x, s.y1 - .40) for i, x in enumerate(np.arange(1.7, L - 1.5, 2.45))]; s.P('cntw', L - 2.2, 2.6, 90); s.P('cntw', L - 2.2, 5.1, 90); s.P('cafe', 1.4, 1.6) if False else None; s.name = '편의점'; s.nm = 33; return s
 def museum(b, wi, band, k, seed=0):
-    s = Hall(b, wi, band, k); s.box(('gymwood', 'wood'), wall='beige' if seed else 'f_wall', ceil='plastic', cp='char'); L, D = s.W, s.D; r = random.Random(seed); s.lamps2(int(L / 2.2), 3, .25, .25); s.nm = 42; s.name = '전시실'
+    s = Hall(b, wi, band, k); s.box(('laminate', 'none'), wall='beige' if seed else 'f_wall', ceil='plastic', cp='offwhite'); L, D = s.W, s.D; r = random.Random(seed); s.lamps2(int(L / 2.2), 3, .3, .3); s.nm = 42; s.name = '전시실'
     for i, x in enumerate(np.arange(2.8, L - 2.2, 3.6)): s.P(('vit0', 'vit1', 'vit2')[(i + seed) % 3], x, D * .36); s.P(('vit1', 'vit2', 'vit0')[(i + seed) % 3], x, D * .66) if D > 9.5 else None
     for i, x in enumerate(np.arange(1.8, L - 1.4, 1.9)): s.P(f'fr{(i + seed) % 5}', x, s.y1 - .0, 0, 0, False) if not isgate(s, 1, x, 1.) else None
     s.P('jar', 1.2, D * .5); s.P('stele', L - 1.2, D * .5, 90); s.P('jar', L - 1.3, 1.3); s.P('benchb', L * .5, D * .5) if D > 9.5 else None; return s

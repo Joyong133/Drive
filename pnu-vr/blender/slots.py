@@ -117,7 +117,11 @@ def assign(b, L, seg, tree, allpoly):
         if not any(b.comp[e['f']['w']] == ci for e in b.doors) and any(W[i].bands[0][0] != 'one' for i in comp[ci]):
             c2 = [r for r in cand if b.comp[r[2]['w']] == ci]
             if c2: r = min(c2, key=lambda r: r[0]); b.doors.append(dict(f=r[2], k=r[3], main=False))
-    fixed(b, rnd); rooms(b, rnd); return b
+    for ci in range(len(comp)):                          # 외딴 작은 채
+        if all(W[i].bands[0][0] == 'one' for i in comp[ci]) and len(W) > 1 and not any(b.comp[e['f']['w']] == ci for e in b.doors):
+            c3 = [(abs(b.z0 + k * H - f['g2'] - .2) - f['w_'] * .1, id(f), f, k) for f in b.fb if b.comp[f['w']] == ci and f['w_'] > 2.2 for k in b.floors if -.5 < b.z0 + k * H - f['g2'] < 1.6]
+            if c3: r = min(c3); b.doors.append(dict(f=r[2], k=r[3], main=False))
+    fixed(b, rnd); corelinks(b); rooms(b, rnd); return b
 def fixed(b, rnd):
     """계단/승강기/화장실: 모든 층 같은 자리"""
     nfl = len(b.floors); b.stairs = []; b.evs = []; mz = (b.main['p0'] + b.main['p1']) / 2
@@ -151,6 +155,20 @@ def fixed(b, rnd):
             if b.use != 'dorm' and k < 3 and w.bands[i][2] - w.bands[i][1] > 4.4:
                 if ok(q) and ok(q + sg): F[q] = F[q + sg] = 'wc2'
             cand = [r2 for r2 in cand if r2[0].fix[r2[1]][r2[2]] is None and np.hypot(*(r2[3] - r[3])) > 15]; k += 1
+def corelinks(b):
+    """복도가 두 줄인 날개: 가운데 띠를 가로지르는 통로"""
+    for w in b.wings:
+        for i, x in enumerate(w.bands):
+            if x[0] != 'core' or i in (0, len(w.bands) - 1) or w.bands[i - 1][0] != 'corr' or w.bands[i + 1][0] != 'corr': continue
+            F, G = w.fix[i], w.grid[i]; want = [.5] if w.L < 38 else [.22, .78]; have = [(G[j][0] + G[j][1]) / 2 for j in range(len(F)) if F[j] == 'link']
+            for q in want:
+                if any(abs(h - q * w.L) < w.L * .3 for h in have): continue
+                C = [j for j in range(len(F)) if F[j] is None and G[j][1] - G[j][0] > 2.3]
+                if not C:
+                    P = [j for j in range(len(F) - 1) if F[j] == F[j + 1] == 'wc2']
+                    if not P: continue
+                    j = P[0]; F[j] = 'link'; F[j + 1] = 'store1'; have.append((G[j][0] + G[j][1]) / 2); continue
+                j = min(C, key=lambda j: abs((G[j][0] + G[j][1]) / 2 - q * w.L)); F[j] = 'link'; have.append((G[j][0] + G[j][1]) / 2)
 def rooms(b, rnd):
     """층별 슬롯: (날개, 띠, 첫칸, 칸수, 모듈)"""
     b.slots = {}; base = PROG[b.use]

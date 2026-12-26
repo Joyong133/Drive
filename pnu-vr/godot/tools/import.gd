@@ -17,6 +17,8 @@ func _init():
 		"raw": raws(a.slice(1))
 		"plants": plants()
 		"pal": pal()
+		"lm": lmpages()
+		"inter": inter()
 		"noise": save(noise(), "res://gen/tex/noise.res")
 	print("import ", a, " ", Time.get_ticks_msec() - t, " ms"); quit()
 func astc(im: Image, q8 := true) -> Image:
@@ -78,11 +80,19 @@ func meshes(a):
 			if f.ends_with(".bin"): save(mesh_from("%s/export/%s/%s" % [W, d, f]), "res://gen/%s/%s.res" % [d, f.get_basename()]); n += 1
 		print(d, " meshes ", n)
 
-func pal():
-	var P: Array = JSON.parse_string(FileAccess.get_file_as_string("%s/export/pal.json" % W)); var im := Image.create(256, 1, false, Image.FORMAT_RGB8)
-	for k in 256:
-		var c = P[k] if k < P.size() else [1, 1, 1]; im.set_pixel(k, 0, Color(c[0] * .5, c[1] * .5, c[2] * .5))
+func pal():             # 256색 x 16행(마감 4 x 변형 4). rgb x 0.5, a = 재질 바꿔치기(층+1)
+	var P: Array = JSON.parse_string(FileAccess.get_file_as_string("%s/export/pal.json" % W)); var im := Image.create(256, 16, false, Image.FORMAT_RGBA8)
+	for r in P.size():
+		for k in P[r].size(): var c = P[r][k]; im.set_pixel(k, r, Color(c[0] * .5, c[1] * .5, c[2] * .5, (c[3] if c.size() > 3 else 0.) / 255.))
 	save(ImageTexture.create_from_image(im), "res://gen/tex/pal.res")
+func lmpages():         # 실내 라이트맵: 회색 WebP 로 보관, 실행 때 R8 배열(층 2p = 등, 2p+1 = 창)
+	var d := DataRes.new(); var L := []; var i := 0; var n := 0
+	while FileAccess.file_exists("%s/export/int/lm_%02d.png" % [W, i]): var b := Image.load_from_file("%s/export/int/lm_%02d.png" % [W, i]).save_webp_to_buffer(false); L.append(b); n += b.size(); i += 1
+	d.d = {pages = L}; save(d, "res://gen/tex/intlm.res"); print("lm pages ", i, " bytes ", n)
+func inter():
+	var M: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("%s/export/int/int.json" % W)); var J: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("%s/export/int/inter.json" % W)); var d := DataRes.new()
+	for b in J.values(): for f in b.floors.values(): f.seg = PackedFloat32Array(f.seg)
+	d.d = {mod = M, bld = J, dat = FileAccess.get_file_as_bytes("%s/export/int/inter.dat" % W).to_float32_array()}; save(d, "res://gen/inter.res")
 func noise() -> Texture:
 	var im := Image.load_from_file("%s/export/noise.png" % W); im.convert(Image.FORMAT_RG8); im.generate_mipmaps(); return ImageTexture.create_from_image(im)
 

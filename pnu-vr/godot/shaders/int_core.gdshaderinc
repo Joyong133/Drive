@@ -13,6 +13,7 @@ const float SZ[20] = { 3.0, 2.4, 2.4, 2.4, 2.4, 1.8, 2.4, 2.4, 1.2, 2.0, 1.6, 1.
 const float QS[8] = { 20.0, 12.0, 8.0, 6.0, 5.0, 4.0, 16.0, 10.0 };
 varying vec3 wp; varying vec3 wn; varying vec2 lu; varying flat vec4 op; varying flat vec3 tint; varying flat ivec2 lf;
 varying vec3 lp; varying flat vec4 ia; varying flat vec3 ex; varying flat vec3 ez; varying flat vec4 ib;
+vec2 lmpage(vec2 u, float p) { p = floor(p + 0.5) * 2.0; vec2 l = vec2(texture(lm, vec3(u, p)).r, texture(lm, vec3(u, p + 1.0)).r); return l * l * 1.2; }
 float corrlamp(float lat, float p, float tr, float z, float hc, vec3 n) {
 	float e = 0.0; float i0 = floor(lat);
 	for (int k = -1; k <= 1; k++) { vec3 d = vec3((i0 + float(k) + 0.5 - lat) * p, -tr, hc - z); float r2 = dot(d, d) + 0.04; e += max(dot(n, d), 0.0) * max(d.z, 0.0) / (r2 * r2); }
@@ -26,7 +27,7 @@ vec3 sign_tex(vec2 u, int nm, int num) {
 	if (u.y > 0.46) {
 		float s = (u.x - 0.14) / 0.72 * 3.0; int dg = int(floor(s)); if (num >= 1000) { s = (u.x - 0.05) / 0.9 * 4.0; dg = int(floor(s)) - 1; }
 		if (s < 0.0 || dg > 2) return bg; int v = dg == -1 ? num / 1000 : dg == 0 ? (num / 100) % 10 : dg == 1 ? (num / 10) % 10 : num % 10; g = vec2(fract(s), (u.y - 0.46) / 0.54); if (g.y < 0.05 || g.y > 0.95) return bg;
-		vec3 c = textureGrad(da, vec3((float(v % 8) + g.x) / 8.0, (float(v / 8) + 1.0 - g.y) / 4.0, 9.0), dFdx(vec3(u, 0.0)) * 0.3, dFdy(vec3(u, 0.0)) * 0.3).rgb; return c * c;
+		vec3 c = textureGrad(da, vec3((float(v % 8) + g.x) / 8.0, (float(v / 8) + 1.0 - g.y) / 4.0, 9.0), dFdx(u) * 0.3, dFdy(u) * 0.3).rgb; return c * c;
 	}
-	if (u.y < 0.06) return bg; g = vec2(u.x, (u.y - 0.06) / 0.38); vec3 c = textureGrad(da, vec3((float(nm % 4) + g.x) / 4.0, (float(nm / 4) + 1.0 - g.y) / 16.0, 8.0), dFdx(vec3(u, 0.0)) * 0.25, dFdy(vec3(u, 0.0)) * 0.25).rgb; return c * c;
+	if (u.y < 0.06) return bg; g = vec2(u.x, (u.y - 0.06) / 0.38); vec3 c = textureGrad(da, vec3((float(nm % 4) + g.x) / 4.0, (float(nm / 4) + 1.0 - g.y) / 16.0, 8.0), dFdx(u) * 0.25, dFdy(u) * 0.25).rgb; return c * c;
 }

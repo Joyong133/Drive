@@ -81,10 +81,11 @@ for n_, c_ in dict(white=(1.18,1.18,1.18), offwhite=(1.1,1.07,.98), ivory=(1.08,
 # 실내 가구/설비용 추가 색
 for n_, c_ in dict(steel=(.95,.98,1.02), putty=(1.02,.97,.86), deskgrey=(1.0,1.0,.97), frame=(.42,.43,.45), seatblue=(.10,.20,.42), seatgreen=(.12,.32,.24), seatgrey=(.30,.31,.33), char=(.12,.12,.13), rubber=(.045,.045,.05), skin=(1.,.78,.6), oakl=(1.25,1.12,.95),
     walnut=(.55,.40,.30), blackboard=(.035,.10,.065), screen=(.012,.013,.016), lampw=(1.6,1.6,1.6), exit=(.02,.55,.22), hydrant=(.80,.05,.04), blanket=(.42,.50,.66), sheet=(1.25,1.25,1.22), curtain=(1.05,1.0,.88), brass=(1.0,.70,.30), copper=(.9,.42,.24), bluegrey=(.36,.45,.55),
-    lime=(.55,.78,.12), aqua=(.25,.72,.78), leaf=(.10,.30,.06), leaf2=(.18,.40,.09), soil=(.12,.08,.05), pipe_g=(.10,.38,.24), pipe_y=(.95,.68,.10), pipe_b=(.12,.30,.62), pnugreen=(.0,.30,.20)).items(): pal(n_, c_)
+    lime=(.55,.78,.12), aqua=(.25,.72,.78), leaf=(.10,.30,.06), leaf2=(.18,.40,.09), soil=(.12,.08,.05), pipe_g=(.10,.38,.24), pipe_y=(.95,.68,.10), pipe_b=(.12,.30,.62), pnugreen=(.0,.30,.20),
+    blue=(.02,.12,.48)).items(): pal(n_, c_)
 # 200번대: 건물 마감/방마다 달라지는 자리. pal.json 의 줄(row) = 마감 0..3 + 4*변형 0..3
 SLOT = dict(v_chair=200, v_fab=201, v_blanket=202, v_book=203, f_corr=210, f_room=211, f_dado=212, f_door=213, f_wall=214, f_base=215, f_lab=216, f_frame=217)
-PNAME.update(SLOT)
+PNAME.update(SLOT); PNAME['carpaint'] = 220                             # 220 = 인스턴스마다 다른 차 색(야외 소품)
 # 자리: 줄별 (색, 재질 이름|None)
 def slotval(nm, fin, var):
     if nm == 'v_chair': return [(.12,.20,.40), (.32,.33,.35), (.10,.30,.22), (.55,.20,.10)][var], None

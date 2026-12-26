@@ -89,7 +89,7 @@ def setup(nm, spp, bounces=6):
     if len(d['idx']): X['shell'] = mesh('shell', d, X['alb'], m, uv / [w, h])
     if len(fu['idx']):
         f = np.round(fu['col'][:, 1] * 255).astype(int)[fu['idx'][:, 0]]; k = f != 2; a, u = sub(fu, k); X['fu_v'] = u
-        if k.any(): X['fur'] = mesh('fur', a, X['falb'][u], m, nrm=True)
+        if k.any(): X['fur'] = mesh('fur', a, X['falb'][u], m, nrm=True); proxy(X, a)
     if len(fr['idx']): mesh('front', fr, albedo(fr), m)
     if hasattr(s, 'wch'): place(X)
     else: e = env(s); mesh('env', e, np.full((len(e['pos']), 3), .6), m)
@@ -162,6 +162,13 @@ def bakeimg(X, w, h):
         im = bpy.data.images.new('lm', w, h, float_buffer=True, alpha=False); im.colorspace_settings.name = 'Non-Color'; X['img'] = im; n = X['m'].node_tree; q = n.nodes.new('ShaderNodeTexImage'); q.image = im; X['tn'] = q
     X['m'].node_tree.nodes.active = X['tn']; bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active = o; im.pixels.foreach_set(np.full(w * h * 4, -1, 'f4'))
     bpy.ops.object.bake(type='DIFFUSE', pass_filter={'DIRECT', 'INDIRECT'}, margin=0, use_clear=False, target='IMAGE_TEXTURES'); a = np.empty(w * h * 4, 'f4'); im.pixels.foreach_get(a); return a.reshape(h, w, 4)[..., :3] @ np.array([.2126, .7152, .0722], 'f4')
+def proxy(X, q, k='fur'):
+    """정점 굽기용 대역: 삼각형마다 꼭짓점을 가운데로 당겨 잰다(모서리가 옆 부품에 묻혀 까맣게 되는 것 방지)"""
+    P, N, I = q['pos'], q['nrm'], q['idx']; V = P[I]; e = V.mean(1, keepdims=True) - V; L = np.linalg.norm(e, axis=2, keepdims=True); V = V + e * np.clip(np.maximum(.24, .055 / np.maximum(L, 1e-4)), 0, .55); fn = np.cross(P[I[:, 1]] - P[I[:, 0]], P[I[:, 2]] - P[I[:, 0]]); ar = np.linalg.norm(fn, axis=1); fn = fn / (ar[:, None] + 1e-12); fn *= np.sign((fn * N[I].mean(1)).sum(1) + 1e-9)[:, None]
+    d = dict(pos=(V + fn[:, None] * .003).reshape(-1, 3), nrm=N[I].reshape(-1, 3), idx=np.arange(I.size).reshape(-1, 3)); o = mesh(k + '_px', d, np.full((I.size, 3), .5), X['m'], nrm=True); X[k + '_px'] = (o, I, np.repeat(np.sqrt(ar) + 1e-5, 3), len(P))
+    for a in ('visible_diffuse', 'visible_glossy', 'visible_shadow', 'visible_transmission', 'visible_camera'): setattr(o, a, False)
+def bakepx(X, k='fur'):
+    o, I, w, n = X[k + '_px']; X['_px'] = o; v = np.maximum(bakevert(X, '_px'), 0); j = I.ravel(); mx = np.zeros(n); np.maximum.at(mx, j, v); w = w * np.where(v > .3 * mx[j], 1., .05); a = np.bincount(j, v * w, n); b = np.bincount(j, w, n); return (a / np.maximum(b, 1e-9)).astype('f4')
 def bakevert(X, k='fur'):
     import bpy
     o = X[k]; me = o.data
@@ -181,13 +188,13 @@ def props(names=None, spp=96):
     import bpy
     out = {}
     for nm in names or list(hspec()['m'].PR):
-        sc = reset(spp, 3); X = dict(s=None, sc=sc); m = mkmat('a'); X['m'] = m; full, (q, u) = pmesh(nm); X['fur'] = mesh('fur', q, albedo(q), m, nrm=True); fz = -.002 if full['pos'][:, 2].min() > -.05 else full['pos'][:, 2].min() - 3; mesh('floor', dict(pos=np.array([(-9, -9, fz), (9, -9, fz), (9, 9, fz), (-9, 9, fz.real)], float), idx=np.array([(0, 1, 2), (0, 2, 3)])), np.full((4, 3), .38), m); r = {}
+        sc = reset(spp, 3); X = dict(s=None, sc=sc); m = mkmat('a'); X['m'] = m; full, (q, u) = pmesh(nm); X['fur'] = mesh('fur', q, albedo(q), m, nrm=True); proxy(X, q); fz = -.002 if full['pos'][:, 2].min() > -.05 else full['pos'][:, 2].min() - 3; mesh('floor', dict(pos=np.array([(-9, -9, fz), (9, -9, fz), (9, 9, fz), (-9, 9, fz.real)], float), idx=np.array([(0, 1, 2), (0, 2, 3)])), np.full((4, 3), .38), m); r = {}
         w = sc.world; n = w.node_tree; n.nodes.clear(); o = n.nodes.new('ShaderNodeOutputWorld'); b = n.nodes.new('ShaderNodeBackground'); g = n.nodes.new('ShaderNodeTexCoord'); p = n.nodes.new('ShaderNodeSeparateXYZ'); rp = n.nodes.new('ShaderNodeValToRGB'); n.links.new(g.outputs['Generated'], p.inputs[0]); n.links.new(p.outputs[2], rp.inputs[0]); n.links.new(rp.outputs[0], b.inputs['Color']); n.links.new(b.outputs[0], o.inputs[0]); cr = rp.color_ramp
         for k, st in dict(lamp=[(0., .12), (.35, .30), (.60, 1.), (1., 1.6)], win=[(0., .5), (.02, 1.), (.40, 1.), (.55, .22)]).items():
             while len(cr.elements) > 1: cr.elements.remove(cr.elements[-1])
             cr.elements[0].position = st[0][0]; cr.elements[0].color = (*[st[0][1]] * 3, 1)
             for a, v in st[1:]: e = cr.elements.new(a); e.color = (v, v, v, 1)
-            th = np.linspace(0, np.pi / 2, 400); z = np.sin(th) if False else np.cos(th); L = np.interp(z, [a for a, _ in st], [v for _, v in st]); ref = np.trapezoid(L * np.cos(th) * np.sin(th) * 2, th); a = np.ones(len(full['pos']), 'f4'); a[u] = bakevert(X) / ref; r[k] = np.clip(a, 0, 3)
+            th = np.linspace(0, np.pi / 2, 400); z = np.sin(th) if False else np.cos(th); L = np.interp(z, [a for a, _ in st], [v for _, v in st]); ref = np.trapezoid(L * np.cos(th) * np.sin(th) * 2, th); a = np.ones(len(full['pos']), 'f4'); a[u] = bakepx(X) / ref; r[k] = np.clip(a, 0, 3)
         np.savez_compressed(f'{RB}/P_{nm}.npz', **r); print('prop', nm, len(full['pos']), r['lamp'].mean().round(2), r['win'].mean().round(2), flush=True)
 def bake(names, spp=int(os.environ.get('SPP', 96))):
     import json as J
@@ -197,10 +204,20 @@ def bake(names, spp=int(os.environ.get('SPP', 96))):
         X = setup(nm, spp); lamps(X); skywin(X); w, h = X['wh']; o = {}
         for k, (l, q) in dict(lamp=(1, 0.), win=(0, 1.)).items():
             if k == 'win' and not X['s'].back and not getattr(X['s'], 'win', None): o['p_win'] = np.zeros(len(getattr(s, 'pl', [])), 'f4'); o['s_win'] = np.zeros((h, w), 'f4'); o['f_win'] = np.zeros(len(X.get('fu_v', [])), 'f4'); continue
-            show(X, l, q); X['sc'].cycles.samples = spp; o['s_' + k] = clean(bakeimg(X, w, h)); X['sc'].cycles.samples = max(16, spp * 2 // 3); o['f_' + k] = bakevert(X) if 'fur' in X else np.zeros(0, 'f4'); o['p_' + k] = bakevert(X, 'probe').reshape(-1, 4).mean(1) if 'probe' in X else np.zeros(0, 'f4')
+            show(X, l, q); X['sc'].cycles.samples = spp; o['s_' + k] = clean(bakeimg(X, w, h)); X['sc'].cycles.samples = max(16, spp * 2 // 3); o['f_' + k] = bakepx(X) if 'fur' in X else np.zeros(0, 'f4'); o['p_' + k] = bakevert(X, 'probe').reshape(-1, 4).mean(1) if 'probe' in X else np.zeros(0, 'f4')
         np.savez_compressed(f'{RB}/{nm}.npz', wh=(w, h), uv=X['uv'], R=np.array([(a, b, c, d, *q) for a, b, c, d, q in X['R']]), fu_v=X.get('fu_v', np.zeros(0, int)), nfu=len(X['fu']['pos']), **o); print(nm, (w, h), 'lamp', o['s_lamp'].mean().round(3), 'win', o['s_win'].mean().round(3), 'verts', len(o['f_lamp']), round(time.time() - t, 1), 's', flush=True)
+def refu(names, spp=int(os.environ.get('SPP', 48))):
+    """가구 정점 밝기만 다시 굽기(라이트맵 조각은 그대로)"""
+    for nm in names:
+        t = time.time(); f = f'{RB}/{nm}.npz'; z = dict(np.load(f)); s = build(nm)
+        if not s.charts or not len(s.fu.arrays()['idx']): continue
+        X = setup(nm, spp); lamps(X); skywin(X)
+        for k, (l, q) in dict(lamp=(1, 0.), win=(0, 1.)).items():
+            if k == 'win' and not s.back and not getattr(s, 'win', None): z['f_win'] = np.zeros(len(X['fu_v']), 'f4'); continue
+            show(X, l, q); z['f_' + k] = bakepx(X)
+        z['fu_v'] = X['fu_v']; z['nfu'] = len(X['fu']['pos']); np.savez_compressed(f, **z); print(nm, 'fu', len(z['f_lamp']), round(time.time() - t, 1), 's', flush=True)
 # ---------------------------------------------------------------- 묶기
-PG = 1024
+PG = 1024; HUNG = ('truss', 'hb', 'pend', 'crane')
 def pack():
     """모든 모듈의 라이트맵 조각을 1024 쪽에 모으고 메시(UV2 확정)와 int.json 을 쓴다"""
     from PIL import Image
@@ -220,26 +237,36 @@ def pack():
         pos[n] = (pi, sh[2], sh[0]); sh[2] += w
     IM = np.zeros((len(pages), 2, PG, PG), 'f4'); [os.remove(f'{EXP}/{f}') for f in os.listdir(EXP)]; tv = tt = 0
     for i, n in enumerate(NM):
-        z = Z[n]; pi, ox, oy = pos[n]; w, h = [int(v) for v in z['wh']]; s = build(n); M = dict(id=i, W=round(s.W, 4), D=round(s.D, 4), H=round(s.H, 4), zs=s.zs, vis=s.vis, nm=s.nm, page=pi, doors=[[float(v) if not isinstance(v, str) else v for v in q] for q in s.doors], opens=[[float(v) for v in q[:3]] for q in s.opens], lamps=[[round(float(v), 3) for v in q] for q in s.lamps], blk=[[round(float(v), 3) for v in q] for q in s.blk]); fr = s.fr.arrays()
+        z = dict(Z[n]); pi, ox, oy = pos[n]; q = 2.2 if n.startswith('stair1') else 1.
+        for k_ in ('s_lamp', 'f_lamp'):
+            if k_ in z: z[k_] = z[k_] * q
+        w, h = [int(v) for v in z['wh']]; s = build(n); M = dict(id=i, W=round(s.W, 4), D=round(s.D, 4), H=round(s.H, 4), zs=s.zs, vis=s.vis, nm=s.nm, page=pi, doors=[[float(v) if not isinstance(v, str) else v for v in q] for q in s.doors], opens=[[float(v) for v in q[:3]] for q in s.opens], lamps=[[round(float(v), 3) for v in q] for q in s.lamps], blk=[[round(float(v), 3) for v in q] for q in s.blk]); fr = s.fr.arrays()
         if w:
             IM[pi, 0, oy:oy + h, ox:ox + w] = z['s_lamp']; IM[pi, 1, oy:oy + h, ox:ox + w] = z['s_win']; R = z['R']; g = lambda k: [round(float(v), 3) for v in (R[k][0] + ox, R[k][1] + oy, R[k][4], R[k][5])]
             if hasattr(s, 'bw'): M['bw'] = g(s.bw)
             if hasattr(s, 'wch'): M['wch'] = [g(s.wch[k]) for k in range(4)]; M['ext'] = [round(float(v), 4) for v in (s.x0, s.x1, s.y0, s.y1)]
             sh = s.sh.arrays(); m = len(sh['pos']); uv = z['uv'][:m]; sh = dict(sh); sh['uv2'] = (uv + [ox, oy]) / PG; sh['col'] = sh['col'].copy(); sh['col'][:, 2] = pi / 255.; fu = weld(s.fu.arrays()); fu['uv2'] = np.zeros((len(fu['pos']), 2)); assert int(z['nfu']) == len(fu['pos']), (n, int(z['nfu']), len(fu['pos'])); fu['uv2'][z['fu_v']] = np.c_[z['f_lamp'], z['f_win']]; fu['uv2'] = np.clip(np.nan_to_num(fu['uv2']), 0, 2); d = cat2(sh, fu); save(f'{EXP}/m_{n}.bin', weld(d), {}); tv += len(d['pos']); tt += len(d['idx'])
         if len(fr['idx']): fr = dict(fr); fr['col'] = fr['col'].copy(); k = (np.round(fr['col'][:, 1] * 255) == 7) & (np.round(fr['col'][:, 0] * 255) == 108); fr['col'][k, 2] = s.nm / 255.; save(f'{EXP}/f_{n}.bin', weld(fr), {}); M['front'] = 1; tv += len(fr['pos']); tt += len(fr['idx'])
-        if hasattr(s, 'pl'): M['pl'] = [[p[0], *[round(v, 3) for v in p[1:]], round(float(a), 3), round(float(b), 3)] for p, a, b in zip(s.pl, z['p_lamp'], z['p_win'])]
+        if hasattr(s, 'pl'):
+            fl = z['s_lamp'][z['s_lamp'] > .004]; fw = z['s_win'][z['s_win'] > .004]; md = (float(np.median(fl)) if len(fl) else .1, float(np.median(fw)) if len(fw) else 0.)
+            for i_, p_ in enumerate(s.pl):
+                if p_[4] > 2.2 or p_[0] in HUNG: z['p_lamp'][i_], z['p_win'][i_] = md[0] * .75, md[1] * .75
+            M['pl'] = [[p[0], *[round(v, 3) for v in p[1:]], round(float(a), 3), round(float(b), 3)] for p, a, b in zip(s.pl, z['p_lamp'], z['p_win'])]
         for k in ('hf', 'pool', 'name', 'rail', 'st', 'elev', 'stage'):
             if hasattr(s, k) and getattr(s, k): M[k] = json.loads(json.dumps(getattr(s, k), default=float))
         J[n] = M
     P = hspec()['m'].PR; miss += ['P_' + q for q in P if not os.path.exists(f'{RB}/P_{q}.npz')]
     for q in P:
-        if os.path.exists(f'{RB}/P_{q}.npz'): z = np.load(f'{RB}/P_{q}.npz'); a = weld(P[q]().arrays()); assert len(a['pos']) == len(z['lamp']), q; a['uv2'] = np.c_[z['lamp'], z['win']]; a['cus'] = 0 * a['cus']; save(f'{EXP}/p_{q}.bin', a, {}); tv += len(a['pos']); tt += len(a['idx'])
+        if os.path.exists(f'{RB}/P_{q}.npz'): z = np.load(f'{RB}/P_{q}.npz'); a = weld(P[q]().arrays()); assert len(a['pos']) == len(z['lamp']), q; a['uv2'] = np.c_[z['lamp'], z['win']] if q not in HUNG else np.repeat((.8 - .25 * a['nrm'][:, 2:3]), 2, 1); a['cus'] = 0 * a['cus']; save(f'{EXP}/p_{q}.bin', a, {}); tv += len(a['pos']); tt += len(a['idx'])
     e = lambda a: (np.sqrt(np.clip(a / 1.2, 0, 1)) * 255 + .5).astype('u1')
-    for i in range(len(pages)): Image.fromarray(np.vstack([e(IM[i, 0]), e(IM[i, 1])])).save(f'{EXP}/lm_{i:02d}.png')
+    import cv2; from concurrent.futures import ThreadPoolExecutor as TP; cv2.setNumThreads(1); dn = lambda a: cv2.fastNlMeansDenoising(e(a), None, h=4, templateWindowSize=5, searchWindowSize=11)
+    with TP(4) as tp: D_ = list(tp.map(dn, [IM[i, q] for i in range(len(pages)) for q in (0, 1)]))
+    for i in range(len(pages)): Image.fromarray(np.vstack(D_[2 * i:2 * i + 2])).save(f'{EXP}/lm_{i:02d}.png')
     json.dump(J, open(f'{EXP}/int.json', 'w'), ensure_ascii=False); print(len(NM), 'modules', len(pages), 'pages', 'verts', tv, 'tris', tt, 'missing', miss)
 if __name__ == '__main__':
     a = sys.argv[1:]
     if a[0] == 'view': view(a[1], a[2:] or list(rooms.MODS))
     if a[0] == 'bake': bake(a[1:] or allnames())
-    if a[0] == 'props': props(a[1:])
+    if a[0] == 'props': props(a[1:], int(os.environ.get('SPP', 96)))
+    if a[0] == 'refu': refu(a[1:])
     if a[0] == 'pack': pack()

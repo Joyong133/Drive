@@ -38,7 +38,7 @@ class Asm:
     def add(s, nm, M, cu): (s.inst if s.own is None else s.own).setdefault(nm, []).append(np.r_[M, cu])
     own = None
     def run(s):
-        b = s.b; J = dict(row=s.row, floors={}); s.nroom = {}
+        b = s.b; J = dict(row=s.row, floors={}, wings=[[[round(float(v), 2) for v in w.p(*q)] for q in ((0, 0), (w.L, 0), (w.L, w.W), (0, w.W))] for w in b.wings])
         for k in b.floors: J['floors'][k] = s.floor(k)
         J['stairs'] = [s.stairinfo(*q) for q in b.stairs]; J['evs'] = [s.evinfo(*q) for q in b.evs]; return J
     def cbands(s, w, wi, k):
@@ -136,7 +136,7 @@ class Asm:
         F = unary_union([g.buffer(.012, join_style=2) for g in free if g.is_valid and g.area > .01]); S = []
         for P in polys(F):
             for r in [P.exterior, *P.interiors]: c = np.array(r.simplify(.03).coords); S += [(*c[q], *c[q + 1]) for q in range(len(c) - 1)]
-        S += seg; R['seg'] = np.round(np.array(S), 3).ravel().tolist(); R['area'] = round(F.area, 1); R['comp'] = len(polys(F)); s.F = F
+        S += seg; R['seg'] = np.round(np.array(S), 3).ravel().tolist(); R['area'] = round(F.area, 1); R['comp'] = len(polys(F)); s.__dict__.setdefault('FF', {})[k] = polys(F); s.__dict__.setdefault('DR', {})[k] = [q[:2] for q in R.get('ext', [])]
         nm = f'c_{b.id}_{k}'
         if s.cm.tris: save(f'{EXP}/{nm}.bin', weld(s.cm.arrays()), {}); R['mesh'] = 1; s.out['ct'] += s.cm.tris
         R['g'] = []
@@ -183,14 +183,14 @@ class Asm:
         m = [(*(a + n * .06), .002), (*(c + n * .06), .002), (*(c - n * .31), .002), (*(a - n * .31), .002)]; s.cm.face(m, cc('metal', 'frame', 4, s.row), (0, 0, 1), K=(.05, 4., Hc, 2)); s.cm.L[-1][:] = (0, 0.); s.cm.face([(x, y, Hc - .002) for x, y, _ in m], cc('wall', 'f_wall', 4, s.row), (0, 0, -1), K=(.05, 4., Hc, 2)); s.cm.L[-1][:] = (0, 0.)
     def holewall(s, wi, w, sd, t, k, J, lev, lmcu, row, free, seg):
         """체육관 복도와 경기장 사이 벽: 1층은 통로, 위층은 관람 창"""
-        b = s.b; H = b.H; Hc = ceilh(H); L = w.L; n = max(2, round(L / 5.)); g = np.linspace(0, L, n + 1); d = w.v * (1 if sd == 0 else -1); zb = b.z0 + k * H - s.z; ch = J['wch'][sd]; ex = J['ext']; top = H if lev < b.kmax else Hc
+        b = s.b; H = b.H; Hc = ceilh(H); L = w.L; n = max(2, round(L / 5.)); g = np.linspace(0, L, n + 1); d = w.v * (1 if sd == 0 else -1); zb = b.z0 + k * H - s.z; ch = J['wch'][sd]; ex = J['ext']; top = H if lev < b.kmax else Hc; hs = s.hsky(wi, k - lev)
         for q in range(n):
             a, c = g[q], g[q + 1]; m = (a + c) / 2; op = lev == 0 and q % 2 == 1; h0, h1, z0, z1 = (m - 1.2, m + 1.2, 0., 2.3) if op else (a + .35, c - .35, 1.05, 2.45); hole = lev > 0 or op
             R = [(a, h0, 0, top), (h1, c, 0, top), (h0, h1, 0, z0), (h0, h1, z1, top)] if hole else [(a, c, 0, top)]
             for x0, x1, y0, y1 in R:
                 if y1 - y0 < .01 or x1 - x0 < .01: continue
                 p0, p1 = w.p(x0, t), w.p(x1, t); uv = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]; e = d * .10; s.cm.face([(*(p0 + e), zb + y0), (*(p1 + e), zb + y0), (*(p1 + e), zb + y1), (*(p0 + e), zb + y1)], cc('wall', 'f_wall', 0, row), (*d, 0), uv); u = lambda xx, yy: ((ch[0] + (xx - ex[0]) * ch[2]) / 1024., (ch[1] + (min(yy + lev * H, J['H']) * ch[3])) / 1024.)
-                Q = s.cm.P[-1]; ss = [w.st(v[:2])[0] for v in Q]; s.cm.L[-1][:] = [u(a_, v[2] - zb) for a_, v in zip(ss, Q)]; s.cm.C[-1][:, 2] = J['page'] / 255.; s.cm.K[-1][:] = (0, 0, 0, 3)
+                Q = s.cm.P[-1]; ss = [w.st(v[:2])[0] for v in Q]; s.cm.L[-1][:] = [u(a_, v[2] - zb) for a_, v in zip(ss, Q)]; s.cm.K[-1][:] = (J['page'], hs, 0, 3)
                 if y1 <= Hc + .7: y1 = min(y1, Hc)
                 if lev == 0 or 1: s.sidewall(w, x0, x1, t, -d, y0, min(y1, Hc), zb) if y0 < Hc else None
             if hole:
@@ -219,13 +219,13 @@ class Asm:
         if z0 < .01: P0, P1 = w.p(s0, t), w.p(s1, t); e = n * .012; s.cm.face([(*(P0 + e), zb), (*(P1 + e), zb), (*(P1 + e), zb + .1), (*(P0 + e), zb + .1)], cc('plastic', 'f_base', f, s.row), (*n, 0), K=(.05, p, Hc, 0)); s.cm.L[-1][:] = [(w.st(v[:2])[0] / p, s.chw) for v in s.cm.P[-1]]
     chw = 1.2; cbi = 0
     def corridor(s, wi, w, i, t0, t1, kd, k, H, Hc, FB, used, pan, free, seg):
-        b = s.b; L = w.L; p = L / max(1, round(L / 4)); hw = (t1 - t0) / 2; tc = (t0 + t1) / 2; s.chw = hw; s.cbi = i; cm = s.cm; row = s.row; gal = kd == 'gal'; hx = w.bands[i]; ns = max(1, int(round(L / 1.35))); e0, e1 = (0. if (0, hx[1]) in w.endopen else .0), L
+        b = s.b; L = w.L; p = L / max(1, round(L / 4)); hw = (t1 - t0) / 2; tc = (t0 + t1) / 2; s.chw = hw; s.cbi = i; cm = s.cm; row = s.row; gal = kd == 'gal'; hx = w.bands[i]; ns = max(1, int(round(L / 1.35))); ew = sum((1 + e) for e, q in enumerate(endwin(b, w, hx, k)) if q); e0, e1 = (0. if (0, hx[1]) in w.endopen else .0), L
         # 바닥/천장
         for q in range(ns):
             a, c = L * q / ns, L * (q + 1) / ns
             for zz, l, pl, wh, up in ((0., 'vinyl', 'f_corr', 'floor', 1), (Hc, 'ceiling', 'none', 'ceil', -1)):
                 if gal and up < 0 and k > 0 and False: continue
-                P = [(*w.p(a, t0), zz), (*w.p(c, t0), zz), (*w.p(c, t1), zz), (*w.p(a, t1), zz)]; cm.face(P, cc(l, pl, 4, row), (0, 0, up), [(a, t0), (c, t0), (c, t1), (a, t1)]); st = np.array([w.st(v[:2]) for v in cm.P[-1]]); cm.L[-1][:] = np.c_[st[:, 0] / p, st[:, 1] - tc]; cm.K[-1][:] = [[s.cwin(w, wi, i, u, k, wh), p, Hc, 0] for u in st[:, 0]]
+                P = [(*w.p(a, t0), zz), (*w.p(c, t0), zz), (*w.p(c, t1), zz), (*w.p(a, t1), zz)]; cm.face(P, cc(l, pl, 4, row), (0, 0, up), [(a, t0), (c, t0), (c, t1), (a, t1)]); st = np.array([w.st(v[:2]) for v in cm.P[-1]]); cm.L[-1][:] = np.c_[st[:, 0] / p, st[:, 1] - tc]; cm.K[-1][:] = [[s.cwin(w, wi, i, u, k, wh), p, Hc, 4 + round(L) + 256 * ew if up > 0 else 0] for u in st[:, 0]]
         for q in range(int(round(L / p))):                     # 천장등
             c = (q + .5) * p; Q = [(*w.p(c + sx * .6, tc + sy * .15), Hc - .012) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]; cm.face(Q, cc('plastic', 'lampw', 2, row), (0, 0, -1), K=(0, p, Hc, 0)); Q = [(*w.p(c + sx * .625, tc + sy * .175), Hc - .010) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]; cm.face(Q, cc('plastic', 'white', 4, row), (0, 0, -1), K=(.05, p, Hc, 0)); cm.L[-1][:] = (0, .2)
         s.out['lamps'] += int(round(L / p)); free.append(Polygon([w.p(0, t0), w.p(L, t0), w.p(L, t1), w.p(0, t1)]).buffer(-.0))
@@ -243,7 +243,7 @@ class Asm:
                     if g == sd: iv.append((g0, g1)); free.append(Polygon([w.p(g0, t) - n * .35, w.p(g1, t) - n * .35, w.p(g1, t) + n * .3, w.p(g0, t) + n * .3]))
             elif o is not None and o[0] in ('room', 'core'):
                 for q in b.slots.get(k, []):
-                    if q[0] == wi and q[1] == nb and q[4] != 'dead' and (o[3] > 0) == (sd == 0): G = w.grid[nb]; iv.append((G[q[2]][0], G[q[2] + q[3] - 1][1]))
+                    if q[0] == wi and q[1] == nb and q[4] != 'dead' and ((o[3] > 0) == (sd == 0) or o[0] == 'core' and q[4] == 'link1'): G = w.grid[nb]; iv.append((G[q[2]][0], G[q[2] + q[3] - 1][1]))
             elif o is not None and o[0] in ('hall', 'open'): 
                 if (b.id, wi, 0) in s.U and k >= 0: continue      # holewall 이 양쪽을 만든다
             cur = 0.
@@ -260,6 +260,17 @@ class Asm:
     def canpan(s, pan, f, kq, w, wi, i, k, p, hw, ty, sd):
         """해석적 조명을 쓰는 복도 쪽 외벽 판"""
         su, sk = s.fac.at(s.b, f, k); q = w.st(f['p0'])[0] / p; neg = np.dot(f['p1'] - f['p0'], w.u) < 0; ph = q % 1. if ty == 0 else 0.; pan(kq, f['p0'], f['p1'] - f['p0'], -f['n'], [ph + 8 * ty + 16 * int(neg), pack_pw(p, hw), 15 + 16 * s.row, pack_sun(su, sk)])
+    def reach(s):
+        """바깥문에서 걸어서 닿지 못하는 층/구역 찾기"""
+        b = s.b; N = [(k, i) for k in b.floors for i in range(len(s.FF[k]))]; at = lambda k, p: next((i for i, P in enumerate(s.FF[k]) if P.buffer(.3).contains(Point(p))), None); E = {}
+        for q in b.stairs + b.evs:
+            w = b.wings[q[0]]; x = w.bands[q[1]]; g = w.grid[q[1]][q[2]]; m = w.p((g[0] + g[1]) / 2, x[1] + .9 if x[3] < 0 else x[2] - .9) if q in b.stairs else w.p((g[0] + g[1]) / 2, x[1] - .8 if x[3] < 0 else x[2] + .8); L = [(k, at(k, m)) for k in b.floors]; L = [n for n in L if n[1] is not None]
+            for u, v in zip(L[:-1], L[1:]): E.setdefault(u, []).append(v); E.setdefault(v, []).append(u)
+        S_ = [(k, at(k, p)) for k, D in s.DR.items() for p in D]; S_ = [n for n in S_ if n[1] is not None]; seen = set(S_); st = list(S_)
+        while st:
+            for v in E.get(st.pop(), []):
+                if v not in seen: seen.add(v); st.append(v)
+        return [(k, i, round(s.FF[k][i].area), tuple(np.round(s.FF[k][i].representative_point().coords[0]))) for k, i in N if (k, i) not in seen and s.FF[k][i].area > 6], len(S_)
     def stairinfo(s, wi, i, j):
         w = s.b.wings[wi]; x = w.bands[i]; g = w.grid[i][j]; d = x[2] - x[1]; J = IJ['stair1mid' + ('S' if d < 6.6 else 'L')]; O, X, Y, Z, sx, sd = s.mtx(w, x, g[0], g[1], 'stair1mid' + ('S' if d < 6.6 else 'L'), s.b.H); return dict(O=[round(float(v), 3) for v in O[:2]], X=[round(float(v), 5) for v in X[:2]], Y=[round(float(v), 5) for v in Y[:2]], W=4., D=J['D'], ya=J['st'][0], yb=J['st'][1])
     def evinfo(s, wi, i, j): w = s.b.wings[wi]; x = w.bands[i]; g = w.grid[i][j]; O, X, Y, Z, sx, sd = s.mtx(w, x, g[0], g[1], 'ev1', s.b.H); return dict(O=[round(float(v), 3) for v in O[:2]], X=[round(float(v), 5) for v in X[:2]], Y=[round(float(v), 5) for v in Y[:2]])
@@ -271,9 +282,9 @@ def main(only=None):
             if J['page'] not in PGS: a = (np.asarray(Image.open(f"{EXP}/lm_{J['page']:02d}.png"), 'f4') / 255) ** 2 * 1.2; PGS[J['page']] = a
             a = PGS[J['page']]; v = [(a[int(c[1]):int(c[1] + 2.2 * c[3]), int(c[0]):int(c[0] + 20)].mean(), a[1024 + int(c[1]):1024 + int(c[1] + 2.2 * c[3]), int(c[0]):int(c[0] + 20)].mean()) for c in J['wch'][:2]]; J['lav'], J['wav'] = [float(q) for q in np.mean(v, 0)]
     bs = halls.bld(); R, U = halls.spec(bs); fac = Fac(); out = dict(blob=bytearray(), ct=0, lamps=0); JJ = {}; bad = []
-    [os.remove(f'{EXP}/{f}') for f in os.listdir(EXP) if f.startswith('c_')]
+    [os.remove(f'{EXP}/{f}') for f in os.listdir(EXP) if f.startswith('c_')]; import leaf; leaf.export()
     for k, b in bs.items():
         if only and k not in only: continue
-        a = Asm(b, U, fac, out); JJ[k] = a.run(); c = [(q, r['comp']) for q, r in JJ[k]['floors'].items() if r['comp'] > 1]; bad += [(k, c)] if c else []
-    open(f'{EXP}/inter.dat', 'wb').write(bytes(out['blob'])); json.dump(JJ, open(f'{EXP}/inter.json', 'w'), ensure_ascii=False); print('inst', len(out['blob']) // 64, 'corr tris', out['ct'], 'lamps', out['lamps'], 'json MB', round(os.path.getsize(f'{EXP}/inter.json') / 1e6, 1)); print('끊긴 층', bad)
+        a = Asm(b, U, fac, out); JJ[k] = a.run(); c, nd = a.reach(); bad += [(k, b.name, 'doors', nd, 'stairs', len(b.stairs), c)] if c else []
+    open(f'{EXP}/inter.dat', 'wb').write(bytes(out['blob'])); json.dump(JJ, open(f'{EXP}/inter.json', 'w'), ensure_ascii=False); print('inst', len(out['blob']) // 64, 'corr tris', out['ct'], 'lamps', out['lamps'], 'json MB', round(os.path.getsize(f'{EXP}/inter.json') / 1e6, 1)); print('못 가는 곳', len(bad)); [print(*q) for q in bad]
 if __name__ == '__main__': main([int(v) for v in sys.argv[1:]] or None)

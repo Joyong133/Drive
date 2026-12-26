@@ -2,7 +2,7 @@ void vertex() {
 	vec3 X = MODEL_MATRIX[0].xyz, Y = MODEL_MATRIX[1].xyz, Z = MODEL_MATRIX[2].xyz; float sx = length(X), sy = length(Y), sz = length(Z); ex = X / sx; ez = Z / sz; int row = 0; vec3 v = VERTEX; lu = UV2; ib = vec4(0.0); ia = vec4(0.0);
 	int l = int(COLOR.r * 255.0 + 0.5), f = int(COLOR.g * 255.0 + 0.5), pi = int(COLOR.a * 255.0 + 0.5); op = vec4(COLOR.b * 255.0, 0.0, 0.0, 0.0);
 #ifdef CORR
-	wp = (MODEL_MATRIX * vec4(v, 1.0)).xyz; wn = NORMAL; row = int(COLOR.b * 255.0 + 0.5); ib = CUSTOM0; lp = v; if (CUSTOM0.w > 2.5 && CUSTOM0.w < 3.5) row = int(g_row);
+	wp = (MODEL_MATRIX * vec4(v, 1.0)).xyz; wn = NORMAL; row = int(COLOR.b * 255.0 + 0.5); ib = CUSTOM0; lp = vec3(CUSTOM0.x, v.y, 0.0);
 #else
 	vec4 ic = INSTANCE_CUSTOM;
 #ifdef PROP
@@ -38,28 +38,34 @@ void fragment() {
 			else if (f == 7 && l == 109) { int k = int(ia.y + 0.5) / 100; a = texture(da, vec3((float(k % 8) + UV.x) / 8.0, 0.5 + (float(k / 8) + 1.0 - UV.y) / 4.0, 9.0)).rgb; a *= a; }
 			else { a = texture(da, vec3(UV.x, 1.0 - UV.y, float(l - 100))).rgb; a = a * a * (f == 3 ? vec3(1.0) : tint); }
 		} else {
-			a = surf(UV, l).rgb * tint; vec2 u = UV / SZ[l]; vec3 q = dist < 9.0 ? texture(tn, vec3(u, float(l))).rgb : textureLod(tn, vec3(u, float(l)), 3.0).rgb; rough = clamp(q.z, 0.08, 1.0); metal = l == 13 ? 0.75 : 0.0; if (dist < 9.0) n = bump(N, wp, u, (q.xy * 2.0 - 1.0) * (l == 14 || l == 13 ? 0.3 : 1.0));
+			a = surf(UV, l).rgb * tint; vec2 u = UV / SZ[l]; vec3 q = dist < 9.0 ? texture(tn, vec3(u, float(l))).rgb : textureLod(tn, vec3(u, float(l)), 3.0).rgb; rough = clamp(q.z, 0.08, 1.0); if (l == 0 || l == 8 || l == 18) rough = 1.0 - (1.0 - rough) * 0.2; metal = l == 13 ? 0.75 : 0.0; if (dist < 9.0) n = bump(N, wp, u, (q.xy * 2.0 - 1.0) * (l == 14 || l == 13 ? 0.3 : 1.0));
 		}
 		a = min(a, vec3(0.92));
 		// ---- 빛
 		vec3 dsun = vec3(0.0);
 #ifdef CORR
-		if (ib.w > 2.5 && ib.w < 3.5) { vec4 t = vec4(0.0); L = texture(lm, vec3(lu, op.x)).rg; L = L * L * 1.2; sky = g_sky; }
-		else { float hz = sqrt(max(1.0 - N.y * N.y, 0.0)); bool en = ib.w > 0.5 && ib.w < 1.5; float lat = lu.x; vec3 k = vec3(en ? hz * sign(fract(lat) < 0.5 ? 1.0 : -1.0) : 0.0, en ? 0.0 : -hz * sign(lu.y), N.y); L.x = corrlamp(lat, max(ib.y, 1.0), lu.y, lp.y, ib.z, k) + 0.085 + 0.03 * (1.0 - abs(N.y)); L.y = ib.x; }
+		if (ib.w > 2.5 && ib.w < 3.5) { L = lmpage(lu, ib.x); sky = ib.y; }
+		else { float hz = sqrt(max(1.0 - N.y * N.y, 0.0)); bool en = ib.w > 0.5 && ib.w < 1.5; float lat = lu.x; vec3 k = vec3(en ? hz * sign(fract(lat) < 0.5 ? 1.0 : -1.0) : 0.0, en ? 0.0 : -hz * sign(lu.y), N.y); L.x = corrlamp(lat, max(ib.y, 1.0), lu.y, lp.y, ib.z, k) + 0.085 + 0.03 * (1.0 - abs(N.y)); L.y = lp.x; }
 #elif defined(FRONT)
 		{ int w = int(ia.w + 0.5); int wl = int(ia.x + 0.5) >> 4; L.y = float(wl) / 62.0 * 0.8; if ((w >> 6) >= 31) L.x = float(w & 63) / 63.0 * 0.62; else { float p = 3.2 + float(w & 63) / 63.0 * 1.6, hw = 0.8 + float(w >> 6) / 30.0 * 1.6; vec3 ln = vec3(dot(n, ex), -dot(n, ez), n.y); L.x = corrlamp(ia.z + lp.x * ib.x / p, p, hw + lp.z * ib.z, lp.y, ib.y * 2.7, vec3(ln.x, ln.y, ln.z)) + 0.10; } }
 #elif defined(PANEL)
 		{ float dep = -lp.z; // 안쪽으로 들어온 깊이
 			if (int(op.y + 0.5) == 15) { float x = ia.x; bool neg = x > 15.5; if (neg) x -= 16.0; bool en = x > 7.5; if (en) x -= 8.0; int w = int(ia.y + 0.5); float p = 3.2 + float(w & 63) / 63.0 * 1.6, hw = 0.8 + float(w >> 6) / 30.0 * 1.6; float ni = -dot(n, ez); vec3 k; if (en) L.x = corrlamp(0.0, p, 0.2, lp.y, 2.6, vec3(abs(ni), 0.0, n.y)) * 0.7 + 0.10; else L.x = corrlamp(x + (neg ? -1.0 : 1.0) * lp.x / p, p, hw, lp.y, 2.6, vec3(0.0, -abs(ni), n.y)) + 0.10; L.y = 0.03; }
-			else { L = texture(lm, vec3(lu, op.y)).rg; L = L * L * 1.2; } }
+			else { L = lmpage(lu, op.y); } }
 #elif defined(PROP)
 		L = lu * ia.xy; sky = 1.0;
 #elif defined(LEAF)
 		L = ia.zw;
 #else
-		if (f == 0) { L = texture(lm, vec3(lu, op.x)).rg; L = L * L * 1.2; } else L = lu;
+		if (f == 0) { L = lmpage(lu, op.x); } else L = lu;
 #endif
-		vec3 ind = LAMPC * (L.x * lampon) + WINC * (L.y * sky);
+#ifdef CORR
+		if (ib.w < 0.5 || ib.w > 1.5) { float e = abs(N.y) > 0.5 ? 1.35 - abs(lu.y) : 9.0; ao = abs(N.y) > 0.5 ? 1.0 - 0.30 * exp(-max(e, 0.0) * 5.0) : 1.0 - 0.34 * exp(-lp.y * 5.0) - 0.22 * exp(-max(ib.z - lp.y, 0.0) * 6.0); if (ib.w > 2.5 && ib.w < 3.5) ao = 1.0; }
+#endif
+#ifdef FRONT
+		ao = 1.0 - 0.34 * exp(-lp.y * 5.0) - 0.22 * exp(-max(ib.y * 2.7 - lp.y, 0.0) * 6.0);
+#endif
+		vec3 ind = (LAMPC * (L.x * lampon) + WINC * (L.y * sky)) * ao;
 #ifdef INNER
 		{ // 창으로 들어온 햇빛: 자국 + 튕긴 빛
 			int zz = int(ia.z + 0.5); float D = float(zz & 127) / 8.0, W = float(zz >> 7) * 4.0; vec3 s = vec3(dot(SUN, ex), SUN.y, -dot(SUN, ez)); 
@@ -81,7 +87,7 @@ void fragment() {
 #endif
 #ifdef CORR
 			if (N.y > 0.9 && rough < 0.6 && r.y > 0.01 && ib.w > 3.5) { // 복도 바닥 반사
-				float ln = mod(ib.w - 4.0, 128.0); float fl = floor((ib.w - 4.0) / 128.0); float p = ib.y; float s0 = UV.x; vec2 ds = vec2(dFdx(s0), dFdy(s0)); vec3 dx = dFdx(wp), dy = dFdy(wp); vec2 tt = vec2(dFdx(lu.y), dFdy(lu.y)); float dt = dx.x * dy.z - dx.z * dy.x; vec2 rs = vec2((dy.z * r.x - dy.x * r.z), (-dx.z * r.x + dx.x * r.z)) / (abs(dt) < 1e-12 ? 1e-12 : dt); float vs = dot(ds, rs), vt = dot(tt, rs); 
+				float ln = mod(ib.w - 4.0, 256.0); float fl = floor((ib.w - 4.0) / 256.0); float p = ib.y; float s0 = UV.x; vec2 ds = vec2(dFdx(s0), dFdy(s0)); vec3 dx = dFdx(wp), dy = dFdy(wp); vec2 tt = vec2(dFdx(lu.y), dFdy(lu.y)); float dt = dx.x * dy.z - dx.z * dy.x; vec2 rs = vec2((dy.z * r.x - dy.x * r.z), (-dx.z * r.x + dx.x * r.z)) / (abs(dt) < 1e-12 ? 1e-12 : dt); float vs = dot(ds, rs), vt = dot(tt, rs); 
 				float t = (ib.z - lp.y) / r.y; float hw = 1.25; float tw = abs(vt) > 1e-3 ? (hw * sign(vt) - lu.y) / vt : 1e3; float te = vs > 0.0 ? (ln - s0) / vs : -s0 / min(vs, -1e-4); float b = 0.03 + rough * rough * min(min(t, tw), te) * 0.45;
 				if (t < tw && t < te) { vec2 q = vec2((fract((s0 + vs * t) / p) - 0.5) * p, lu.y + vt * t); avg += LAMPC * (5.0 * boxblur(q, vec2(0.6, 0.15), b) * min(1.0, 0.15 / b)); }
 				else if (te < tw) { bool w = vs > 0.0 ? fl > 1.5 : mod(fl, 2.0) > 0.5; if (w) avg = mix(avg, WINC * 2.2, hole(vec2(lu.y + vt * te, lp.y + r.y * te), vec4(-0.85, 0.85, 0.85, 2.7), b)); }

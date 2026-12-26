@@ -10,7 +10,10 @@ func mat(sh: String, p := {}) -> ShaderMaterial:
 	for q in p: m.set_shader_parameter(q, T(p[q]) if p[q] is String else p[q])
 	return m
 var trees
-func _init(): sky(); ground(); buildings(); trees = preload("res://scripts/trees.gd").new(); add_child(trees); trees.setup(self)
+var inner
+func _init():
+	sky(); ground(); buildings(); trees = preload("res://scripts/trees.gd").new(); add_child(trees); trees.setup(self)
+	if ResourceLoader.exists("res://gen/inter.res"): inner = preload("res://scripts/interior.gd").new(); add_child(inner); inner.setup(self)
 func sky():
 	var e := Environment.new(); e.background_mode = Environment.BG_SKY; e.sky = Sky.new(); e.sky.sky_material = mat("sky", {tex = "sky"}); e.sky.radiance_size = Sky.RADIANCE_SIZE_32; e.ambient_light_source = Environment.AMBIENT_SOURCE_DISABLED; e.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	var w := WorldEnvironment.new(); w.environment = e; add_child(w)
@@ -53,3 +56,4 @@ func lod0(b: Dictionary, on: bool):
 func preview_at(p: Vector3): 
 	for b in bld.values(): var c := p.clamp(b.aabb.position, b.aabb.end); lod0(b, c.distance_to(p) < 70.)
 	trees.update(p, true)
+	var ins: bool = inner != null and inner.preview_at(p); RenderingServer.global_shader_parameter_set("g_exposure", 1.7 if ins else .64)

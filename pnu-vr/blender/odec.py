@@ -1,0 +1,81 @@
+"""야외 그림판(1024x1024): 0-4 건물 이름, 5 현수막, 6 표지판, 7 깃발·번호판·포스터, 8 노면 표시(검정 = 투명)."""
+from decal import *
+from btable import B as BT
+import halls
+EN = {'인문관': 'College of Humanities', '대학본부': 'University Headquarters', '새벽벌도서관': 'Saebyeokbeol Library', '중앙도서관': 'Central Library', '경암체육관': 'Kyungam Gymnasium', '박물관': 'University Museum', '박물관 별관': 'Museum Annex', '학생회관': 'Student Union', '화학관': 'Chemistry Building', '생물관': 'Biology Building', '사회관': 'Social Sciences Building', '제1사범관': 'Education Building 1', '제2사범관': 'Education Building 2', '음악관': 'Music Building', '미술관': 'Fine Arts Building', '조형관': 'Formative Arts Building', '예술관': 'Arts Building', '국제관': 'International Building', '금정회관': 'Geumjeong Hall', '문창회관': 'Munchang Hall', '샛벌회관': 'Saetbeol Hall', '웅비관': 'Ungbi Dormitory', '법학관': 'Law Building', '제2법학관': 'Law Building 2', '정보전산원': 'IT Center', '10.16기념관': '10.16 Memorial Hall', '상남국제관': 'Sangnam International House', '생활환경관': 'Human Ecology Building', '언어교육원': 'Language Education Center', '통합기계관': 'Mechanical Engineering Building', '건설관': 'Civil Engineering Building', '제1물리관': 'Physics Building 1', '제2물리관': 'Physics Building 2', '지구관': 'Earth Sciences Building', '상학관A': 'Business Building A', '상학관B': 'Business Building B'}
+NAMES = []
+def names():
+    """건물 이름판: 한 장에 2열 x 11행. NAMES = [건물 id]"""
+    bs = halls.bld(); K = [k for k in bs if bs[k].name]; NAMES[:] = K; S = []; r = 1024 / 11
+    for q in range(0, len(K), 22):
+        im, dr = new((18, 34, 78))
+        for j, k in enumerate(K[q:q + 22]):
+            x, y = j % 2 * 512, (j // 2) * r; n = bs[k].name; e = EN.get(n) or (f"Engineering Building {n[1:-3]}" if n.startswith('제') and n.endswith('공학관') else ''); dr.rectangle((x, y, x + 511, y + r - 1), fill=L(.020, .055, .20)); dr.rectangle((x, y + r - 7, x + 511, y + r - 1), fill=L(.02, .30, .55)); m = Image.new('L', (60, 60), 0); md = ImageDraw.Draw(m); md.ellipse((3, 3, 57, 57), fill=255); im.paste(L(.85, .87, .9), (int(x + 14), int(y + 13)), m); tx(dr, (x + 44, y + 43), 'PNU', F(19), L(.02, .06, .25)); f = fit(n, 410, 44 if e else 52); tx(dr, (x + 88, y + (34 if e else 43)), n, f, L(.92, .93, .95), 'lm'); tx(dr, (x + 90, y + 68), e, fit(e, 400, 19, False), L(.62, .70, .82), 'lm') if e else None
+        S.append(im)
+    while len(S) < 5: S.append(new((18, 34, 78))[0])
+    return S[:5]
+def banners():
+    im, dr = new(); T = [('부산대학교 대동제  “다시, 새벽벌”', (.04, .10, .45), (1, 1, 1), '총학생회'), ('신입생 여러분의 입학을 진심으로 축하합니다!', (1, 1, 1), (.55, .02, .04), '부산대학교'), ('2학기 국가장학금 신청 기간 안내', (.95, .72, .05), (.03, .03, .10), '학생처'), ('개교기념 학술제 ·  누구나 참여 가능', (.02, .30, .20), (1, 1, 1), '인문대학'), ('취업 박람회  /  넉넉한터', (.02, .22, .50), (1, .95, .3), '진로취업지원센터'), ('동아리 공개 모집  · 학생회관 앞', (.70, .15, .03), (1, 1, 1), '동아리연합회'), ('금연 캠퍼스  함께 만들어요', (.05, .35, .10), (1, 1, 1), '보건진료소'), ('중간고사 기간 도서관 24시간 개방', (1, 1, 1), (.03, .10, .45), '도서관')]
+    for i, (s, b, c, w) in enumerate(T):
+        y = i * 128; dr.rectangle((0, y, 1023, y + 127), fill=L(*b)); dr.rectangle((0, y, 1023, y + 6), fill=L(*c)); dr.rectangle((0, y + 121, 1023, y + 127), fill=L(*c)); tx(dr, (450, y + 64), s, fit(s, 800, 62), L(*c)); tx(dr, (1005, y + 64), w, F(24), L(*c), 'rm')
+        for x in (8, 1010): dr.ellipse((x - 4, y + 12, x + 4, y + 20), fill=L(.4, .4, .4)); dr.ellipse((x - 4, y + 108, x + 4, y + 116), fill=L(.4, .4, .4))
+    return im
+def signs():
+    im, dr = new((236, 236, 236)); S = 256; red, blue, yel, wh, bk, gr = L(.62, .015, .02), L(.01, .08, .45), L(.90, .55, .01), L(.93, .93, .93), L(.02, .02, .02), L(.01, .28, .10)
+    def o(i): return i % 4 * S, i // 4 * S
+    def ring(i, s, sz=130): x, y = o(i); dr.rectangle((x, y, x + 255, y + 255), fill=wh); dr.ellipse((x + 4, y + 4, x + 252, y + 252), fill=red); dr.ellipse((x + 38, y + 38, x + 218, y + 218), fill=wh); tx(dr, (x + 128, y + 130), s, F(sz), bk) if s else None; return x, y
+    ring(0, '30'); x, y = ring(1, ''); dr.ellipse((x + 38, y + 38, x + 218, y + 218), fill=blue); dr.line((x + 50, y + 50, x + 206, y + 206), fill=red, width=30); ring(2, '10')
+    x, y = o(3); dr.rectangle((x, y, x + 255, y + 255), fill=blue); dr.polygon([(x + 128, y + 20), (x + 236, y + 226), (x + 20, y + 226)], fill=wh); dr.ellipse((x + 118, y + 66, x + 142, y + 90), fill=bk); dr.line((x + 130, y + 90, x + 124, y + 146), fill=bk, width=16); dr.line((x + 124, y + 146, x + 96, y + 190), fill=bk, width=13); dr.line((x + 124, y + 146, x + 152, y + 190), fill=bk, width=13); dr.line((x + 128, y + 104, x + 96, y + 128), fill=bk, width=10); dr.line((x + 128, y + 104, x + 160, y + 126), fill=bk, width=10); [dr.rectangle((x + 46 + q * 34, y + 198, x + 64 + q * 34, y + 218), fill=bk) for q in range(5)]
+    x, y = o(4); dr.rectangle((x, y, x + 255, y + 255), fill=blue); tx(dr, (x + 128, y + 128), 'P', F(200), wh)
+    for i, a in ((5, 0), (6, 180), (7, 90)):
+        x, y = o(i); dr.rectangle((x, y, x + 255, y + 255), fill=blue); q = Image.new('L', (S, S), 0); qd = ImageDraw.Draw(q); qd.polygon([(40, 128), (120, 50), (120, 100), (216, 100), (216, 156), (120, 156), (120, 206)], fill=255); im.paste(wh, (x, y), q.rotate(-a if a != 90 else -90))
+    x, y = o(8); dr.rectangle((x, y, x + 255, y + 255), fill=L(.02, .20, .45)); dr.rounded_rectangle((x + 60, y + 50, x + 196, y + 190), 18, fill=wh); dr.rectangle((x + 76, y + 70, x + 180, y + 126), fill=L(.02, .20, .45)); dr.ellipse((x + 78, y + 140, x + 104, y + 166), fill=L(.02, .20, .45)); dr.ellipse((x + 152, y + 140, x + 178, y + 166), fill=L(.02, .20, .45)); tx(dr, (x + 128, y + 222), '버스정류소', F(34), wh)
+    x, y = o(9); dr.rectangle((x, y, x + 255, y + 255), fill=wh); dr.ellipse((x + 58, y + 26, x + 198, y + 166), outline=red, width=18); dr.rectangle((x + 84, y + 88, x + 160, y + 104), fill=bk); dr.line((x + 80, y + 50, x + 176, y + 144), fill=red, width=16); tx(dr, (x + 128, y + 206), '금연구역', F(48), red)
+    x, y = o(10); dr.rectangle((x, y, x + 255, y + 255), fill=yel); tx(dr, (x + 128, y + 90), 'CCTV', F(70), bk); tx(dr, (x + 128, y + 176), '작동중', F(56), bk)
+    x, y = o(11); dr.rectangle((x, y, x + 255, y + 255), fill=blue); dr.ellipse((x + 108, y + 26, x + 144, y + 62), fill=wh); dr.arc((x + 60, y + 100, x + 190, y + 230), 60, 290, fill=wh, width=18); dr.line((x + 126, y + 70, x + 126, y + 146), fill=wh, width=20); dr.line((x + 126, y + 146, x + 186, y + 146), fill=wh, width=18); dr.line((x + 184, y + 146, x + 206, y + 206), fill=wh, width=18)
+    for i, (a, b) in enumerate((('일반쓰레기', (.05, .05, .05)), ('캔 · 병', (.01, .15, .45)), ('플라스틱', (.45, .25, .01)), ('종이', (.01, .25, .08)))): x, y = o(12 + i); dr.rectangle((x, y, x + 255, y + 255), fill=L(*b)); tx(dr, (x + 128, y + 170), a, fit(a, 230, 56), wh); dr.ellipse((x + 88, y + 40, x + 168, y + 120), outline=wh, width=10)
+    return im
+def flags_():
+    im, dr = new((240, 240, 240)); wh, bk, red, blue = L(.93, .93, .93), L(.01, .01, .012), L(.62, .02, .04), L(.01, .05, .30)
+    # 태극기 512x341
+    dr.rectangle((0, 0, 511, 340), fill=wh); c = (256, 170); R = 85; a0 = math.degrees(math.atan2(2, 3)); q = Image.new('RGB', (R * 2 + 1, R * 2 + 1), blue); qd = ImageDraw.Draw(q); qd.pieslice((0, 0, 2 * R, 2 * R), 180, 360, fill=red); qd.ellipse((0, R // 2, R, R // 2 + R), fill=red); qd.ellipse((R, R // 2, 2 * R, R // 2 + R), fill=blue); q = q.rotate(-a0, resample=Image.BICUBIC); m = Image.new('L', q.size, 0); ImageDraw.Draw(m).ellipse((0, 0, 2 * R, 2 * R), fill=255); im.paste(q, (c[0] - R, c[1] - R), m)
+    def gua(cx, cy, ang, b):
+        t = Image.new('L', (160, 160), 0); td = ImageDraw.Draw(t)
+        for i, on in enumerate(b):
+            y = 80 - 34 + i * 24
+            td.rectangle((80 - 43, y, 80 + 43, y + 16), fill=255); td.rectangle((76, y, 84, y + 16), fill=0) if not on else None
+        im.paste(bk, (int(cx - 80), int(cy - 80)), t.rotate(ang, resample=Image.BICUBIC))
+    dx, dy = 85 * 1.5 * 2 * .5 + 28, 85 * 1.0 + 19; gua(c[0] - dx, c[1] - dy, 90 - a0 + 0, (1, 1, 1)); gua(c[0] + dx, c[1] + dy, 90 - a0, (0, 0, 0)); gua(c[0] + dx, c[1] - dy, -(90 - a0), (0, 1, 0)); gua(c[0] - dx, c[1] + dy, -(90 - a0), (1, 0, 1))
+    dr.rectangle((512, 0, 1023, 340), fill=L(.02, .07, .32)); dr.ellipse((688, 90, 848, 250), outline=wh, width=8); tx(dr, (768, 170), 'PNU', F(56), wh); tx(dr, (768, 292), '부산대학교', F(44), wh)
+    dr.rectangle((0, 342, 511, 682), fill=wh); dr.polygon([(170, 600), (256, 420), (342, 600)], fill=L(.01, .20, .50)); dr.polygon([(110, 600), (180, 480), (250, 600)], fill=L(.02, .40, .55)); tx(dr, (256, 640), '부산광역시', F(40), bk)
+    r = random.Random(4)
+    for i in range(8): x, y = 512 + i % 2 * 256, 342 + i // 2 * 64; dr.rounded_rectangle((x + 2, y + 2, x + 253, y + 61), 8, fill=wh, outline=bk, width=3); s = f"{r.randint(10, 399)}{r.choice('가나다라마거너더러머버서어저고노도로모보소오조구누두루무부수우주')} {r.randint(1000, 9999)}"; tx(dr, (x + 128, y + 33), s, fit(s, 226, 48), bk)
+    P = [('강연회', (.45, .05, .05)), ('원룸 월세', (.9, .8, .2)), ('과외 구함', (.95, .95, .95)), ('정기공연', (.05, .05, .20)), ('스터디원 모집', (.10, .40, .35)), ('영화 상영회', (.02, .02, .03)), ('중고책 팝니다', (.9, .9, .85)), ('봉사단 모집', (.75, .35, .05))]
+    for i, (s, b) in enumerate(P):
+        x, y = i * 128, 684; dr.rectangle((x, y, x + 127, y + 169), fill=L(*b)); lum = sum(b) / 3; c = wh if lum < .4 else bk; tx(dr, (x + 64, y + 34), s, fit(s, 112, 30), c); [dr.rectangle((x + 14, y + 66 + q * 13, x + 14 + r.randint(50, 100), y + 71 + q * 13), fill=c) for q in range(6)]
+    # 안내 화살표판 4칸
+    for i, (s, w) in enumerate((('← 도서관', '인문관 →'), ('← 학생회관', '운동장 →'), ('← 대학본부', '정문 →'), ('← 공과대학', '기숙사 →'))): x = i * 256; dr.rectangle((x, 856, x + 255, 939), fill=L(.02, .07, .32)); dr.rectangle((x, 940, x + 255, 1023), fill=L(.02, .20, .10)); tx(dr, (x + 128, 898), s, fit(s, 236, 46), wh); tx(dr, (x + 128, 982), w, fit(w, 236, 46), wh)
+    return im
+def marks():
+    im, dr = new((0, 0, 0)); wh = (235, 235, 230); ye = L(.80, .50, .03)
+    def vt(x, y, w, h, s, c):                                 # 세로로 길게 늘인 글자
+        t = Image.new('L', (210 * len(s) + 10, 230), 0); ImageDraw.Draw(t).text((5, 112), s, font=F(212), fill=255, anchor='lm'); q = t.getbbox(); t = t.crop(q).resize((w - 12, h - 12), Image.LANCZOS); im.paste(c, (x + 6, y + 6), t)
+    vt(0, 0, 256, 512, '천천히', wh); vt(256, 0, 256, 512, '정지', wh); vt(512, 0, 256, 512, '일방통행', wh)
+    t = Image.new('L', (256, 512), 0); td = ImageDraw.Draw(t); td.polygon([(128, 20), (200, 190), (152, 190), (152, 490), (104, 490), (104, 190), (56, 190)], fill=255); im.paste(wh, (768, 0), t)
+    dr.ellipse((10, 522, 246, 758), outline=wh, width=26); tx(dr, (128, 640), '30', F(130), wh)
+    # 장애인 표시(파랑 바탕)
+    b = L(.01, .10, .45); dr.rectangle((262, 518, 506, 762), fill=b); dr.ellipse((364, 540, 400, 576), fill=wh); dr.line((382, 584, 382, 650), fill=wh, width=18); dr.line((382, 650, 436, 650), fill=wh, width=16); dr.line((434, 650, 456, 712), fill=wh, width=16); dr.arc((316, 610, 440, 734), 60, 290, fill=wh, width=16)
+    # 자전거
+    [dr.ellipse((x, 640, x + 100, 740), outline=wh, width=12) for x in (524, 660)]; dr.line([(574, 690), (622, 610), (700, 610), (650, 690), (574, 690)], fill=wh, width=10); dr.line([(622, 610), (650, 690)], fill=wh, width=10); dr.line([(700, 590), (712, 690)], fill=wh, width=10)
+    # 맨홀 2종
+    for i, (cx, s) in enumerate(((896, '하수'), (896, '전기'))): cy = 640 + i * 256; g = L(.10, .10, .105); dr.ellipse((cx - 120, cy - 120, cx + 120, cy + 120), fill=L(.05, .05, .05)); dr.ellipse((cx - 108, cy - 108, cx + 108, cy + 108), fill=g); [dr.rectangle((cx + a * 22 - 7, cy + b_ * 22 - 7, cx + a * 22 + 7, cy + b_ * 22 + 7), fill=L(.17, .17, .175)) for a in range(-4, 5) for b_ in range(-4, 5) if a * a + b_ * b_ < 19 and abs(b_) > 1]; tx(dr, (cx, cy), s, F(44), L(.2, .2, .2))
+    vt(0, 768, 256, 256, '소방', L(.75, .05, .03)); vt(256, 768, 256, 256, '버스', wh)
+    # 점자블록(점형/선형)
+    dr.rectangle((512, 768, 767, 1023), fill=ye)
+    for i in range(6):
+        for j in range(6): x, y = 512 + 21 + i * 43, 768 + 21 + j * 43; dr.ellipse((x - 13, y - 13, x + 13, y + 13), fill=L(.95, .68, .10)); dr.arc((x - 13, y - 13, x + 13, y + 13), 20, 160, fill=L(.42, .24, .01), width=3)
+    return im
+if __name__ == '__main__':
+    S = [*names(), banners(), signs(), flags_(), marks()]
+    for i, im in enumerate(S): im.save(f'{TEX}/odec_{i:02d}_a.png')
+    json.dump(NAMES, open(f'{WORK}/export/oname.json', 'w')); print(len(S), len(NAMES))
