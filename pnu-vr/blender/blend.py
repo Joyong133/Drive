@@ -74,5 +74,10 @@ def build():
         d = bpy.data.cameras.new(nm); d.lens = lens; d.clip_end = 6000; o = bpy.data.objects.new(nm, d); c.objects.link(o); o.location = p; o.rotation_mode = 'QUATERNION'; o.rotation_quaternion = (mathutils.Vector(q) - mathutils.Vector(p)).to_track_quat('-Z', 'Y'); s.camera = s.camera or o
     s.render.engine = 'CYCLES'; s.cycles.samples = 64; s.cycles.use_denoising = True; s.view_settings.exposure = -.6; s.render.resolution_x, s.render.resolution_y = 1920, 1080
     print('블렌더 장면', len(bpy.data.objects), '물체', len(bpy.data.meshes), '메시', round(time.time() - t0, 1), 's', flush=True); return s
+def mapshot(out):
+    """앱 지도에 까는 항공사진: 위에서 똑바로 내려다본 직교 그림(1 m = 2 px)"""
+    s = bpy.context.scene; d = bpy.data.cameras.new('지도'); d.type = 'ORTHO'; d.ortho_scale = X1 - X0; d.clip_end = 3000; o = bpy.data.objects.new('지도', d); s.collection.objects.link(o); o.location = ((X0 + X1) / 2, (Y0 + Y1) / 2, 900); s.camera = o
+    s.render.resolution_x, s.render.resolution_y = int(X1 - X0) * 2, int(Y1 - Y0) * 2; s.cycles.samples = 16; s.cycles.max_bounces = 3; s.render.filepath = out; s.render.image_settings.file_format = 'PNG'; s.view_settings.exposure = -.35; bpy.ops.render.render(write_still=True); print('지도 사진', out)
 if __name__ == '__main__':
+    if sys.argv[1:2] == ['map']: build(); mapshot(f'{E}/ui/map_photo.png'); sys.exit()          # blend.py map
     out = sys.argv[1] if len(sys.argv) > 1 else f'{WORK}/out/campus.blend'; build(); bpy.ops.wm.save_as_mainfile(filepath=out, compress=True); print(out, round(os.path.getsize(out) / 1e6, 1), 'MB')

@@ -154,8 +154,9 @@ func room_at(F: Dictionary, p: Vector2) -> int:
 	return -1
 func refresh(F: Dictionary, p: Vector3, all := false):       # 층 F 에서 보일 방/큰 공간 고르기
 	var q := Vector2(p.x, -p.z); var here := room_at(F, q) if absf(p.y - F.z - 1.) < F.H * .8 else -1; var same: bool = absf(p.y - F.z) < F.H * .8          # 다른 층의 방·큰 공간은 안 보인다(높은 홀만 예외)
+	var tall: bool = not same and F.R.halls.any(func(h): return float(mod[h.m].H) > F.H + .6)      # 난간 통로에서 홀 바닥을 내려다볼 때: 홀에 이어진 트인 방도 보인다
 	for i in F.R.rooms.size():
-		var r = F.R.rooms[i]; var J: Dictionary = mod[r.m]; var c := (Vector2(r.q[0][0], r.q[0][1]) + Vector2(r.q[2][0], r.q[2][1])) * .5; var d := c.distance_to(q); var on: bool = i == here or (int(J.vis) == 1 and d < (R_VIS if same else 13. if int(J.zs) == 1 else 0.)) or (all and d < R_ROOM)      # 위아래 층은 계단실만 보인다
+		var r = F.R.rooms[i]; var J: Dictionary = mod[r.m]; var c := (Vector2(r.q[0][0], r.q[0][1]) + Vector2(r.q[2][0], r.q[2][1])) * .5; var d := c.distance_to(q); var on: bool = i == here or (int(J.vis) == 1 and d < (R_VIS if same else 13. if int(J.zs) == 1 else R_VIS if tall else 0.)) or (all and d < R_ROOM)      # 위아래 층은 계단실만 보인다
 		if not on:
 			for D in F.doors:
 				if D.ty < 3 and D.room == int(r.num) and (D.t > .001 or D.get("pre", false)) and inside_quad(r.q, Vector2(D.c.x + D.iy.x * .5, -(D.c.z + D.iy.z * .5))): on = true; break

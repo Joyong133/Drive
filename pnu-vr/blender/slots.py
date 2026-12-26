@@ -177,6 +177,11 @@ def fixed(b, rnd):
             def sc(r): n = ((np.hypot(*(pts - r[3]).T) < 32) & ~cov).sum() if len(pts) else 1; return n * 1.0 - r[5] - (np.hypot(*(r[3] - mz)) * .12 if k == 0 else 0)
             r = max(cand, key=sc)
             if len(pts) and ((np.hypot(*(pts - r[3]).T) < 32) & ~cov).sum() < 2 and k: break
+            if nfl < 2:                                      # 단층: 계단 없이 화장실만
+                w, i, j = r[:3]; F = w.fix[i]; G = w.grid[i]; ok = lambda q: 0 <= q < len(F) and F[q] is None and (id(w), i, q) not in dslots and G[q][1] - G[q][0] > 2.6
+                for sg in (1, -1):
+                    if w.bands[i][2] - w.bands[i][1] > 4.4 and ok(j) and ok(j + sg): F[j] = F[j + sg] = 'wc2'; break
+                break
             w, i, j = r[:3]; w.fix[i][j] = 'stair1'; b.stairs.append((b.wings.index(w), i, j)); cov |= np.hypot(*(pts - r[3]).T) < 32 if len(pts) else False
             F = w.fix[i]; G = w.grid[i]; ok = lambda q: 0 <= q < len(F) and F[q] is None and (id(w), i, q) not in dslots and G[q][1] - G[q][0] > 2.6
             sg = 1 if j < len(F) / 2 else -1; q = j + sg

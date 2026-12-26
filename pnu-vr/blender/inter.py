@@ -73,8 +73,8 @@ class Asm:
             kd = f.get('kd', {}).get(k)
             if kd is not None: FB.setdefault((f['w'], f['side'], f['band']), []).append((f, kd))
         s.op = s.openings(k, FB); used = set()
-        def pan(kd, O, X, Yn, cu, zz=None):                     # 안쪽 외벽 판. O: 밖에서 봤을 때 왼쪽 끝, X: 폭 벡터, Yn: 안쪽 단위벡터
-            nm = f'{b.style}_{kd}'; nm = nm if nm in KJ else f'{b.style}_win'; bw = KJ[nm]['bw']; s.add('i:' + nm, rowmat(np.r_[O, z if zz is None else zz], np.r_[X, 0] / bw, np.r_[Yn, 0], Z), cu); return bw
+        def pan(kd, O, X, Yn, cu, zz=None, kk=1.):              # 안쪽 외벽 판. O: 밖에서 봤을 때 왼쪽 끝, X: 폭 벡터, Yn: 안쪽 단위벡터, kk: 늘인 방의 민벽 조각이 제 폭만큼만 빛을 읽게 하는 배율(깊이 축 배율로 넘긴다)
+            O = O + Yn * (.30 * (1 - kk)); Yn = Yn * kk; nm = f'{b.style}_{kd}'; nm = nm if nm in KJ else f'{b.style}_win'; bw = KJ[nm]['bw']; s.add('i:' + nm, rowmat(np.r_[O, z if zz is None else zz], np.r_[X, 0] / bw, np.r_[Yn, 0], Z), cu); return bw
         def lmcu(ch, a0, neg, v0, sun, sky, row, nominal, page, lin=0):          # lin: 계단(높이 전체를 고르게 늘임)
             q = min(range(8), key=lambda i: abs(QS[i] - ch[2])); return [round(ch[0] + a0 * ch[2]) + 1024 * neg, round(ch[1] + v0 * ch[3]) + 1024 * nominal, page + 16 * row + 256 * q, pack_sun(sun, sky) + lin]
         # --- 방
@@ -92,13 +92,13 @@ class Asm:
             else: pw = pack_pw(p, hw); wl = round(np.clip(s.cwin(w, wi, nb, (s0 + s1) / 2, k, 'front') / .8, 0, 1) * 62) if cb is not None else 0
             if J.get('front') and md != 'link1' and cb is not None: s.add('f:' + m, rowmat(O, X, Y, Zs), [s.row + 16 * wl, num, ph, pw])
             s.own = {}; own = s.own
-            if m != 'ev1': s.add('m:' + m, rowmat(O, X, Y, Zs), [rv + 16 * s.ws + 512 * (h // 7 % 4), pack_sun(sun, sky), round(J['D'] * 8) + 128 * round(J['W'] / 4), 0 if (h % 11 == 0 and not J['vis'] and sky > .4) else 1])
+            if m != 'ev1': s.add('m:' + m, rowmat(O, X, Y, Zs), [rv + 16 * s.ws + 512 * (h // 7 % 4), pack_sun(sun, sky), round(J['D'] * 8) + 128 * round(J['W'] / 4), 1])
             # 뒷벽
             if 'bw' in J:
                 for q in range(n):
                     g = G[j + q]; f, kd = bays.get(round(g[0], 1), (None, 'blank')); a, c = w.p(g[0], x[2 if fs else 1]), w.p(g[1], x[2 if fs else 1]); qq = q if x[3] < 0 else n - 1 - q; used.add(id(f)) if f is not None else None
-                    P0, P1 = (c, a) if fs else (a, c); su, sk = s.fac.at(b, f, k) if f is not None else (0., 0.); xm = J['W'] * (qq + 1) / n; ch = J['bw']; ch = [ch[0], ch[1], ch[2] * J['W'] / n / 4., ch[3]] if abs(J['W'] / n - 4.) > .01 else ch
-                    pan(kd or 'blank', P0, P1 - P0, -w.v if fs else w.v, lmcu(J['bw'], xm - .06 if J['zs'] != 1 else xm - .10, 1, 0, su, sk, rv, 1, J['page'], 1024 * (J['zs'] == 1)))
+                    P0, P1 = (c, a) if fs else (a, c); xm = J['W'] * (qq + 1) / n; ch = J['bw']; ch = [ch[0], ch[1], ch[2] * J['W'] / n / 4., ch[3]] if abs(J['W'] / n - 4.) > .01 else ch
+                    pan(kd or 'blank', P0, P1 - P0, -w.v if fs else w.v, lmcu(J['bw'], xm - .06 if J['zs'] != 1 else xm - .10, 1, 0, sun, sky, rv, 1, J['page'], 1024 * (J['zs'] == 1)))
             s.own = None
             # 빈 공간, 문
             A = lambda xx, yy: w.p(s0 + xx * sx, x[1] + yy * sd) if x[3] < 0 else w.p(s1 - xx * sx, x[2] - yy * sd); q4 = lambda xa, ya, xb, yb: Polygon([A(xa, ya), A(xb, ya), A(xb, yb), A(xa, yb)])
@@ -125,11 +125,11 @@ class Asm:
             if not w.here(k): continue
             x0 = w.bands[0]
             if x0[0] == 'one':
-                nL, nW = halls.nookkey(w); v = 'stor' if k < 0 or b.use in ('factory', 'plant') else ('loun', 'offi', 'loun', 'stor')[(b.id + wi + k) % 4]; m = f'n{nL}_{nW}_{v}'; J = IJ[m]; fx, fy = (w.L - .57) / (J['W'] - .6), (w.W - .57) / (J['D'] - .6); X = np.r_[w.u, 0] * fx; Y = np.r_[w.v, 0] * fy; O = np.r_[w.p(.285 - .3 * fx, .285 - .3 * fy), z]; rv = s.row; s.own = {}; own = s.own; s.walls4(wi, w, 0., w.W, k, J, FB, used, pan, lmcu, rv, True, 0, free, seg); sun, sky = s.sunavg(wi, 0, k); s.add('m:' + m, rowmat(O, X, Y, np.array([0, 0, Hc / 2.7])), [rv + 16 * s.ws, pack_sun(0, sky), 0, 1]); s.own = None; cnt[0] += 1
+                nL, nW = halls.nookkey(w); v = 'stor' if k < 0 or b.use in ('factory', 'plant') else ('loun', 'offi', 'loun', 'stor')[(b.id + wi + k) % 4]; m = f'n{nL}_{nW}_{v}'; J = IJ[m]; fx, fy = (w.L - .57) / (J['W'] - .6), (w.W - .57) / (J['D'] - .6); X = np.r_[w.u, 0] * fx; Y = np.r_[w.v, 0] * fy; O = np.r_[w.p(.285 - .3 * fx, .285 - .3 * fy), z]; rv = s.row; s.own = {}; own = s.own; sun, sky = s.sunavg(wi, 0, k); sky *= min(1., sum(f['w'] == wi and f.get('kd', {}).get(k, 'blank') != 'blank' for f in b.fb) / (2. * (nL + nW))); s.walls4(wi, w, 0., w.W, k, J, FB, used, pan, lmcu, rv, True, 0, free, seg, sky=sky); s.add('m:' + m, rowmat(O, X, Y, np.array([0, 0, Hc / 2.7])), [rv + 16 * s.ws, pack_sun(0, sky), 0, 1]); s.own = None; cnt[0] += 1
                 R['rooms'].append(dict(m=m, g=own, num=0, nm=J['nm'], q=[[round(float(t), 2) for t in P] for P in (w.p(0, 0), w.p(w.L, 0), w.p(w.L, w.W), w.p(0, w.W))], O=[round(float(t), 3) for t in O], X=[round(float(t), 5) for t in X[:2]], Y=[round(float(t), 5) for t in Y[:2]])); free.append(Polygon([w.p(.3, .3), w.p(w.L - .3, .3), w.p(w.L - .3, w.W - .3), w.p(.3, w.W - .3)]))
             for i, x in enumerate(w.bands):
                 if x[0] == 'poly' and (b.id, wi, k) in s.U:                # 꺾인 모퉁이 로비
-                    m = s.U[b.id, wi, k]; J = IJ[m]; s.own = {}; own = s.own; s.wallsp(wi, w, k, J, FB, used, pan, lmcu, s.row, free); X, Y = np.r_[w.u, 0], np.r_[w.v, 0]; O = np.r_[w.p(0, 0), z]; sun, sky = s.sunavg(wi, i, k); s.add('m:' + m, rowmat(O, X, Y, np.array([0, 0, 1.])), [s.row + 16 * s.ws, pack_sun(0, sky), 0, 1]); s.own = None; free.append(Polygon(w.I))
+                    m = s.U[b.id, wi, k]; J = IJ[m]; s.own = {}; own = s.own; sun, sky = s.sunavg(wi, i, k); s.wallsp(wi, w, k, J, FB, used, pan, lmcu, s.row, free, sky); X, Y = np.r_[w.u, 0], np.r_[w.v, 0]; O = np.r_[w.p(0, 0), z]; s.add('m:' + m, rowmat(O, X, Y, np.array([0, 0, 1.])), [s.row + 16 * s.ws, pack_sun(0, sky), 0, 1]); s.own = None; free.append(Polygon(w.I))
                     R['halls'].append(dict(m=m, g=own, sky=round(sky, 3), nm=J['nm'], name=J.get('name', ''), O=[round(float(t), 3) for t in O], X=[round(float(t), 5) for t in X[:2]], Y=[round(float(t), 5) for t in Y[:2]], q=[[round(float(t), 2) for t in P] for P in w.E]))
                 if x[0] in ('open', 'hall') and (b.id, wi, k) in s.U:
                     m = s.U[b.id, wi, k]; J = IJ[m]; nf = b.kmax + 1 if x[0] == 'hall' else 1; s.own = {}; own = s.own
@@ -171,9 +171,9 @@ class Asm:
     def sunavg(s, wi, i, k):
         r = [s.fac.at(s.b, f, k) for f in s.b.fb if f['w'] == wi and f['band'] == i and f.get('kd', {}).get(k, 'blank') != 'blank']; return (float(np.mean([a for a, _ in r])), float(np.mean([a for _, a in r]))) if r else (0., 0.)
     def hsky(s, wi, k): return s.sunavg(wi, next(i for i, x in enumerate(s.b.wings[wi].bands) if x[0] in ('open', 'hall')), k)[1]
-    def walls4(s, wi, w, t0, t1, k, J, FB, used, pan, lmcu, row, nominal, lev, free, seg, band=0):
+    def walls4(s, wi, w, t0, t1, k, J, FB, used, pan, lmcu, row, nominal, lev, free, seg, band=0, sky=None):
         """네 벽: 외벽 칸은 안쪽 판, 나머지는 민벽(출입구 제외). lev: 바닥에서 몇 층 위인가"""
-        b = s.b; H = b.H; L, W = w.L, t1 - t0; zz = b.z0 + k * H; ex = J['ext']; kx, ky = (J['W'] / L, J['D'] / W) if nominal else (1., 1.); nn = [-w.v, w.v, -w.u, w.u]
+        k1 = lambda v: (1.004 if abs(v - 1) < .004 else v) if nominal else 1.; b = s.b; H = b.H; L, W = w.L, t1 - t0; zz = b.z0 + k * H; ex = J['ext']; kx, ky = (J['W'] / L, J['D'] / W) if nominal else (1., 1.); nn = [-w.v, w.v, -w.u, w.u]; sky = s.hsky(wi, k - lev) if sky is None else sky          # 창빛은 방 전체 평균으로(벽마다 다르면 얼룩져 보인다)
         for sd in range(4):
             room = None
             if sd == 0 and t0 > .01 or sd == 1 and t1 < w.W - .01: 
@@ -183,7 +183,7 @@ class Asm:
                 if o[0] == 'corr': s.holewall(wi, w, sd, t0 if sd == 0 else t1, k, J, lev, lmcu, row, free, seg); continue
             A = L if sd < 2 else W; ch = J['wch'][sd]; org = ex[0] if sd < 2 else ex[2]; kk = kx if sd < 2 else ky; iv = []; bd = 0 if sd == 0 else len(w.bands) - 1 if sd == 1 else band; P = lambda a: w.p(a, t0) if sd == 0 else w.p(a, t1) if sd == 1 else w.p(0, t0 + a) if sd == 2 else w.p(L, t0 + a); neg = sd in (1, 2)
             for f, kd in FB.get((wi, sd, bd), []):
-                off = t0 if sd > 1 else 0.; a, c = f['a'] - off, f['c'] - off; su, sk = s.fac.at(b, f, k); used.add(id(f)); iv.append((a, c)); a0 = c if neg else a; pan(kd, f['p0'], f['p1'] - f['p0'], -f['n'], lmcu(ch, a0 * kk - org, neg, lev * H if not nominal else 0, su, sk, row, int(nominal), J['page']), zz)
+                off = t0 if sd > 1 else 0.; a, c = f['a'] - off, f['c'] - off; su, sk = s.fac.at(b, f, k); used.add(id(f)); iv.append((a, c)); a0 = c if neg else a; pan(kd, f['p0'], f['p1'] - f['p0'], -f['n'], lmcu(ch, a0 * kk - org, neg, lev * H if not nominal else 0, su if kd != 'blank' else 0., sky, row, int(nominal), J['page']), zz, k1(kk) if kd == 'blank' else 1.)
             if room is not None: iv += [(w.grid[room][q[2]][0] + m_, w.grid[room][q[2] + q[3] - 1][1] - m_) for q in b.slots.get(k, []) if q[0] == wi and q[1] == room and q[4] != 'dead' for m_ in [.015 * (w.grid[room][q[2] + q[3] - 1][1] - w.grid[room][q[2]][0]) if q[4] == 'link1' else 0.]]
             if lev == 0 and room is None:
                 for g0, g1, dl, kd_, me in s.op.get((wi, sd), []):
@@ -199,17 +199,17 @@ class Asm:
                         for xa, sg in ((cur, -1), (a, 1)):
                             if .01 < xa < A - .01: p_ = P(xa); e = (P(1.) - P(0.)) * sg; zf = zz - s.z; s.cm.face([(*p_, zf), (*(p_ - nn[sd] * .298), zf), (*(p_ - nn[sd] * .298), zf + ceilh(H)), (*p_, zf + ceilh(H))], cc('wall', 'f_wall', 4, s.row), (*e, 0), K=(.05, 4., ceilh(H), 2)); s.cm.L[-1][:] = (0, 1.)
                     n = max(1, round((a - cur) / 4.)); g = np.linspace(cur, a, n + 1)
-                    for q in range(n): p0, p1 = (P(g[q + 1]), P(g[q])) if neg else (P(g[q]), P(g[q + 1])); a0 = g[q + 1] if neg else g[q]; pan('blank', p0, p1 - p0, -nn[sd], lmcu(ch, a0 * kk - org, neg, lev * H if not nominal else 0, 0., 0., row, int(nominal), J['page']), zz)
+                    for q in range(n): p0, p1 = (P(g[q + 1]), P(g[q])) if neg else (P(g[q]), P(g[q + 1])); a0 = g[q + 1] if neg else g[q]; pan('blank', p0, p1 - p0, -nn[sd], lmcu(ch, a0 * kk - org, neg, lev * H if not nominal else 0, 0., sky, row, int(nominal), J['page']), zz, k1(kk))
                 cur = max(cur, c)
-    def wallsp(s, wi, w, k, J, FB, used, pan, lmcu, row, free):
+    def wallsp(s, wi, w, k, J, FB, used, pan, lmcu, row, free, sky):
         """다각형 로비의 벽: 변마다 외벽 칸, 개구부, 나머지는 민벽(안쪽 꼭짓점 사이를 빈틈없이)"""
         for e in range(len(w.E)):
             o, d, n, _ = w.side(4 + e); P = lambda a: o + d * a; ch = J['wch'][e]; lo = J['eo'][e]; hi = lo + J['il'][e]; iv = []; M = lambda a, su, sk: lmcu(ch, a - lo, 0, 0, su, sk, row, 0, J['page'])
-            for f, kd in FB.get((wi, 4 + e, 0), []): used.add(id(f)); iv.append((f['a'], f['c'])); pan(kd, f['p0'], f['p1'] - f['p0'], -f['n'], M(f['a'], *s.fac.at(s.b, f, k)))
+            for f, kd in FB.get((wi, 4 + e, 0), []): used.add(id(f)); iv.append((f['a'], f['c'])); pan(kd, f['p0'], f['p1'] - f['p0'], -f['n'], M(f['a'], s.fac.at(s.b, f, k)[0] if kd != 'blank' else 0., sky))
             for a, c, dl, kd_, me in s.op.get((wi, 4 + e), []): iv.append((a, c)); free.append(Polygon([P(a) + n * .35, P(c) + n * .35, P(c) - n * .5, P(a) - n * .5])); s.jamb(P(a), P(c), n, 4 + e); s.portal(P(a), P(c), n, 0., dl + .02) if me and dl > .012 else None
             cur = lo
             for a, c in sorted(iv) + [(hi, hi)]:
-                if a - cur > .015: g = np.linspace(cur, a, max(1, round((a - cur) / 4.)) + 1); [pan('blank', P(x0), P(x1) - P(x0), -n, M(x0, 0., 0.)) for x0, x1 in zip(g[:-1], g[1:])]
+                if a - cur > .015: g = np.linspace(cur, a, max(1, round((a - cur) / 4.)) + 1); [pan('blank', P(x0), P(x1) - P(x0), -n, M(x0, 0., sky)) for x0, x1 in zip(g[:-1], g[1:])]
                 cur = max(cur, c)
     def jamb(s, a, c, n, sd):
         """개구부 옆면(벽 두께)과 문턱"""
@@ -228,11 +228,24 @@ class Asm:
                 if .01 < far < w.W - .01 or any(abs(f['a'] - G[j][0]) < .06 for f, _ in FB.get((wi, sd, i), [])): continue
                 m_ = .015 * (G[j + n - 1][1] - G[j][0]); C.append((wi, sd, G[j][0] + m_, G[j + n - 1][1] - m_, 'link'))
         def geo(c): w = b.wings[c[0]]; o, d, n, _ = w.side(c[1]); return o, d, n, lambda a: w.at(c[1], a)
-        G_ = [geo(c) for c in C]
+        G_ = [geo(c) for c in C]; drop = set()
+        for x, c in enumerate(C):                            # 홀 바닥이 없는 층: 허공으로 뚫리지 않게 문턱을 난간 통로 끝으로 옮긴다(통로가 없으면 막는다)
+            w = b.wings[c[0]]
+            if c[4] != 'gate' or (b.id, c[0], k) in s.U or not any(q[0] == 'hall' for q in w.bands): continue
+            o, e, n, P = G_[x]; g = next(((t0 + .15, t1 - .10) for t0, t1, kd, _ in s.cbands(w, c[0], k) if kd == 'gal'), None) if c[1] > 1 else None; drop.add(x)
+            for y, d in enumerate(C):
+                if d[0] == c[0] or d[4] != 'gate' or np.dot(n, G_[y][2]) > -.8: continue
+                m = (G_[y][3](d[2]) + G_[y][3](d[3])) / 2; dl = float(np.dot(m - o, n)); a = float(np.dot(m - o, e))
+                if not (-3.3 < dl < 1.0 and c[2] < a < c[3]): continue
+                drop.add(y); w2 = b.wings[d[0]]; ln = w2.L if d[1] < 2 else w2.W
+                if g is None: continue
+                a0, a1 = sorted(float(np.dot(P(t) - G_[y][0], G_[y][1])) for t in g); a0, a1 = max(a0, .36), min(a1, ln - .36)
+                if a1 - a0 > .85: drop -= {x, y}; C[y] = (*d[:2], a0, a1, 'gate'); C[x] = (*c[:2], *g, 'gate')
         for x, c in enumerate(C):
+            if x in drop: continue
             o, e, n, P = G_[x]; best = None
             for y, d in enumerate(C):
-                if d[0] == c[0] or np.dot(n, G_[y][2]) > -.8: continue
+                if y in drop or d[0] == c[0] or np.dot(n, G_[y][2]) > -.8: continue
                 qa, qb = G_[y][3](d[2]), G_[y][3](d[3]); dl = float(np.dot((qa + qb) / 2 - o, n)); a0, a1 = sorted((float(np.dot(qa - o, e)), float(np.dot(qb - o, e)))); lo, hi = max(a0, c[2]), min(a1, c[3])
                 if -3.3 < dl < 1.0 and hi - lo > .75 and (best is None or hi - lo > best[1] - best[0]): best = (lo, hi, dl, c[4], x < y)
             if best: out.setdefault((c[0], c[1]), []).append(best)
@@ -319,7 +332,7 @@ class Asm:
                 cur = max(cur, c)
         # 양 끝
         for e, sx, n in ((0, 0., w.u), (1, L, -w.u)):
-            op = next((q for q in s.op.get((wi, 2 + e), []) if q[3] == 'end' and q[0] > t0 - .05 and q[1] < t1 + .05), None) if not gal else None
+            op = next((q for q in s.op.get((wi, 2 + e), []) if q[3] == ('gate' if gal else 'end') and q[0] > t0 - .05 and q[1] < t1 + .05), None)
             if op: a, c, dl = op[:3]; free.append(Polygon([w.p(sx, a) - n * .45, w.p(sx, c) - n * .45, w.p(sx, c) + n * .3, w.p(sx, a) + n * .3])); s.endwall(w, i, sx, n, t0, a, tc, p); s.endwall(w, i, sx, n, c, t1, tc, p); s.portal(w.p(sx, a), w.p(sx, c), -n, 0., dl + .02) if op[4] and dl > .012 else None; continue
             q = [(f, kq) for f, kq in FB.get((wi, 2 + e, i), []) if f['a'] < t1 - .2 and f['c'] > t0 + .2]
             if q and not gal: [(used.add(id(f)), s.canpan(pan, f, kq, w, wi, i, k, p, hw, 1, 2 + e)) for f, kq in q]; continue

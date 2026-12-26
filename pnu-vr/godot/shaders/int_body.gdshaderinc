@@ -11,7 +11,7 @@ void vertex() {
 	wp = (MODEL_MATRIX * vec4(v, 1.0)).xyz; ia = ic; row = int(ic.x + 0.5) & 15; lp = v;
 #elif defined(PANEL)
 	wp = (MODEL_MATRIX * vec4(v, 1.0)).xyz; ia = ic; int z = int(ic.z + 0.5); row = (z >> 4) & 15; op.y = float(z & 15); f = 1; lp = vec3(v.x * sx, v.y * sy, -v.z);
-	if ((z & 15) != 15) { float q = QS[z >> 8]; bool neg = ic.x > 1023.5, nom = ic.y > 1023.5; float du = nom ? q : q * sx; lu = vec2(ic.x - (neg ? 1024.0 : 0.0) + (neg ? -1.0 : 1.0) * v.x * du, nom ? ic.y - 1024.0 : ic.y + v.y * q * sy) / 1024.0; ib = vec4(nom ? (ic.w > 1023.5 ? 2.0 : 1.0) : 0.0, q / 1024.0, 2.7 + 2.16 * (sy - 1.0), sy); }          // ib: 높이를 라이트맵에 맞추는 법(1 방, 2 계단), 밀도, 천장 높이, 세로 배율
+	if ((z & 15) != 15) { float q = QS[z >> 8]; bool neg = ic.x > 1023.5, nom = ic.y > 1023.5; float du = nom ? (abs(sz - 1.0) > 0.003 ? q * sx * sz : q) : q * sx; lu = vec2(ic.x - (neg ? 1024.0 : 0.0) + (neg ? -1.0 : 1.0) * v.x * du, nom ? ic.y - 1024.0 : ic.y + v.y * q * sy) / 1024.0; ib = vec4(nom ? (ic.w > 1023.5 ? 2.0 : 1.0) : 0.0, q / 1024.0, 2.7 + 2.16 * (sy - 1.0), sy); }          // ib: 높이를 라이트맵에 맞추는 법(1 방, 2 계단), 밀도, 천장 높이, 세로 배율
 #else
 	vec2 K = CUSTOM0.xy; float hy = zmode > 0.5 ? v.y * sy : v.y < 2.2 ? v.y : 2.2 + (v.y - 2.2) * (sy * 2.7 - 2.2) / 0.5;
 	wp = MODEL_MATRIX[3].xyz + ex * (K.x * sx + v.x - K.x) + ez * (-K.y * sz + v.z + K.y) + vec3(0.0, hy, 0.0); ia = ic; row = int(ic.x + 0.5) & 15;

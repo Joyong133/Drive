@@ -80,6 +80,12 @@ def wins(s):
     if not s.back: return []
     top = 3.6 if s.zs else 2.62; n = int(round(s.W / 4)); return [(4 * i + .4, 4 * i + 3.6, .9, top) for i in range(n)]
 def flips(s): return list(s.wch.values()) if getattr(s, 'pol', False) else [s.wch[0], s.wch[3]]          # 법선이 바깥을 보는 벽 차트
+def holeq(s, off, m=0.):
+    """작은 모퉁이 방의 창 자리마다 안쪽을 보는 네모판. off: 벽면에서 안쪽으로 띄운 거리, m: 둘레 여유. 반환 (메시, [(차트, 꼭짓점의 차트 안 좌표 m)])"""
+    P, U = [], []
+    for sd, a, b, z0, z1 in s.win:
+        a, b, z0, z1 = a - m, b + m, z0 - m, z1 + m; c = [(a, z0), (b, z0), (b, z1), (a, z1)]; c = c[::-1] if sd in (0, 3) else c; f = [lambda v, z: (v, s.y0 + off, z), lambda v, z: (v, s.y1 - off, z), lambda v, z: (s.x0 + off, v, z), lambda v, z: (s.x1 - off, v, z)][sd]; o = s.x0 if sd < 2 else s.y0; P += [f(*q) for q in c]; U += [(s.wch[sd], v - o, z) for v, z in c]
+    return dict(pos=np.array(P, float), idx=np.concatenate([[(j, j + 1, j + 2), (j, j + 2, j + 3)] for j in range(0, len(P), 4)])), U
 def setup(nm, spp, bounces=6):
     import bpy
     s = build(nm); sc = reset(spp, bounces); X = dict(s=s, sc=sc); m = mkmat('a'); X['m'] = m; sh = s.sh.arrays(); bk = getattr(s, 'bk', G0()).arrays(); fr = s.fr.arrays(); fu = weld(s.fu.arrays())
@@ -94,6 +100,7 @@ def setup(nm, spp, bounces=6):
         f = np.round(fu['col'][:, 1] * 255).astype(int)[fu['idx'][:, 0]]; k = f != 2; a, u = sub(fu, k); X['fu_v'] = u
         if k.any(): X['fur'] = mesh('fur', a, X['falb'][u], m, nrm=True); proxy(X, a)
     if len(fr['idx']): mesh('front', fr, albedo(fr), m)
+    if getattr(s, 'nook', False): q, _ = holeq(s, -.02); X['plug'] = mesh('plug', q, np.full((len(q['pos']), 3), .5), m)          # 등빛을 구울 때는 창 자리를 막는다(대부분 막힌 벽)
     if hasattr(s, 'wch'): place(X)
     else: e = env(s); mesh('env', e, np.full((len(e['pos']), 3), .6), m)
     return X
@@ -148,6 +155,7 @@ def skywin(X):
 def show(X, lamp, win):
     for o in X.get('L', []): o.hide_render = not lamp
     for o in X.get('PO', []): o.hide_render = not win
+    if 'plug' in X: X['plug'].hide_render = not lamp
     for q in X['sc'].world.node_tree.nodes:
         if q.type == 'MAP_RANGE': q.inputs[3].default_value = .35 * win; q.inputs[4].default_value = 1. * win
 def view(out, names):
@@ -239,11 +247,15 @@ def holes(names, spp=int(os.environ.get('SPP', 64))):
     """창이 막힌 칸에서 보이는 벽: 창 구멍 자리에도 벽이 있다고 치고 밝기를 잰다(둘레 값으로 메우면 삼각형 얼룩이 생긴다)"""
     for nm in names:
         t = time.time(); f = f'{RB}/{nm}.npz'; s = build(nm)
-        if s.back != 1 or not s.charts or not hasattr(s, 'bw') or hasattr(s, 'wch'): continue
-        z = dict(np.load(f)); X = setup(nm, spp); lamps(X); skywin(X); w, h = X['wh']; assert (w, h) == tuple(int(v) for v in z['wh']), nm; d = X['d']; k = d['cus'][:, 2].astype(int) == s.bw; x0 = float((d['pos'][k, 0] - d['uv2'][k, 0]).mean()); y1 = float(d['pos'][k, 1].mean()); rx, ry, _, _, q = X['R'][s.bw]; P, U = [], []
-        for i in range(int(round(s.W / 4))):
-            a, b, z0, z1, y_ = 4 * i + .385, 4 * i + 3.615, .885, min(2.75, s.H), y1 - .02; P += [(a, y_, z0), (b, y_, z0), (b, y_, z1), (a, y_, z1)]; U += [((rx + (e - x0) * q[0]) / w, (ry + g * q[1]) / h) for e, g in ((a, z0), (b, z0), (b, z1), (a, z1))]
-        n = len(P); o = mesh('hole', dict(pos=np.array(P), idx=np.concatenate([[(j, j + 1, j + 2), (j, j + 2, j + 3)] for j in range(0, n, 4)])), np.full((n, 3), .5), X['m'], np.array(U)); X['shell'] = o
+        nk = getattr(s, 'nook', False)
+        if not nk and (s.back != 1 or not s.charts or not hasattr(s, 'bw') or hasattr(s, 'wch')): continue
+        z = dict(np.load(f)); X = setup(nm, spp); lamps(X); skywin(X); w, h = X['wh']; assert (w, h) == tuple(int(v) for v in z['wh']), nm; d = X['d']
+        if nk: q, U = holeq(s, .012, .015); n = len(U); o = mesh('hole', q, np.full((n, 3), .5), X['m'], np.array([((X['R'][c][0] + u * X['R'][c][4][0]) / w, (X['R'][c][1] + v * X['R'][c][4][1]) / h) for c, u, v in U]))
+        else:
+            k = d['cus'][:, 2].astype(int) == s.bw; x0 = float((d['pos'][k, 0] - d['uv2'][k, 0]).mean()); y1 = float(d['pos'][k, 1].mean()); rx, ry, _, _, q = X['R'][s.bw]; P, U = [], []
+            for i in range(int(round(s.W / 4))): a, b, z0, z1, y_ = 4 * i + .385, 4 * i + 3.615, .885, min(2.75, s.H), y1 - .02; P += [(a, y_, z0), (b, y_, z0), (b, y_, z1), (a, y_, z1)]; U += [((rx + (e - x0) * q[0]) / w, (ry + g * q[1]) / h) for e, g in ((a, z0), (b, z0), (b, z1), (a, z1))]
+            n = len(P); o = mesh('hole', dict(pos=np.array(P), idx=np.concatenate([[(j, j + 1, j + 2), (j, j + 2, j + 3)] for j in range(0, n, 4)])), np.full((n, 3), .5), X['m'], np.array(U))
+        X['shell'] = o
         for v in ('visible_diffuse', 'visible_glossy', 'visible_shadow', 'visible_transmission', 'visible_camera'): setattr(o, v, False)
         for p, (l, g) in dict(lamp=(1, 0.), win=(0, 1.)).items(): show(X, l, g); b = bakeimg(X, w, h); c = clean(b); z['s_' + p] = np.where(b > -.5, c, z['s_' + p])
         np.savez_compressed(f, **z); print(nm, 'holes', n // 4, round(time.time() - t, 1), 's', flush=True)
@@ -300,8 +312,8 @@ def pack():
         pos[n] = (pi, sh[2], sh[0]); sh[2] += w
     IM = np.zeros((len(pages), 2, PG, PG), 'f4'); [os.remove(f'{EXP}/{f}') for f in os.listdir(EXP)]; tv = tt = 0
     for i, n in enumerate(NM):
-        z = dict(Z[n]); pi, ox, oy = pos[n]; q = 2.2 if n.startswith('stair1') else 1.
-        if n.startswith('stair1'): unhide(z)
+        z = dict(Z[n]); pi, ox, oy = pos[n]; av = z['s_lamp'][z['s_lamp'] > .01] if 's_lamp' in z else []; av = float(av.mean()) if len(av) else .1; q = 2.2 if n.startswith('stair1') else .5 if n[:5] in ('lobby', 'clean') else min(1.35, max(1., (.085 / av) ** .6)) if n[0] != 'h' else 1.          # 계단은 밝히고, 현관 로비는 하얗게 날지 않게, 어두운 방은 조금만 올린다
+        if n.startswith('stair1'): unhide(z); z['s_lamp'] = z['s_lamp'] + .05; z['f_lamp'] = z['f_lamp'] + .05          # 위아래 층에서 번져 오는 빛(혼자 구우면 난간 아래가 새까맣다)
         for k_ in ('s_lamp', 'f_lamp'):
             if k_ in z: z[k_] = z[k_] * q
         w, h = [int(v) for v in z['wh']]; s = build(n); M = dict(id=i, W=round(s.W, 4), D=round(s.D, 4), H=round(s.H, 4), zs=s.zs, vis=s.vis, nm=s.nm, page=pi, doors=[[float(v) if not isinstance(v, str) else v for v in q] for q in s.doors], opens=[[float(v) for v in q[:3]] for q in s.opens], lamps=[[round(float(v), 3) for v in q] for q in s.lamps], blk=[[round(float(v), 3) for v in q] for q in s.blk]); fr = s.fr.arrays()
