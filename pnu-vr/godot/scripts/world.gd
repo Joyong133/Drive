@@ -48,7 +48,7 @@ func files(d: String) -> Array:
 	return r
 func ground():
 	var m := mat("ground", {ta = "ground_a", tn = "ground_n", noise = "noise", env_tex = "env"}); var l = T("ground_l"); var lc = T("ground_c")
-	if l == null: var i := Image.create(4, 4, false, Image.FORMAT_RGBA8); i.fill(Color(.55, .58, .67, 1)); l = ImageTexture.create_from_image(i); lc = l
+	if l == null: var i := Image.create_empty(4, 4, false, Image.FORMAT_RGBA8); i.fill(Color(.55, .58, .67, 1)); l = ImageTexture.create_from_image(i); lc = l
 	m.set_shader_parameter("lm", l); m.set_shader_parameter("lc", lc); ground_mat = m
 	for f in files("ground"):                      # g_ 가까운 조각(96 m)  f_ 먼 바닥(192 m, 턱 없음)  p_ 현관·계단  b_ 다리(늘 보임)
 		var i := inst(load(f), m); var q: PackedStringArray = f.get_file().get_basename().split("_")
@@ -78,7 +78,7 @@ func faraway():                                    # 캠퍼스 밖: 산, 부산 
 
 # ---------- 건물 외관: 가까우면 LOD0(칸 모듈 인스턴스), 멀면 LOD1(칸 텍스처)
 var bld := {}; var kit := {}; var m0: ShaderMaterial; var m1: ShaderMaterial; var ms: ShaderMaterial; var near := {}
-func flat_lm(c: Color) -> Texture: var i := Image.create(4, 4, false, Image.FORMAT_RGBA8); i.fill(c); return ImageTexture.create_from_image(i)
+func flat_lm(c: Color) -> Texture: var i := Image.create_empty(4, 4, false, Image.FORMAT_RGBA8); i.fill(c); return ImageTexture.create_from_image(i)
 func buildings():
 	var lm = T("fac_l"); var lc = T("fac_c"); if lm == null: lm = flat_lm(Color(.51, .51, .51, 1)); lc = flat_lm(Color(.46, .5, .64, 1))
 	var p := {rm = "room_a", noise = "noise", env_tex = "env", lm = lm, lc = lc, ta = "facade_a", tn = "facade_n"}; m0 = mat("fac0", p); ms = mat("facs", p); p.erase("ta"); p.erase("tn"); p.ba = "bay_a"; p.bn = "bay_n"; m1 = mat("fac1", p)

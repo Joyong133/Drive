@@ -33,6 +33,7 @@ $P blend.py campus.blend                                          # 블렌더로
 $P blend.py inside 31 library.blend                               # 건물 하나를 안까지(선택). 번호는 export/fac/bld.json 의 열쇠
 cd ../godot; tools/import_all.sh
 cd ..; tools/build_meshopt.sh; tools/build_engine.sh android; tools/setup_android.sh; tools/build_apk.sh
+tools/build_engine.sh check; tools/check_apk.sh PNU-VR.apk      # APK 와 같은 배포용 엔진으로 켜 보기. 통과해야 내보낸다
 ```
 
 ## 좌표

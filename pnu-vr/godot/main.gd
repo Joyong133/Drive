@@ -1,8 +1,17 @@
 extends Node3D
 ## 시작: XR 켜기 -> 불러오기 화면 -> 월드 조립(짧은 단계로) -> 셰이더 예열 -> 정문에서 시작
-const World = preload("res://scripts/world.gd"); const Walk = preload("res://scripts/walk.gd"); const Stream = preload("res://scripts/stream.gd"); const Sfx = preload("res://scripts/sfx.gd"); const Player = preload("res://scripts/player.gd")
+## 나머지 스크립트는 실행 중에 읽는다: 하나가 잘못돼도 불러오기 화면은 뜨고, 멈춘 이유가 그 화면에 보인다.
+class Log extends Logger:                          # 엔진이 내는 오류 글을 모아 둔다
+	var L := []; var mx := Mutex.new()
+	func _log_error(_fn: String, file: String, line: int, code: String, why: String, _e: bool, type: int, _b: Array[ScriptBacktrace]) -> void:
+		if type == 1: return                       # 경고는 뺀다
+		mx.lock()
+		if L.size() < 60: L.append("%s (%s:%d)" % [why if why else code, file.get_file(), line])
+		mx.unlock()
+var R := {}; var log := Log.new(); var note: Label3D; var last := 0; var step := ""; var ver: String = ProjectSettings.get_setting("application/config/version")
 var W; var w; var S; var sfx; var P; var xr; var live := false; var ready_done := false; var o0: XROrigin3D; var c0: XRCamera3D; var L: Node3D; var bar: MeshInstance3D; var env0: WorldEnvironment; var msg: Label3D; var ql := 1.; var lv := 0; var rs := 1.; var n := 0; var slow := 0; var hold := 6.; var back := 40.; signal booted
 func _ready():
+	OS.add_logger(log)
 	xr = XRServer.find_interface("OpenXR"); live = xr != null and xr.is_initialized(); Engine.physics_ticks_per_second = 10; loading()
 	if live: get_viewport().use_xr = true; DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED); xr.session_begun.connect(begun)
 	await get_tree().process_frame; await get_tree().process_frame; boot()
@@ -15,23 +24,31 @@ func loading():
 	var f := FontFile.new(); f.data = load("res://gen/ui.res").d.fb; var y := .22
 	for s in [["부산대학교", 110, Color.WHITE], ["VR 캠퍼스", 64, Color(.62, .78, 1.)], ["캠퍼스를 짓고 있어요", 34, Color(.6, .66, .76)]]: var l := Label3D.new(); l.font = f; l.text = s[0]; l.font_size = s[1]; l.pixel_size = .0022; l.outline_size = 0; l.modulate = s[2]; l.position.y = y; L.add_child(l); msg = l; y -= .001 * s[1] * 1.5 + .06
 	for i in 2: var q := MeshInstance3D.new(); var m := QuadMesh.new(); m.size = Vector2(1.1, .018); q.mesh = m; var s := StandardMaterial3D.new(); s.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; s.albedo_color = [Color(.12, .16, .25), Color(.25, .6, 1.)][i]; q.material_override = s; q.position = Vector3(0, -.36, .002 * i); L.add_child(q); bar = q
-	bar.scale.x = .001
+	bar.scale.x = .001; bar.position.x = -.55; note = Label3D.new(); note.font = f; note.font_size = 22; note.pixel_size = .0018; note.outline_size = 0; note.modulate = Color(.36, .42, .52); note.position.y = -.42; note.vertical_alignment = VERTICAL_ALIGNMENT_TOP; note.width = 900.; note.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY; note.text = ver; L.add_child(note); last = Time.get_ticks_msec()
+func fail(why: String):                            # 더 못 나갈 때: 이유를 화면에 보여 준다
+	if not is_instance_valid(L): return
+	msg.text = "불러오다가 멈췄어요. 이 화면을 찍어서 보내 주세요"; msg.modulate = Color(1., .72, .35); var E: Array = log.L.slice(0, 6); note.modulate = Color(.8, .84, .9); note.text = "%s · %s\n%s" % [ver, why, "\n".join(E) if E.size() else "기록된 오류 없음"]
 func boot():
-	var t0 := Time.get_ticks_msec(); W = World.new(true); W.visible = false; add_child(W); var G: Array[Callable] = W.stages(); var i := 0; var t := Time.get_ticks_msec(); var worst := 0
+	var t0 := Time.get_ticks_msec()
+	for n1 in ["world", "walk", "stream", "sfx", "player"]:
+		step = "scripts/" + n1; var s1 = load("res://scripts/%s.gd" % n1)
+		if s1 == null or not s1.can_instantiate(): fail(step); return
+		R[n1] = s1
+	step = "stages"; W = R.world.new(true); W.visible = false; add_child(W); var G: Array[Callable] = W.stages(); var i := 0; var t := Time.get_ticks_msec(); var worst := 0
 	while i < G.size():
-		var a := Time.get_ticks_msec(); G[i].call(); i += 1; worst = maxi(worst, Time.get_ticks_msec() - a)
-		if Time.get_ticks_msec() - t > 30: prog(float(i) / G.size() * .4); await get_tree().process_frame; t = Time.get_ticks_msec()
-	w = Walk.new(); w.setup(W.inner); await get_tree().process_frame; S = Stream.new(); add_child(S); S.setup(W, w); sfx = Sfx.new(); add_child(sfx); sfx.setup(); S.sfx = sfx; await get_tree().process_frame
-	P = Player.new(); add_child(P); P.xr = live; P.setup(W, w, S, sfx); sfx.vol = P.opt.vol; o0.current = true; c0.current = true; prog(.42); await warm(); prog(.97, "거의 다 됐어요")
+		var a := Time.get_ticks_msec(); step = "%d/%d" % [i + 1, G.size()]; G[i].call(); i += 1; worst = maxi(worst, Time.get_ticks_msec() - a)
+		if Time.get_ticks_msec() - t > 30: step = "%d/%d" % [i + 1, G.size()]; prog(float(i) / G.size() * .4); await get_tree().process_frame; t = Time.get_ticks_msec()
+	step = "walk"; w = R.walk.new(); w.setup(W.inner); prog(.4); await get_tree().process_frame; step = "stream"; S = R.stream.new(); add_child(S); S.setup(W, w); step = "sfx"; sfx = R.sfx.new(); add_child(sfx); sfx.setup(); S.sfx = sfx; await get_tree().process_frame
+	step = "player"; P = R.player.new(); add_child(P); P.xr = live; P.setup(W, w, S, sfx); sfx.vol = P.opt.vol; o0.current = true; c0.current = true; step = "warm"; prog(.42); await warm(); step = "start"; prog(.97, "거의 다 됐어요")
 	var s: Array = w.N.spots.gate; var q := Vector2(s[0], s[1]); w.place(q, w.ground(q, 27.)); S.settle(Vector3(q.x, w.foot + 1.6, -q.y)); prog(1.); await get_tree().process_frame
 	P.rig.current = true; P.cam.current = true; P.cam.position = c0.position; P.cam.basis = c0.basis; P.veil.set_shader_parameter("fade", 1.); P.put(q, w.foot, s[2]); env0.queue_free(); L.queue_free(); o0.queue_free(); W.visible = true; await get_tree().process_frame; await get_tree().process_frame; ready_done = true; P.fade(0., .8); print("boot ", Time.get_ticks_msec() - t0, " ms, stages ", G.size(), ", longest ", worst, " ms"); booted.emit()
 func prog(v: float, s := ""):
-	bar.scale.x = maxf(v, .001); bar.position.x = -.55 * (1. - v)
+	bar.scale.x = maxf(v, .001); bar.position.x = -.55 * (1. - v); last = Time.get_ticks_msec(); note.text = "%s · %s" % [ver, step]
 	if s: msg.text = s
 func warm():                                      # 셰이더를 미리 한 번씩 그려 둔다(걷다가 멈칫하지 않게)
 	var A := []; A.resize(Mesh.ARRAY_MAX); A[Mesh.ARRAY_VERTEX] = PackedVector3Array([Vector3.ZERO, Vector3(.002, 0, 0), Vector3(0, .002, 0)]); A[Mesh.ARRAY_NORMAL] = PackedVector3Array([Vector3.BACK, Vector3.BACK, Vector3.BACK]); A[Mesh.ARRAY_TEX_UV] = PackedVector2Array([Vector2.ZERO, Vector2.ONE, Vector2.ONE]); A[Mesh.ARRAY_TEX_UV2] = A[Mesh.ARRAY_TEX_UV]; A[Mesh.ARRAY_COLOR] = PackedColorArray([Color.WHITE, Color.WHITE, Color.WHITE]); A[Mesh.ARRAY_CUSTOM0] = PackedFloat32Array([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]); A[Mesh.ARRAY_INDEX] = PackedInt32Array([0, 1, 2, 0, 2, 1]); var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, A, [], {}, Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
 	# [재질, 1 = 메시 / 2 = 묶음(MultiMesh) / 3 = 둘 다]: 실제로 쓰는 짝만 만든다. 처음 실행 때 하나에 수백 ms 가 걸리고, 다음부터는 저장된 것을 쓴다
-	var I: Dictionary = W.inner.mt; var M: Array = [[W.ground_mat, 1], [W.m0, 2], [W.m1, 1], [W.ms, 1], [W.props.mo, 2], [W.props.mn, 2], [W.trees.mt.l, 2], [W.trees.mt.b, 2], [W.trees.mt.i, 2], [I.inner, 2], [I.front, 2], [I.panel, 2], [I.corr, 1], [I.prop, 2], [I.leaf, 2], [I.pane, 2], [I.dark, 3]]; var N := []; var c := 0; var seen := "user://warm_" + str(ProjectSettings.get_setting("application/config/version")); var hint := "그래픽을 준비하고 있어요  %d / %d" if FileAccess.file_exists(seen) else "처음 한 번만 오래 걸려요. 그래픽 준비  %d / %d"
+	var I: Dictionary = W.inner.mt; var M: Array = [[W.ground_mat, 1], [W.m0, 2], [W.m1, 1], [W.ms, 1], [W.props.mo, 2], [W.props.mn, 2], [W.trees.mt.l, 2], [W.trees.mt.b, 2], [W.trees.mt.i, 2], [I.inner, 2], [I.front, 2], [I.panel, 2], [I.corr, 1], [I.prop, 2], [I.leaf, 2], [I.pane, 2], [I.dark, 3]]; var N := []; var c := 0; var seen := "user://warm_" + ver; var hint := "그래픽을 준비하고 있어요  %d / %d" if FileAccess.file_exists(seen) else "처음 한 번만 오래 걸려요. 그래픽 준비  %d / %d"
 	for m1 in W.fm: M.append([m1, 1])
 	if W.props.marks.size(): M.append([W.props.marks[0].material_override, 1])
 	for i in M.size():
@@ -41,12 +58,13 @@ func warm():                                      # 셰이더를 미리 한 번�
 			if k: var u := MultiMesh.new(); u.transform_format = MultiMesh.TRANSFORM_3D; u.use_colors = true; u.use_custom_data = true; u.mesh = m; u.instance_count = 1; u.set_instance_transform(0, Transform3D.IDENTITY); u.set_instance_color(0, Color.WHITE); u.set_instance_custom_data(0, Color(0, 0, 0, 0)); g = MultiMeshInstance3D.new(); g.multimesh = u
 			else: g = MeshInstance3D.new(); g.mesh = m
 			g.material_override = M[i][0]; g.custom_aabb = AABB(Vector3(-1, -1, -1), Vector3(2, 2, 2)); L.add_child(g); g.position = Vector3(-.5 + i * .04, -.42 - k * .01, .01); N.append(g)
-		prog(.42 + .55 * float(i + 1) / M.size(), hint % [i + 1, M.size()]); await get_tree().process_frame
+		step = "warm %d" % (i + 1); prog(.42 + .55 * float(i + 1) / M.size(), hint % [i + 1, M.size()]); await get_tree().process_frame
 	for i in 3: await get_tree().process_frame
 	for g in N: g.queue_free()
 	FileAccess.open(seen, FileAccess.WRITE)
 func _process(dt: float):
 	if not ready_done:
+		if last and Time.get_ticks_msec() - last > 45000: last = 0; fail(step)       # 45 초 동안 한 발짝도 못 나갔다
 		if live and c0 and is_instance_valid(L): var f := -c0.global_basis.z; f.y = 0.; f = f.normalized() if f.length() > .3 else Vector3.FORWARD; var to := c0.global_position + f * 2.4; L.position = L.position.lerp(to, 1. - exp(-dt * 3.)); L.look_at(L.position * 2. - Vector3(c0.global_position.x, L.position.y, c0.global_position.z))
 		return
 	dt = minf(dt, .06); P.tick(dt); S.look = P.fwd2(); S.tick(P.cam.global_position, dt); sfx.mix(1. if w.mode != w.OUT else .8 if w.low else 0., dt); quality(dt)
