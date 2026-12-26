@@ -107,7 +107,7 @@ func nav():           # 걷기 데이터
 	var o := "%s/export/nav/" % W; var J: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(o + "nav.json")); var f := FileAccess.get_file_as_bytes(o + "nav.bin"); var d := DataRes.new(); var A = J.arrays; J.erase("arrays")
 	for k in A:
 		var b := f.slice(int(A[k][0]), int(A[k][0]) + int(A[k][1])); J[k + "_"] = b if k == "fur" else b.to_int32_array() if k in ["ss", "si", "cs", "ci", "bi", "fs", "fi"] else b.to_float32_array()
-	J.hw = FileAccess.get_file_as_bytes(o + "h.webp"); d.d = J; save(d, "res://gen/nav.res")
+	J.hw = FileAccess.get_file_as_bytes(o + "h.webp"); J.ex = FileAccess.get_file_as_bytes(o + "ex.raw"); d.d = J; save(d, "res://gen/nav.res")
 func oplace():        # 야외 소품: {이름: [시작, 개수]}, 20 float 행, 상자
 	var o := "%s/export/oprop/" % W; var J: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(o + "place.json")); var f := FileAccess.get_file_as_bytes(o + "place.dat").to_float32_array(); var b := PackedFloat32Array(); var x := {}
 	for i in f.size() / 16: b.append_array(f.slice(i * 16, i * 16 + 12)); b.append_array([1., 1., 1., 1.]); b.append_array(f.slice(i * 16 + 12, i * 16 + 16))

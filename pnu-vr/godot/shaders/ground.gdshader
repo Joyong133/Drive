@@ -3,7 +3,8 @@ render_mode unshaded, fog_disabled, shadows_disabled;
 #include "common.gdshaderinc"
 uniform sampler2DArray ta : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2DArray tn : filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D lm : filter_linear_mipmap, repeat_disable;
+uniform sampler2D lm : filter_linear_mipmap, repeat_disable;                       // 밝기 제곱근, 햇빛
+uniform sampler2D lc : filter_linear_mipmap, repeat_disable;                       // 빛의 색(밝기로 나눈 값 / 2)
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
 varying vec3 wp; varying vec3 wn; varying flat vec2 la; varying flat vec2 rd;
 global uniform sampler2D g_pal : filter_nearest, repeat_disable;
@@ -18,7 +19,7 @@ void fragment() {
 	if (w > 0.01) { vec3 a2 = texture(ta, vec3(UV.yx * 0.83 + 0.31, la.y)).rgb; vec3 q2 = texture(tn, vec3(UV.yx * 0.83 + 0.31, la.y)).rgb; float k = smoothstep(0.0, 1.0, clamp((w - 0.5) * 2.2 + 0.5 + (dot(a2 - a, vec3(1.2))) + (m1.g - 0.5) * 1.4, 0.0, 1.0)); a = mix(a, a2, k); q = mix(q, q2.yxz, k); }
 	a *= a; vec3 alb = a * tint * (0.70 + 0.36 * m1.r + 0.30 * m2.r); alb = mix(alb, alb * vec3(1.10, 1.0, 0.86), (m2.g - 0.5));
 	vec3 n = dist < 60.0 ? bump(N, wp, UV, (q.xy * 2.0 - 1.0) * 1.1) : N;
-	vec4 L = texture(lm, vec2((wp.x + 560.0) / 1120.0, (wp.z + 560.0) / 1000.0)); vec3 ind = L.rgb * L.rgb * 1.5;
+	vec2 gu = vec2((wp.x + 560.0) / 1120.0, (wp.z + 560.0) / 1000.0); vec4 L = texture(lm, gu); vec3 ind = L.g * L.g * 3.0 * texture(lc, gu).rgb;
 	vec3 c = lit(alb, 0.0, max(q.z, 0.45), n, -vd, ind, L.a, clamp(ind.g * 1.4, 0.0, 0.7));
 	ALBEDO = tonemap(haze(c, vd, dist));
 }

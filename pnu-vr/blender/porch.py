@@ -6,7 +6,9 @@ from ground import rail, col, rectp
 from meshlib import *
 def frame(x, y, nx, ny): M = np.eye(4); M[:2, 0] = (ny, -nx); M[:2, 1] = (nx, ny); M[:2, 3] = (x, y); return M
 def main():
-    g = pickle.load(open(f'{CACHE}/ground.pkl', 'rb')); g['met'].pop('porch', None); L = layout.get(); ground.wingcut(L); D = ground.doors(); mb = MB(); GR, CO = col('granite'), col('concrete'); W = L['wings']; ban = unary_union([W, *[L['regions'][k] for k in ('road', 'steps', 'pitch', 'track', 'water') if k in L['regions']]]); shapely.prepare(ban); done = []; st = dict(n=0, step=0, ramp=0, tall=0); info = []
+    g = pickle.load(open(f'{CACHE}/ground.pkl', 'rb'))
+    if g['met'].pop('porch', None) is not None: pickle.dump(g, open(f'{CACHE}/ground.pkl', 'wb')); gridz.build(); gridz._G.clear()          # 다시 돌릴 때: 지난 현관이 없는 높이 격자에서 시작
+    L = layout.get(); ground.wingcut(L); D = ground.doors(); mb = MB(); GR, CO = col('granite'), col('concrete'); W = L['wings']; ban = unary_union([W, *[L['regions'][k] for k in ('road', 'steps', 'pitch', 'track', 'water') if k in L['regions']]]); shapely.prepare(ban); done = []; st = dict(n=0, step=0, ramp=0, tall=0); info = []
     zz = lambda x, y: gridz.hz(x, y)
     for x, y, nx, ny, w, z, mn, bid, k in D:
         M = frame(x, y, nx, ny); u = np.array([ny, -nx]); n = np.array([nx, ny]); p = np.array([x, y]); W2 = (w + (1.6 if mn else .2)) / 2; Dp = 2.4 if mn else 1.5; top = z - .015; S = np.linspace(-W2, W2, 7); F = np.array([[p + u * a + n * d for a in S] for d in (.4, Dp * .5, Dp, Dp + .5)]).reshape(-1, 2); h = zz(F[:, 0], F[:, 1]); drop = top - float(np.percentile(h[-14:], 25)); lowz = float(h.min())
@@ -34,5 +36,12 @@ def main():
                     q4 = [(s * a, .12, zr(a)), (s * b, .12, zr(b)), (s * b, 1.42, zr(b)), (s * a, 1.42, zr(a))]; mb.face(xf(M, np.array(q4)), CO, (0, 0, 1.), [(a / 2.4, 0), (b / 2.4, 0), (b / 2.4, .54), (a / 2.4, .54)]); [mb.face(xf(M, np.array([(s * a, yy, zr(a)), (s * b, yy, zr(b)), (s * b, yy, bz), (s * a, yy, bz)])), CO, n3, [(a / 2.4, 0), (b / 2.4, 0), (b / 2.4, .4), (a / 2.4, .4)]) for yy, n3 in ((.12, -np.r_[n, 0]), (1.42, np.r_[n, 0]))]
                 mb.face(xf(M, np.array([(s * aa[-1], .12, zr(aa[-1])), (s * aa[-1], 1.42, zr(aa[-1])), (s * aa[-1], 1.42, bz), (s * aa[-1], .12, bz)])), CO, np.r_[u * s, 0]); Q = lambda a, yy: xf(M, np.array([[s * a, yy, zr(a) - .03]]))[0]; rail(mb, [Q(x0 + .1, 1.38), Q(x0 + Lr - .05, 1.38)], .85); done.append((R, z)); st['ramp'] += 1; break
         done.append((rectp(x, y, nx, ny, -W2 - (nst * tr if side else 0), W2 + (nst * tr if side else 0), 0, Dp + nst * tr), z)); info.append((bid, k, nst, round(drop, 2)))
-    g['met']['porch'] = weld(mb.arrays()); g['porch'] = info; pickle.dump(g, open(f'{CACHE}/ground.pkl', 'wb')); print('현관', st, '삼각형', len(g['met']['porch']['idx']))
+    g['met']['porch'] = weld(mb.arrays()); trim(g['met']); g['porch'] = info; pickle.dump(g, open(f'{CACHE}/ground.pkl', 'wb')); print('현관', st, '삼각형', len(g['met']['porch']['idx']))
+def trim(met):
+    """바깥 계단·다리·현관 단이 건물 안으로 파고든 조각을 잘라낸다"""
+    import halls; bs = list(halls.bld().values())
+    for nm in ('stairs', 'bridges', 'porch'):
+        d = met[nm]; c = d['pos'][d['idx']].mean(1); k = np.zeros(len(c), bool)
+        for b in bs: q = b.poly.buffer(-.10); shapely.prepare(q); k |= shapely.contains_xy(q, c[:, 0], c[:, 1]) & (c[:, 2] > b.z0 + b.kmin * b.H - .6) & (c[:, 2] < b.z0 + (b.kmax + 1) * b.H + 2)
+        if k.any(): d['idx'] = d['idx'][~k]; print('건물 안으로 들어온', nm, '삼각형', int(k.sum()), '제거')
 if __name__ == '__main__': main(); z, m, bz = gridz.build(); print('높이 격자 다시', (z > -900).mean().round(3))

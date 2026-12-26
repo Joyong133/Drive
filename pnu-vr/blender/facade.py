@@ -142,7 +142,7 @@ def build(b, at, KID, out):
                 if flip and sl: code = roomlayer(sl[0]) + 16 * (min(sl[2], 4) - 1 - sl[1] % 4) + 64 * (min(sl[2], 4) - 1)
                 if k in f.get('thru', ()): f['kd'].pop(k); continue            # 옆 날개로 뚫린 자리
                 inst.setdefault(KID[nm], []).append(np.r_[B.ravel(), (X + bi * CELL) / 4, (Y + (fi + 1) * CELL) / 4, code, sd + (2048 if bw < 3 else 0)])
-                q = quadgrid(f['p0'], f['p1'], z, z + H); l1.quads(q[None], ((KID[nm]) / 255., (sd % 256) / 255., (code % 16) / 255., 0), np.array([[(0, 0), (1, 0), (1, 1), (0, 1)]], float), L=u2(fi + 1, fi + 2)[None].reshape(1, 4, 2) if False else None); l1.L[-1][:] = u2(fi + 1, fi + 2)
+                q = quadgrid(f['p0'], f['p1'], z, z + H); l1.quads(q[None], ((KID[nm]) / 255., (sd % 256) / 255., code / 255., 0), np.array([[(0, 0), (1, 0), (1, 1), (0, 1)]], float), L=u2(fi + 1, fi + 2)[None].reshape(1, 4, 2) if False else None); l1.L[-1][:] = u2(fi + 1, fi + 2)
             low = zt if low is None else low; gmin = min(f['g'], f['g2'], *terrain.height(np.array([f['p0'][0], f['p1'][0]]), np.array([f['p0'][1], f['p1'][1]]))) - .5
             if gmin < low:                                                # 기단
                 q = quadgrid(f['p0'], f['p1'], gmin, low); d = L; uv = np.array([(d, gmin), (d + f['w_'], gmin), (d + f['w_'], low), (d, low)]) / 2.6; h = np.clip((low - gmin) / H, 0, 1); fr = b.floors.index(int(round((low - b.z0) / H))) if low < zt - .1 else nf
@@ -211,13 +211,14 @@ def town(at, KID, out, E):
             nb = max(1, int(round(ln / 3.8))); e = (q - a) / ln; nn = np.array([e[1], -e[0]]); fl = nf - kmin; C2 = 8; X, Y = at.get(nb * C2, (fl + 1) * C2); out['walls'].append((i, X, Y, [(a + e * ln * t / nb, a + e * ln * (t + 1) / nb, nn) for t in range(nb)], z0 + kmin * H, H, fl + 1, C2))
             md = (a + q) / 2; front = ln > 3.2 and road.intersects(LineString([md + nn, md + nn * 9.5])); shop = front and g.area < 1500 and (p.get('infill') or rnd.random() < .8); gmx = terrain.height(np.array([a[0], q[0]]) + nn[0] * .5, np.array([a[1], q[1]]) + nn[1] * .5).max()
             if shop and gmx < z0 + 1.: shopsigns(st, a, q, nn, nb, z0, H, nf, X, Y, kmin, C2, rnd)
+            sk = [10 + (i * 7 + int(X) + q_) % 4 for q_ in range(nb)]                # 가게 종류: 카페, 편의점, 식당, 옷 가게(두 칸에 하나)
             for t in range(nb):
                 p0, p1 = a + e * ln * t / nb, a + e * ln * (t + 1) / nb; gh = terrain.height(np.array([(p0 + p1)[0] / 2 + nn[0] * .5]), np.array([(p0 + p1)[1] / 2 + nn[1] * .5]))[0]
                 for fi, k in enumerate(range(kmin, nf)):
                     z = z0 + k * H
                     if gh > z + H - .3: continue
                     s2 = 'curtain' if k == 0 and g.area < 1500 and (shop or rnd.random() < .25) else sn; kd = 'blank' if gh > z + 1 or (ln < 2.2) or (k > 0 and rnd.random() < .12) else 'win2' if rnd.random() < .3 and STY[s2].get('ac') and k > 0 else 'win'; K2 = KID[f'{s2}_{kd}']; u = np.array([((X + t * C2) / AW, (Y + fi * C2) / AH), ((X + (t + 1) * C2) / AW, (Y + fi * C2) / AH), ((X + (t + 1) * C2) / AW, (Y + (fi + 1) * C2) / AH), ((X + t * C2) / AW, (Y + (fi + 1) * C2) / AH)])
-                    l1.quads(quadgrid(p0, p1, z, z + H)[None], (K2 / 255., rnd.randrange(256) / 255., (6 if k == 0 else 2) / 255., 0), np.array([[(0, 0), (1, 0), (1, 1), (0, 1)]], float)); l1.L[-1][:] = u
+                    l1.quads(quadgrid(p0, p1, z, z + H)[None], (K2 / 255., rnd.randrange(256) / 255., (sk[t // 2] + 16 * (t % 2) + 64 if k == 0 and s2 == 'curtain' else 2) / 255., 0), np.array([[(0, 0), (1, 0), (1, 1), (0, 1)]], float)); l1.L[-1][:] = u
             ut = np.array([(X / AW, (Y + fl * C2 + 1) / AH), ((X + nb * C2) / AW, (Y + fl * C2 + 1) / AH), ((X + nb * C2) / AW, (Y + fl * C2 + 4) / AH), (X / AW, (Y + fl * C2 + 4) / AH)]); n3 = np.array([*nn, 0]); A, Q = np.array([*a, 0]), np.array([*q, 0])
             st.quads(quadgrid(a, q, zt, zt + 1.)[None], m(wl, wp), (np.array([[(0, 0), (ln, 0), (ln, 1), (0, 1)]]) / 2.)); st.L[-1][:] = ut; st.quads(np.array([[A + n3 * .05 + [0, 0, zt + 1], Q + n3 * .05 + [0, 0, zt + 1], Q - n3 * .2 + [0, 0, zt + 1], A - n3 * .2 + [0, 0, zt + 1]], [Q - n3 * .2 + [0, 0, zt], A - n3 * .2 + [0, 0, zt], A - n3 * .2 + [0, 0, zt + 1], Q - n3 * .2 + [0, 0, zt + 1]]]), m('concrete_wall', 'offwhite')); st.L[-1][:] = np.tile(ut, (2, 1)); lo = h.min() - 1
             st.quads(quadgrid(a, q, lo, z0 + kmin * H)[None], m('concrete_wall'), np.array([[(0, 0), (ln, 0), (ln, 3), (0, 3)]]) / 3.); st.L[-1][:] = ut * [1, 0] + [0, (Y + 1) / AH]

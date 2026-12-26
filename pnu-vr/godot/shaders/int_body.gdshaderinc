@@ -39,6 +39,7 @@ void fragment() {
 			else { a = texture(da, vec3(UV.x, 1.0 - UV.y, float(l - 100))).rgb; a = a * a * (f == 3 ? vec3(1.0) : tint); }
 		} else {
 			a = surf(UV, l).rgb * tint; vec2 u = UV / SZ[l]; vec3 q = dist < 9.0 ? texture(tn, vec3(u, float(l))).rgb : textureLod(tn, vec3(u, float(l)), 3.0).rgb; rough = clamp(q.z, 0.08, 1.0); if (l == 0 || l == 8 || l == 18) rough = 1.0 - (1.0 - rough) * 0.2; metal = l == 13 ? 0.75 : 0.0; if (dist < 9.0) n = bump(N, wp, u, (q.xy * 2.0 - 1.0) * (l == 14 || l == 13 ? 0.3 : 1.0));
+			if (N.y > 0.9) { float rs = textureLod(tn, vec3(u, float(l)), 5.0).z; if (l == 0 || l == 8 || l == 18) rs = 1.0 - (1.0 - rs) * 0.2; rough = clamp(mix(rs, rough, 0.15), 0.08, 1.0); n = normalize(mix(N, n, 0.4)); }      // 바닥 광택은 고르게(얼룩 방지)
 		}
 		a = min(a, vec3(0.92));
 		// ---- 빛

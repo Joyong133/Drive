@@ -27,7 +27,7 @@ def partition(L, extra=None):
     R = {k: v for k, v in L['regions'].items() if not v.is_empty}
     if extra: R = {**extra, **R}
     keys = list(R); D = L['D']
-    B = unary_union([p for p in polys(D.difference(unary_union(list(R.values()))))if p.area > 12])
+    wg = L.get('wings'); B = unary_union([p for p in polys(D.difference(unary_union(list(R.values())))) if p.area > 12 or (wg is not None and wg.intersection(p).area > .5 * p.area)])      # 12 m2 아래 틈은 메우되, 작은 건물 자리는 비운다
     R = {k: v.simplify(.12) for k, v in R.items()}
     ln = [shapely.set_precision(g.boundary, .05) for k in keys for g in polys(R[k])] + [shapely.set_precision(D.boundary, .05)] + [shapely.set_precision(p.boundary, .05) for p in polys(B)]
     ln = [l for l in ln if not l.is_empty]
@@ -106,7 +106,10 @@ def wingcut(L):
     """실제로 세운 건물 윤곽만 바닥에서 도려내고, 지도 윤곽과의 차이(필로티, 통로, 오목한 곳)는 마당으로 채운다"""
     import halls; bs = halls.bld(); R = L['regions']; W = unary_union([b.poly for b in bs.values()]).buffer(-.04, join_style=2); F = unary_union([b.foot for b in bs.values()]).buffer(.05, join_style=2); D = L['D']
     for k in R: R[k] = shapely.make_valid(R[k].difference(W))
-    fill = shapely.make_valid(F.intersection(D).difference(W).difference(unary_union([R[k] for k in R]))); fill = unary_union([p for p in polys(fill) if p.area > .4]); R['apron'] = unary_union([*polys(R['apron']), *polys(fill)]); print('마당으로 채운 넓이', round(fill.area), '도려낸 넓이', round(W.area)); L['wings'] = W
+    fill = shapely.make_valid(F.intersection(D).difference(W).difference(unary_union([R[k] for k in R]))); fill = unary_union([p for p in polys(fill) if p.area > .4]); R['apron'] = unary_union([*polys(R['apron']), *polys(fill)])
+    core = R['road'].buffer(-1.3).buffer(1.35, join_style=2); thin = [p for p in polys(shapely.make_valid(R['road'].difference(core))) if p.area > 1.5 and p.distance(W) < .4] + [p.buffer(.06, join_style=2).intersection(R['road']) for p in polys(core) if p.area < 420 and p.distance(W) < .4]      # 건물에 잘려 벽 옆에 남은 가는 찻길 조각은 마당으로
+    if thin: t_ = unary_union(thin); R['road'] = shapely.make_valid(R['road'].difference(t_)); R['apron'] = unary_union([*polys(R['apron']), *polys(t_)]); print('벽 옆 찻길 조각', len(thin), round(t_.area))
+    print('마당으로 채운 넓이', round(fill.area), '도려낸 넓이', round(W.area)); L['wings'] = W
 def build(extra=None, pilotis=None):
     L = layout.get(); wingcut(L); pd, cap = pads(L); faces, holes = partition(L, {**(extra or {}), 'pad': pd}); V, T, A = triang(faces); low = lowered(L)
     kind = np.array([k for _, k in faces]); print('faces', len(faces), 'tris', len(T), 'verts', len(V))

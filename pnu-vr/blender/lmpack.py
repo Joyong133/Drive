@@ -20,7 +20,16 @@ def topnormal(shape):
     import terrain; H, W = shape; x = X0 + (np.arange(W) + .5) / W * (X1 - X0); y = Y1 - (np.arange(H) + .5) / H * (Y1 - Y0); xs = x[::4]; ys = y[::4]; gx, gy = np.meshgrid(xs, ys); h = terrain.height(gx.ravel(), gy.ravel()).reshape(gx.shape); dy, dx = np.gradient(h, ys, xs); nl = (-dx * SUN[0] - dy * SUN[1] + SUN[2]) / np.sqrt(dx * dx + dy * dy + 1); return cv2.resize(nl.astype('f4'), (W, H), interpolation=cv2.INTER_LINEAR)
 def ground():
     a, b = rd('ground_sky'), rd('ground_sun'); H, W = a.shape[:2]; m = a[..., 3] > .9; ind = a[..., :3] + bounce('ground', (W, H)); nl = np.clip(topnormal((H, W)), .12, 1); sun = b[..., 0] / (SUN_L[0] * nl)
-    ind = fill(ind, m); Image.fromarray((enc(ind, sun) * 255 + .5).astype('u1')).save(f'{EXP}/ground_lm.png'); print('ground', W, H, 'sun mean', sun[m].mean().round(3), 'ind', ind[m].mean(0).round(3))
+    ind = fill(ind, m); Image.fromarray((enc(ind, sun) * 255 + .5).astype('u1')).save(f'{EXP}/ground_lm.png'); split('ground'); expo(); print('ground', W, H, 'sun mean', sun[m].mean().round(3), 'ind', ind[m].mean(0).round(3))
+def split(n, k=4):
+    """밝기+햇빛(크게, 8x8 블록)과 색(작게, 4x4 블록)을 따로: 한 장에 담으면 압축 때문에 그늘에 초록·분홍 얼룩이 생긴다"""
+    a = np.asarray(Image.open(f'{EXP}/{n}_lm.png')); c = (a[..., :3].astype('f4') / 255) ** 2; Y = c @ np.array([.2126, .7152, .0722], 'f4'); L = np.round(np.sqrt(Y) * 255).astype('u1'); Image.fromarray(np.dstack([L, L, L, a[..., 3]])).save(f'{EXP}/{n}_l.png')
+    w = (Y > .002).astype('f4'); sz = ((a.shape[1] // k + 3) // 4 * 4, (a.shape[0] // k + 3) // 4 * 4); G = lambda q: cv2.GaussianBlur(q, (0, 0), k * .8); q = (G(c * w[..., None]) + np.array([.0862, .1, .1383], 'f4') * 1e-4) / (G(Y * w) + 1e-5)[..., None]; q = cv2.resize(q, sz, interpolation=cv2.INTER_AREA); Image.fromarray(np.round(np.clip(q / 2, 0, 1) * 255).astype('u1')).save(f'{EXP}/{n}_c.png'); print('나눔', n, sz, q.reshape(-1, 3).min(0).round(2), q.reshape(-1, 3).max(0).round(2))
+def expo():
+    """눈 적응용 밝기 지도(4 m 격자 280 x 250, 1바이트 = 밝기 제곱근 / 1.5). 건물 밑처럼 값이 없는 곳은 빼고 평균한다"""
+    a = cv2.resize(np.asarray(Image.open(f'{EXP}/ground_lm.png')), (1120, 1000), interpolation=cv2.INTER_AREA).astype('f4') / 255      # PIL 의 RGBA 축소는 알파(햇빛)가 0 인 곳의 색을 지워 버린다
+    E = (a[..., :3] ** 2 * 1.5 + SUN_L * SUN[2] * a[..., 3:]) @ np.array([.2126, .7152, .0722]); w = (E > .05).astype('f4'); G = lambda s: (cv2.GaussianBlur((np.sqrt(E) * w).astype('f4'), (0, 0), s) + .01) / (cv2.GaussianBlur(w, (0, 0), s) + .01)
+    q = cv2.resize(.85 * G(3.5) + .15 * G(20), (280, 250), interpolation=cv2.INTER_AREA); np.round(np.clip(q / 1.5, 0, 1) * 255).astype('u1').tofile(f'{EXP}/nav/ex.raw'); print('밝기 지도', *np.round(q[[0, 125, 200], [0, 140, 200]] ** 2, 2))
 def fac():
     s, b, d = [np.load(f'{CACHE}/lm_wall_{n}.npy').astype('f4') for n in ('sky', 'bounce', 'sun')]; H, W = s.shape[:2]; out = pickle.load(open(f'{CACHE}/faclm.pkl', 'rb')); K = W / AW; ind = np.zeros((H, W, 3), 'f4'); sun = np.zeros((H, W), 'f4'); m = np.zeros((H, W), bool); q = s + np.clip(b, 0, .5)
     for w in out['walls']:

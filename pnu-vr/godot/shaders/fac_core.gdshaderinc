@@ -4,6 +4,9 @@ uniform sampler2D lm : filter_linear, repeat_disable;
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
 const vec2 LMS = vec2(4096.0, 3072.0);
 const vec3 TINT[5] = { vec3(.80, .86, .84), vec3(.52, .74, .66), vec3(.42, .58, .74), vec3(.50, .41, .33), vec3(.30, .33, .37) };
+// 방 그림 번호: [종류 * 4 + 칸수 - 1]. blender/winview.py 의 VIEW 순서와 같다
+const int RL[56] = { 13, 13, 13, 13, 1, 4, 5, 5, 0, 2, 3, 3, 6, 6, 7, 7, 8, 8, 8, 8, 9, 9, 9, 9, 10, 10, 10, 10, 11, 15, 15, 15, 12, 12, 12, 12, 15, 15, 15, 15, 15, 15, 15, 15, 16, 16, 16, 16, 17, 17, 17, 17, 18, 18, 18, 18 };
+const float RD[19] = { 5.1, 5.1, 5.1, 6.5, 5.1, 5.1, 5.1, 6.5, 2.3, 5.1, 5.1, 4.9, 6.3, 5.1, 6.5, 6.5, 6.5, 5.7, 5.1 };
 float h11(float x) { return fract(sin(x * 12.9898) * 43758.5453); }
 vec4 lmap(vec2 uv) { vec4 l = textureLod(lm, uv, 0.0); return vec4(l.rgb * l.rgb * 1.5, l.a); }
 // n: 벽 법선, v: 카메라->표면, bp: 칸 안 위치(0..1), size: 칸 크기 m, code: 방 그림 + 16*칸번호 + 64*(칸수-1)
@@ -15,10 +18,11 @@ vec3 glass(vec3 n, vec3 v, vec2 bp, vec2 size, int code, int tint, float sd, vec
 	vec3 sunin = ind * 0.8 + SUNL * max(dot(n, SUN), 0.0) * sun; vec3 c;
 	if (sp) c = tc * 0.13 * (ind + SUNL * max(dot(n, SUN), 0.0) * sun);
 	else {
-		vec3 rt = normalize(cross(-n, vec3(0.0, 1.0, 0.0))); vec3 d = vec3(dot(v, rt), v.y, max(dot(v, -n), 0.03)); float nb = float((code >> 6) + 1), q = float((code >> 4) & 3); vec3 S = vec3(size.x * nb, size.y * 0.78, 6.8);
+		vec3 rt = normalize(cross(-n, vec3(0.0, 1.0, 0.0))); vec3 d = vec3(dot(v, rt), v.y, max(dot(v, -n), 0.03)); float nb = float((code >> 6) + 1), q = float((code >> 4) & 3); int kd = min(code & 15, 13); int nk = kd * 4 + (code >> 6); int rl = RL[nk]; bool one = nk % 4 == 0; if (one && (rl == 13 || rl == 0) && h11(sd + 17.0) > 0.5) rl = 1; vec3 S = vec3(size.x * nb, size.y * 0.78, RD[rl]);
 		vec3 o = vec3((q + bp.x) * size.x, clamp(bp.y * size.y, 0.02, S.y - 0.02), 0.0); vec3 t3 = (step(vec3(0.0), d) * S - o) / (d + vec3(1e-4)); float t = min(min(t3.x, t3.y), t3.z); vec3 h = o + d * t; float k = 5.0 / (5.0 + h.z); vec2 uv = (h.xy / S.xy - 0.5) * k + 0.5;
-		vec3 a = texture(rm, vec3(uv.x, 1.0 - uv.y, float(code & 15))).rgb; a *= a; float lit = h11(sd + 11.0); c = a * (0.05 + 0.16 * exp(-h.z * 0.45) * (ind.g * 1.6 + 0.6 * sun)) + a * step(0.62, lit) * 0.10;
-		float bl = h11(sd + 1.0); float top = bl < 0.45 ? 0.0 : (bl - 0.45) * 1.15; float edge = 0.93 - top; if (bl > 0.90) edge = -1.0; float b = smoothstep(edge - 0.004, edge + 0.004, bp.y); float slat = 0.90 + 0.10 * sin(bp.y * size.y * 180.0) * (far ? 0.0 : 1.0); c = mix(c, vec3(0.62, 0.60, 0.55) * sunin * 0.42 * slat + 0.02, b * step(0.45, bl));
+		if (one && h11(sd + 21.0) > 0.5) uv.x = 1.0 - uv.x; vec3 a = texture(rm, vec3(uv.x, 1.0 - uv.y, float(rl))).rgb; a *= a; float lit = kd > 9 ? 1.6 : step(0.55, h11(sd + 11.0)), lp = smoothstep(0.55, 0.85, a.g) * (1.0 - smoothstep(0.05, 0.25, a.r - a.b));
+		a *= 1.0 - 0.8 * lp * (1.0 - min(lit, 1.0)); c = a * (0.10 + 0.42 * exp(-h.z * 0.40) * (ind.g * 1.6 + 0.6 * sun)) + lit * (a * 0.16 + vec3(0.42, 0.41, 0.38) * lp);
+		float bl = kd > 9 ? 0.0 : h11(sd + 1.0); float top = bl < 0.45 ? 0.0 : (bl - 0.45) * 1.15; float edge = 0.93 - top; if (bl > 0.90) edge = -1.0; float b = smoothstep(edge - 0.004, edge + 0.004, bp.y); float slat = 0.90 + 0.10 * sin(bp.y * size.y * 180.0) * (far ? 0.0 : 1.0); c = mix(c, vec3(0.62, 0.60, 0.55) * sunin * 0.42 * slat + 0.02, b * step(0.45, bl));
 		c *= tc;
 	}
 	return c * (1.0 - F) + e * F * clamp(ind.g * 2.0, 0.25, 1.0) + SUNL * sun * F * pow(max(dot(r, SUN), 0.0), 1800.0) * 14.0;

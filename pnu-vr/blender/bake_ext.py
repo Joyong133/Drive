@@ -88,6 +88,7 @@ def wallmesh():
 def wall(s):
     P, F, U = wallmesh(); print('wall faces', len(F), flush=True); o = mesh('wall', P, F, np.full((len(P), 3), .5), U[F].reshape(-1, 2)); W, H = int(AW * SC), int(AH * SC)
     for q in X['bcol'].objects: q.visible_camera = True
+    for q in ('visible_diffuse', 'visible_glossy', 'visible_transmission', 'visible_shadow', 'visible_volume_scatter', 'visible_camera'): setattr(o, q, False)      # 굽는 판끼리 겹친 곳이 서로를 가려 까만 점이 생기는 것 방지
     m = bpy.data.materials.new('bake'); m.use_nodes = True; t = m.node_tree; t.nodes.clear(); so = t.nodes.new('ShaderNodeOutputMaterial'); b = t.nodes.new('ShaderNodeBsdfDiffuse'); b.inputs['Color'].default_value = (.45, .44, .42, 1); t.links.new(b.outputs[0], so.inputs[0]); im = t.nodes.new('ShaderNodeTexImage'); o.data.materials.clear(); o.data.materials.append(m); t.nodes.active = im
     for x in bpy.context.selected_objects: x.select_set(False)
     o.select_set(True); bpy.context.view_layer.objects.active = o; r = s.render.bake; r.margin = 3; r.use_clear = True

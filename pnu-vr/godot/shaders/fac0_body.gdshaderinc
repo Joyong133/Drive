@@ -17,7 +17,7 @@ void fragment() {
 	vec3 vd = wp - CAMERA_POSITION_WORLD; float dist = length(vd); vd /= dist; vec3 N = normalize(wn); vec4 L = lmap(lu); float sun = L.a; vec3 ind = L.rgb; vec3 c;
 	if (op.y > op.x) { vec4 e = vec4(sh.x - op.x, op.y - sh.x, sh.y - op.z, op.w - sh.y); float m = min(min(e.x, e.y), min(e.z, e.w)); sun *= smoothstep(-0.012, 0.012, m) * sback; ind *= 0.72; }
 	int la = int(COLOR.r * 255.0 + 0.5);
-	if (la == 255) c = glass(N, vd, bp, size, int(ic.z + 0.5), int(COLOR.g * 255.0 + 0.5), ic.w, ind, sun, false);
+	if (la == 255) c = glass(N, vd, bp, size, int(ic.z + 0.5), int(COLOR.g * 255.0 + 0.5), mod(ic.w, 256.0), ind, sun, false);
 	else {
 		vec3 a = texture(ta, vec3(UV, float(la))).rgb; vec3 q = texture(tn, vec3(UV, float(la))).rgb; a = a * a * tint; float metal = la == 11 || la == 12 || la == 13 ? 0.45 : 0.0;
 #ifdef STATIC

@@ -1,6 +1,6 @@
 extends Node
 ## 스트리밍: 건물 LOD, 층/방 켜고 끄기, 자동문, 승강기, 노출. 매 프레임 조금씩 나눠서 한다.
-var W; var I; var w; var jobs: Array[Callable] = []; var t_b := 0.; var t_f := 0.; var last := Vector3(1e9, 0, 0); var expo := .64; var act := {}; var cabs := {}; var tall := {}; var spd := 0.; var sfx = null; var dirty := false; var q := 1.; var nd := []; var nt := 0.
+var W; var I; var w; var jobs: Array[Callable] = []; var t_b := 0.; var t_f := 0.; var last := Vector3(1e9, 0, 0); var expo := .64; var act := {}; var cabs := {}; var tall := {}; var spd := 0.; var sfx = null; var dirty := false; var q := 1.; var nd := []; var nt := 0.; var look := Vector2(0, 1)
 const OPEN := [1.5, 1.55, 1.6, 2.7, 0.]
 func setup(world, walk):
 	W = world; I = W.inner; w = walk; w.cabdoor = func(b, e, k): var c = cabs.get("%s:%d" % [b, e]); return c != null and c.k == k and c.t > .75
@@ -15,9 +15,14 @@ func tick(head: Vector3, dt: float):
 	if t_f <= 0.: t_f = .12; floors(p2, pos, ins)
 	W.trees.want(head, (.55 if ins else 1.) * q)
 	if W.props: W.props.want(head, (.6 if ins else 1.) * q)
-	var to := 1.7 if ins else .64; expo += (to - expo) * (1. - exp(-dt * 2.6))
+	var to := 1.7 if ins else eye(p2); expo += (to - expo) * (1. - exp(-dt * 2.6))
 	if absf(to - expo) > .002: RenderingServer.global_shader_parameter_set("g_exposure", expo)
 	drain(1.8 if spd < .5 else 2.4)
+func bright(p: Vector2) -> float:                # 밝기 지도(4 m 격자)의 밝기 제곱근
+	var e: PackedByteArray = w.N.ex; var x := clampf((p.x + 560.) / 4. - .5, 0., 278.99); var y := clampf((560. - p.y) / 4. - .5, 0., 248.99); var i := int(y) * 280 + int(x); var a := x - int(x); var b := y - int(y)
+	return lerpf(lerpf(e[i], e[i + 1], a), lerpf(e[i + 280], e[i + 281], a), b) / 170.
+func eye(p: Vector2) -> float:                   # 눈 적응: 서 있는 곳과 바라보는 쪽 바닥의 밝기로 노출을 정한다(그늘에서는 밝게, 햇빛 아래서는 조금 어둡게)
+	var s := .25 * bright(p) + .35 * bright(p + look * 6.) + .25 * bright(p + look * 12.) + .15 * bright(p + look * 22.); return .64 * clampf(1.25 / maxf(s * s, .02), .8, 9.) ** .58
 func drain(ms: float):
 	var t := Time.get_ticks_usec()
 	while Time.get_ticks_usec() - t < ms * 1000.:
@@ -29,7 +34,7 @@ func settle(head: Vector3):                       # 순간이동 직후: 한꺼�
 	while I.queue.size(): I.queue.pop_front().call()
 	while W.queue.size(): W.queue.pop_front().call()
 	for F in I.fl.values(): I.refresh(F, g3(w.p, w.foot))
-	expo = 1.7 if w.mode != w.OUT else .64; RenderingServer.global_shader_parameter_set("g_exposure", expo)
+	expo = 1.7 if w.mode != w.OUT else eye(w.p); RenderingServer.global_shader_parameter_set("g_exposure", expo)
 # ---------------------------------------------------------------- 건물 LOD
 func buildings(head: Vector3, ins: bool, all := false):
 	var R := (34. if ins else 62.) * (.5 + .5 * q); var n := 0

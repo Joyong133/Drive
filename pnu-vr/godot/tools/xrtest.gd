@@ -1,0 +1,21 @@
+extends SceneTree
+# 가짜 헤드셋(Monado)에서 진짜 앱을 XR 모드로 돌려 보는 시험. 명령: go 건물 | spot 이름 | goto x y [z] | menu | wait 초 | face 도 | shot 이름 | act 이름 [값]
+var M; var out := ""
+func _initialize():
+	var a := OS.get_cmdline_user_args(); out = a[0]; M = load("res://main.tscn").instantiate(); root.add_child(M); run(a[1])
+func wait(t: float):
+	var e := Time.get_ticks_msec() + int(t * 1000.); while Time.get_ticks_msec() < e: await process_frame
+func run(s: String):
+	var t0 := Time.get_ticks_msec(); await M.booted; print("xr ", M.live, " booted ", Time.get_ticks_msec() - t0, " size ", M.xr.get_render_target_size(), " views ", M.xr.get_view_count())
+	for c in s.split(";", false):
+		var v := c.strip_edges().split(" ", false); var P = M.P; var w = M.w
+		match v[0]:
+			"wait": await wait(float(v[1]))
+			"go": P.act("go", v[1]); while P.busy: await process_frame
+			"spot": P.act("spot", v[1]); while P.busy: await process_frame
+			"goto": P.put(Vector2(float(v[1]), float(v[2])), float(v[3]) if v.size() > 3 else w.ground(Vector2(float(v[1]), float(v[2])), 60.)); M.S.settle(P.cam.global_position)
+			"face": var f: Vector2 = P.fwd2(); P.turn(atan2(f.x, f.y) - deg_to_rad(float(v[1])))
+			"menu": P.menu.toggle() if P.menu.has_method("toggle") else P.act("menu", null)
+			"shot": await wait(.6); OS.execute("import", ["-window", "root", "%s/%s.png" % [out, v[1]]]); print(v[1], " at ", w.p.snappedf(.1), " mode ", w.mode, " ", w.b, ":", w.k, " cam ", P.cam.global_position.snappedf(.01), " fps ", Engine.get_frames_per_second(), " draws ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), " tris ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME))
+			"end": break
+	quit()

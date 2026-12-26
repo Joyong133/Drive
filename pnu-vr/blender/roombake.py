@@ -235,6 +235,18 @@ def rewall(names, spp=int(os.environ.get('SPP', 48))):
             for i in flips(s): x, y, cw, chh = [int(v) for v in X['R'][i][:4]]; x0, y0, x1, y1 = max(0, x - 1), max(0, y - 1), min(w, x + cw + 1), min(h, y + chh + 1); r[y0:y1, x0:x1] = c[y0:y1, x0:x1]
             z['s_' + k] = r
         np.savez_compressed(f, **z); print(nm, 'wall', round(float(z['s_lamp'].mean()), 3), round(time.time() - t, 1), 's', flush=True)
+def holes(names, spp=int(os.environ.get('SPP', 64))):
+    """창이 막힌 칸에서 보이는 벽: 창 구멍 자리에도 벽이 있다고 치고 밝기를 잰다(둘레 값으로 메우면 삼각형 얼룩이 생긴다)"""
+    for nm in names:
+        t = time.time(); f = f'{RB}/{nm}.npz'; s = build(nm)
+        if s.back != 1 or not s.charts or not hasattr(s, 'bw') or hasattr(s, 'wch'): continue
+        z = dict(np.load(f)); X = setup(nm, spp); lamps(X); skywin(X); w, h = X['wh']; assert (w, h) == tuple(int(v) for v in z['wh']), nm; d = X['d']; k = d['cus'][:, 2].astype(int) == s.bw; x0 = float((d['pos'][k, 0] - d['uv2'][k, 0]).mean()); y1 = float(d['pos'][k, 1].mean()); rx, ry, _, _, q = X['R'][s.bw]; P, U = [], []
+        for i in range(int(round(s.W / 4))):
+            a, b, z0, z1, y_ = 4 * i + .385, 4 * i + 3.615, .885, min(2.75, s.H), y1 - .02; P += [(a, y_, z0), (b, y_, z0), (b, y_, z1), (a, y_, z1)]; U += [((rx + (e - x0) * q[0]) / w, (ry + g * q[1]) / h) for e, g in ((a, z0), (b, z0), (b, z1), (a, z1))]
+        n = len(P); o = mesh('hole', dict(pos=np.array(P), idx=np.concatenate([[(j, j + 1, j + 2), (j, j + 2, j + 3)] for j in range(0, n, 4)])), np.full((n, 3), .5), X['m'], np.array(U)); X['shell'] = o
+        for v in ('visible_diffuse', 'visible_glossy', 'visible_shadow', 'visible_transmission', 'visible_camera'): setattr(o, v, False)
+        for p, (l, g) in dict(lamp=(1, 0.), win=(0, 1.)).items(): show(X, l, g); b = bakeimg(X, w, h); c = clean(b); z['s_' + p] = np.where(b > -.5, c, z['s_' + p])
+        np.savez_compressed(f, **z); print(nm, 'holes', n // 4, round(time.time() - t, 1), 's', flush=True)
 # ---------------------------------------------------------------- 묶기
 PG = 1024; HUNG = ('truss', 'hb', 'pend', 'crane')
 def pack():
@@ -264,7 +276,9 @@ def pack():
             IM[pi, 0, oy:oy + h, ox:ox + w] = z['s_lamp']; IM[pi, 1, oy:oy + h, ox:ox + w] = z['s_win']; R = z['R']; g = lambda k: [round(float(v), 3) for v in (R[k][0] + ox, R[k][1] + oy, R[k][4], R[k][5])]
             if hasattr(s, 'bw'): M['bw'] = g(s.bw)
             if hasattr(s, 'wch'): M['wch'] = [g(s.wch[k]) for k in range(len(s.wch))]; M.update(eo=[round(float(v), 4) for v in s.eo], il=[round(float(v), 4) for v in s.il]) if getattr(s, 'pol', False) else None; M['ext'] = [round(float(v), 4) for v in (s.x0, s.x1, s.y0, s.y1)]
-            sh = s.sh.arrays(); m = len(sh['pos']); uv = z['uv'][:m]; sh = dict(sh); sh['uv2'] = (uv + [ox, oy]) / PG; sh['col'] = sh['col'].copy(); sh['col'][:, 2] = pi / 255.; fu = weld(s.fu.arrays()); fu['uv2'] = np.zeros((len(fu['pos']), 2)); assert int(z['nfu']) == len(fu['pos']), (n, int(z['nfu']), len(fu['pos'])); fu['uv2'][z['fu_v']] = np.c_[z['f_lamp'], z['f_win']]; fu['uv2'] = np.clip(np.nan_to_num(fu['uv2']), 0, 2); d = cat2(sh, fu); save(f'{EXP}/m_{n}.bin', weld(d), {}); tv += len(d['pos']); tt += len(d['idx'])
+            sh = s.sh.arrays(); m = len(sh['pos']); uv = z['uv'][:m]; sh = dict(sh); sh['uv2'] = (uv + [ox, oy]) / PG; sh['col'] = sh['col'].copy(); sh['col'][:, 2] = pi / 255.; fu = weld(s.fu.arrays()); fu['uv2'] = np.zeros((len(fu['pos']), 2)); assert int(z['nfu']) == len(fu['pos']), (n, int(z['nfu']), len(fu['pos'])); fu['uv2'][z['fu_v']] = np.c_[z['f_lamp'], z['f_win']]; fu['uv2'] = np.clip(np.nan_to_num(fu['uv2']), 0, 2); d = cat2(sh, fu)
+            if s.back or n.startswith('link1'): d['pos'] = d['pos'].copy(); ye = s.D - .30; d['pos'][np.abs(d['pos'][:, 1] - ye) < 1e-3, 1] = ye + .10      # 깊이가 늘어난 방에서도 바닥·천장·옆벽 끝이 바깥벽 안쪽 면 밑으로 들어가게
+            save(f'{EXP}/m_{n}.bin', weld(d), {}); tv += len(d['pos']); tt += len(d['idx'])
         if len(fr['idx']): fr = dict(fr); fr['col'] = fr['col'].copy(); k = (np.round(fr['col'][:, 1] * 255) == 7) & (np.round(fr['col'][:, 0] * 255) == 108); fr['col'][k, 2] = s.nm / 255.; save(f'{EXP}/f_{n}.bin', weld(fr), {}); M['front'] = 1; tv += len(fr['pos']); tt += len(fr['idx'])
         if hasattr(s, 'pl'):
             fl = z['s_lamp'][z['s_lamp'] > .004]; fw = z['s_win'][z['s_win'] > .004]; md = (float(np.median(fl)) if len(fl) else .1, float(np.median(fw)) if len(fw) else 0.)
@@ -289,4 +303,5 @@ if __name__ == '__main__':
     if a[0] == 'props': props(a[1:], int(os.environ.get('SPP', 96)))
     if a[0] == 'refu': refu(a[1:])
     if a[0] == 'rewall': rewall(a[1:])
+    if a[0] == 'holes': holes(a[1:] or allnames())
     if a[0] == 'pack': pack()

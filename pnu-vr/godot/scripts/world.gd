@@ -47,9 +47,9 @@ func files(d: String) -> Array:
 	for f in DirAccess.get_files_at("res://gen/" + d): r.append("res://gen/%s/%s" % [d, f.trim_suffix(".remap")])
 	return r
 func ground():
-	var m := mat("ground", {ta = "ground_a", tn = "ground_n", noise = "noise", env_tex = "env"}); var l = T("ground_lm")
-	if l == null: var i := Image.create(4, 4, false, Image.FORMAT_RGBA8); i.fill(Color(.55, .58, .67, 1)); l = ImageTexture.create_from_image(i)
-	m.set_shader_parameter("lm", l); ground_mat = m
+	var m := mat("ground", {ta = "ground_a", tn = "ground_n", noise = "noise", env_tex = "env"}); var l = T("ground_l"); var lc = T("ground_c")
+	if l == null: var i := Image.create(4, 4, false, Image.FORMAT_RGBA8); i.fill(Color(.55, .58, .67, 1)); l = ImageTexture.create_from_image(i); lc = l
+	m.set_shader_parameter("lm", l); m.set_shader_parameter("lc", lc); ground_mat = m
 	for f in files("ground"):                      # g_ 가까운 조각(96 m)  f_ 먼 바닥(192 m, 턱 없음)  p_ 현관·계단  b_ 다리(늘 보임)
 		var i := inst(load(f), m); var q: PackedStringArray = f.get_file().get_basename().split("_")
 		if q[0] == "b": continue

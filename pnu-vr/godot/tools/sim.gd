@@ -14,7 +14,7 @@ func run(s: String):
 func step(t: float):
 	var n := ceili(t / dt)
 	for i in n:
-		var a := Time.get_ticks_usec(); M.P.tick(dt); var b := Time.get_ticks_usec(); M.S.tick(M.P.cam.global_position, dt); var c := Time.get_ticks_usec(); M.sfx.mix(1. if M.w.mode else 0., dt); cost.append([b - a, c - b]); await process_frame
+		var a := Time.get_ticks_usec(); M.P.tick(dt); var b := Time.get_ticks_usec(); M.S.look = M.P.fwd2(); M.S.tick(M.P.cam.global_position, dt); var c := Time.get_ticks_usec(); M.sfx.mix(1. if M.w.mode else 0., dt); cost.append([b - a, c - b]); await process_frame
 func do(v):
 	var P = M.P; var w = M.w
 	match v[0]:
@@ -70,4 +70,4 @@ func do(v):
 				var a = A.get(g, [0, 0]); a[0] += m.get_surface_count(); a[1] += tc[id] * c; A[g] = a
 			var K := A.keys(); K.sort_custom(func(x, y): return A[x][1] > A[y][1]); var S0 := [0, 0]; for q in K: S0[0] += A[q][0]; S0[1] += A[q][1]
 			print("cost 합계 드로우 ", S0[0], " 삼각형 ", S0[1]); for q in K.slice(0, 16): print("   ", q, " ", A[q])
-		"where": print("where ", w.p.snappedf(.01), " z ", snappedf(w.foot, .01), " mode ", w.mode, " ", w.b, ":", w.k, " head ", P.cam.global_position.snappedf(.01), " floors ", M.W.inner.fl.keys(), " queue ", M.W.inner.queue.size(), "/", M.W.queue.size())
+		"where": print("where ", w.p.snappedf(.01), " expo ", snappedf(M.S.expo, .01), " look ", M.S.look.snappedf(.01), " z ", snappedf(w.foot, .01), " mode ", w.mode, " ", w.b, ":", w.k, " head ", P.cam.global_position.snappedf(.01), " floors ", M.W.inner.fl.keys(), " queue ", M.W.inner.queue.size(), "/", M.W.queue.size())

@@ -1,31 +1,69 @@
 # PNU-VR 설계 메모 (부산대학교 부산캠퍼스, Meta Quest 3 단독 실행 APK)
 
 ## 목표
-- 실제 지도 데이터(OSM/Overture 윤곽, Copernicus 30 m 지형) 위에 캠퍼스 전체를 짓는다.
-- 모든 캠퍼스 건물은 입구로 들어가서 모든 층을 걸어 다닐 수 있다.
-- Quest 3 단독 72 fps: 화면당 그리기 호출 ~250 이하, 삼각형 ~1M 이하.
+- 실제 지도 자료(OSM/Overture 윤곽, Copernicus 30 m 지형) 위에 캠퍼스 전체를 짓는다.
+- 캠퍼스 건물은 전부 입구로 들어가서 모든 층을 걸어 다닐 수 있다.
+- Quest 3 단독 72 fps: 화면당 그리기 호출 400 안팎, 삼각형 100만 이하.
 - APK 는 GitHub 파일 한도(100 MB) 아래.
 
-## 파이프라인
-1. `blender/` 의 파이썬 스크립트를 Blender(bpy 5.3.1)로 실행 → 메시, 라이트맵, 텍스처 배열 생성
-2. `godot/` Godot 4.7.2 프로젝트가 결과물을 읽어 월드를 조립
-3. Godot + Gradle → APK (Compatibility/GLES3 렌더러, OpenXR)
+## 큰 흐름
+1. `blender/` 의 파이썬 스크립트를 Blender(bpy 5.3.1)로 실행 → 메시, 라이트맵, 질감, 배치표
+2. `godot/tools/import_all.sh` 가 결과물을 엔진 자료(`godot/gen/`, 저장소에는 없음)로 바꾼다
+3. Godot 4.7.2(수정판, `tools/engine.patch`) + Gradle → APK (Compatibility/GLES3, OpenXR)
+
+작업 폴더는 환경 변수 `PNU_WORK`(기본 `/home/user/work`): `data`(내려받은 원본), `assets`(질감 원본), `tex`, `cache`, `export`.
+
+## 처음부터 다시 만드는 순서
+```
+P=<bpy 가 깔린 파이썬>; cd blender
+$P ../tools/fetch_overture.py                                     # 지도 자료
+$P texarray.py 1024; $P signs.py; $P misc_tex.py; $P sky.py       # 질감, 하늘
+$P infill.py; $P layout.py; $P kit.py; $P facade.py; $P ground.py; $P gridz.py; $P porch.py; $P export_ground.py
+$P baytex.py; $P winview.py; $P trees.py leaf; $P trees.py tree; $P trees.py bark; $P plant.py; $P decal.py
+$P odec.py; $P outprop.py bake $($P outprop.py names); $P oplace.py; $P far.py; $P plantexp.py
+# 야외 조명(4코어에서 30분 남짓)
+$P bake_ext.py ground 1 32; $P lmpack.py ground; $P bake_ext.py roof 1 32; $P bake_ext.py wall 1 32; $P lmpack.py fac; $P plantexp.py
+# 실내 조명: 방 모듈 136개 + 큰 공간 (SPP=40, 네 개씩 나란히)
+$P roombake.py bake; $P roombake.py props; $P roombake.py refu; $P roombake.py pack
+$P inter.py                                                       # pack 이 export/int 를 비우므로 반드시 그다음. fac_lm.png 도 읽는다
+$P leaf.py; $P nav.py; $P sfx.py; $P ui.py; $P lod.py             # lod.py 는 항상 맨 끝
+$P blend.py campus.blend                                          # 블렌더로 열어 볼 파일(선택)
+cd ../godot; tools/import_all.sh
+cd ..; tools/build_meshopt.sh; tools/build_engine.sh android; tools/setup_android.sh; tools/build_apk.sh
+```
 
 ## 좌표
-- 원점 lon 129.0795, lat 35.2335 (tmerc, m). Blender: x=동, y=북, z=위. Godot: x=동, y=위, z=-북.
+- 원점 lon 129.0795, lat 35.2335 (횡메르카토르, m). Blender: x=동, y=북, z=위. Godot: x=동, y=위, z=-북.
+- 자세히 만든 범위 X -560..560, Y -440..560. 그 밖은 `far.py` 의 간단한 먼 풍경.
+- `bake_ext.readbin(f)` 는 export 메시를 블렌더 축으로 되돌려 읽는다. export 메시는 면 순서가 뒤집혀 있다.
+- 뒤집힌 변환(행렬식 음수)을 인스턴스에 쓰면 안쪽 면이 보인다. 180도 돌려서 쓴다.
 
 ## 조명
-- 해: 남동쪽(방위 ~138°), 고도 ~46° (맑은 오전). 하늘 HDRI 는 Poly Haven puresky.
-- 외부 라이트맵 RGBA: RGB=하늘+반사 간접광(sqrt 인코딩), A=해 그림자 마스크. 셰이더에서 노멀맵으로 N·L 계산.
-- 내부 모듈: RGB 라이트맵(직접+간접) 512² 배열 레이어. 모듈은 모든 건물이 공유.
-- 모든 재질은 텍스처 배열(알베도 / 노멀+거칠기) + 레이어 번호로 1 드로콜화.
+- 해: 방위 138도, 고도 46도. 밝기 단위는 E/pi. SUNL (2.05, 1.9065, 1.681), 하늘은 Poly Haven puresky.
+- 야외 라이트맵 RGBA: RGB = sqrt(간접광 / 1.5), A = 해가 보이는 정도. 바닥은 위에서 찍은 직교 그림, 외벽은 한 칸 16텍셀 아틀라스(4096x3072).
+- 외벽을 구울 때 굽는 판 자체는 모든 광선에서 숨긴다(겹친 판끼리 가려 까만 점이 생긴다).
+- 실내: 방 모듈마다 라이트맵, 가구는 정점 밝기, 복도와 문은 셰이더에서 등 간격으로 계산.
+- 노출: 실내 1.7. 야외는 `lmpack.expo()` 가 만든 8 m 격자 밝기에 맞춰 0.58~1.2 사이로 눈이 적응한다.
+- Compatibility 렌더러는 ALBEDO 를 sRGB 로 다룬다. `tone.gdshaderinc` 의 `tonemap()` 이 마지막에 변환한다.
 
 ## 외벽
-- 벽 = 층×칸(bay ≈ 4 m) 격자. 칸 모듈(창/막힌벽/문/계단창 …)을 MultiMesh 로 배치(LOD0), 멀리서는 평면+구운 칸 텍스처(LOD1).
-- 유리: 환경 반사 + 인테리어 매핑. 창 홈 안쪽 해 그림자는 셰이더에서 해석적으로 계산.
+- 벽 = 층 x 칸(약 4 m) 격자. 칸 모듈 181종(22가지 양식)을 MultiMesh 로 놓는다(가까이). 멀리서는 평면 + 구운 칸 질감.
+- 인스턴스 값: (라이트맵 x/4, y/4, 방 번호, 난수). 난수에 2048 을 더하면 2.6 m 모듈. 방 번호 = 종류 + 16 x 칸 순서 + 64 x (칸 수 - 1).
+- 유리: 환경 반사 + 창 너머 방 그림(`winview.py` 가 실제 방 모듈을 창밖에서 찍는다, 19장). 가까운 메시와 먼 메시가 같은 난수를 써서 불 켜진 창이 바뀌지 않는다.
+- 정점 색: r = 층 A, g = 층 B, b = 섞는 비율, a = 팔레트. 외벽에서 r = 255 는 유리.
 
 ## 내부
-- 윤곽 → 직사각형 날개(wing) 분해 → 복도 그래프 → 방 슬롯(칸 단위) → 모듈 배치.
-- 방 모듈 = 바닥·천장·옆벽·복도쪽 벽·가구. 창 패널은 별도(건물마다 창 종류가 달라서).
-- 계단실·엘리베이터·화장실·로비·강의실·연구실·교수연구실·실험실·도서관·식당·체육관·강당 등.
-- 닫힌 문 너머는 그리지 않음(포털 방식).
+- 윤곽 → 직사각형 날개 → 복도 → 방 자리(칸 단위) → 모듈 배치. `rooms.py`(방), `halls.py`(로비·강당·열람실 같은 큰 공간), `inter.py`(배치).
+- `inter.json`: 건물마다 층별 `rooms, doors, halls, ext(바깥문), seg(복도), comp, mesh, g`, 계단, 엘리베이터. `inter.dat` 는 행마다 float 16개.
+- 문 종류 0 외짝, 1 두짝, 2 유리, 3 바깥문. 계단은 오른쪽(x > 2)으로 올라간다.
+- 실내 셰이더 값의 자세한 꾸러미 방식은 `inter.py` 와 `int_body.gdshaderinc` 머리말 참고. MultiMesh 사용자 값은 half float 이라 정수는 2048 까지만 정확하다.
+
+## 앱
+- `main.gd` 시작과 로딩(셰이더를 화면 한 장에 하나씩 준비). 새 재질을 만들면 `warm()` 목록에 넣어야 한다.
+- `walk.gd` 걷기(야외 높이 격자, 실내 층·계단, 엘리베이터), `player.gd` 손과 조작, `stream.gd` 거리별 켜고 끄기·자동문·승강기·노출, `interior.gd` 실내, `world.gd` 야외.
+- 프레임이 늦어지면 `quality()` 가 보이는 거리를 줄인다.
+
+## 시험
+- `godot --headless --xr-mode off --path godot --script res://tools/walktest.gd`: 바깥문, 계단, 방문을 전부 걸어서 지나가 본다(`-- map` 을 붙이면 못 닿는 칸 그림).
+- `godot/tools/sim.gd`: 헤드셋 없이 진짜 앱을 돌려 걷고, 누르고, 사진을 찍는다.
+- `godot/tools/boottest.gd`: 로딩 단계별 시간. `blender/qa.py`: 벽 틈 검사(동시에 두 개 돌리지 말 것).

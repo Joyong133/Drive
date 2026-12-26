@@ -124,7 +124,7 @@ class Asm:
         for wi, w in enumerate(b.wings):
             x0 = w.bands[0]
             if x0[0] == 'one':
-                nL, nW = halls.nookkey(w); v = 'stor' if k < 0 or b.use in ('factory', 'plant') else ('loun', 'offi', 'loun', 'stor')[(b.id + wi + k) % 4]; m = f'n{nL}_{nW}_{v}'; J = IJ[m]; X = np.r_[w.u, 0] * w.L / J['W']; Y = np.r_[w.v, 0] * w.W / J['D']; O = np.r_[w.p(0, 0), z]; rv = s.row; s.own = {}; own = s.own; s.walls4(wi, w, 0., w.W, k, J, FB, used, pan, lmcu, rv, True, 0, free, seg); sun, sky = s.sunavg(wi, 0, k); s.add('m:' + m, rowmat(O, X, Y, np.array([0, 0, Hc / 2.7])), [rv + 16 * s.ws, pack_sun(0, sky), 0, 1]); s.own = None; cnt[0] += 1
+                nL, nW = halls.nookkey(w); v = 'stor' if k < 0 or b.use in ('factory', 'plant') else ('loun', 'offi', 'loun', 'stor')[(b.id + wi + k) % 4]; m = f'n{nL}_{nW}_{v}'; J = IJ[m]; fx, fy = (w.L - .57) / (J['W'] - .6), (w.W - .57) / (J['D'] - .6); X = np.r_[w.u, 0] * fx; Y = np.r_[w.v, 0] * fy; O = np.r_[w.p(.285 - .3 * fx, .285 - .3 * fy), z]; rv = s.row; s.own = {}; own = s.own; s.walls4(wi, w, 0., w.W, k, J, FB, used, pan, lmcu, rv, True, 0, free, seg); sun, sky = s.sunavg(wi, 0, k); s.add('m:' + m, rowmat(O, X, Y, np.array([0, 0, Hc / 2.7])), [rv + 16 * s.ws, pack_sun(0, sky), 0, 1]); s.own = None; cnt[0] += 1
                 R['rooms'].append(dict(m=m, g=own, num=0, nm=J['nm'], q=[[round(float(t), 2) for t in P] for P in (w.p(0, 0), w.p(w.L, 0), w.p(w.L, w.W), w.p(0, w.W))], O=[round(float(t), 3) for t in O], X=[round(float(t), 5) for t in X[:2]], Y=[round(float(t), 5) for t in Y[:2]])); free.append(Polygon([w.p(.3, .3), w.p(w.L - .3, .3), w.p(w.L - .3, w.W - .3), w.p(.3, w.W - .3)]))
             for i, x in enumerate(w.bands):
                 if x[0] == 'poly' and (b.id, wi, k) in s.U:                # 꺾인 모퉁이 로비
@@ -183,7 +183,7 @@ class Asm:
             A = L if sd < 2 else W; ch = J['wch'][sd]; org = ex[0] if sd < 2 else ex[2]; kk = kx if sd < 2 else ky; iv = []; bd = 0 if sd == 0 else len(w.bands) - 1 if sd == 1 else band; P = lambda a: w.p(a, t0) if sd == 0 else w.p(a, t1) if sd == 1 else w.p(0, t0 + a) if sd == 2 else w.p(L, t0 + a); neg = sd in (1, 2)
             for f, kd in FB.get((wi, sd, bd), []):
                 off = t0 if sd > 1 else 0.; a, c = f['a'] - off, f['c'] - off; su, sk = s.fac.at(b, f, k); used.add(id(f)); iv.append((a, c)); a0 = c if neg else a; pan(kd, f['p0'], f['p1'] - f['p0'], -f['n'], lmcu(ch, a0 * kk - org, neg, lev * H if not nominal else 0, su, sk, row, int(nominal), J['page']), zz)
-            if room is not None: iv += [(w.grid[room][q[2]][0] + (.06 if q[4] == 'link1' else 0.), w.grid[room][q[2] + q[3] - 1][1] - (.06 if q[4] == 'link1' else 0.)) for q in b.slots.get(k, []) if q[0] == wi and q[1] == room and q[4] != 'dead']
+            if room is not None: iv += [(w.grid[room][q[2]][0] + m_, w.grid[room][q[2] + q[3] - 1][1] - m_) for q in b.slots.get(k, []) if q[0] == wi and q[1] == room and q[4] != 'dead' for m_ in [.015 * (w.grid[room][q[2] + q[3] - 1][1] - w.grid[room][q[2]][0]) if q[4] == 'link1' else 0.]]
             if lev == 0 and room is None:
                 for g0, g1, dl, kd_, me in s.op.get((wi, sd), []):
                     if kd_ == 'gate': off = t0 if sd > 1 else 0.; a, c = max(0., g0 - off), min(A, g1 - off); iv.append((a, c)) if c - a > .3 else None; q = [P(a) + nn[sd] * .35, P(c) + nn[sd] * .35, P(c) - nn[sd] * .5, P(a) - nn[sd] * .5]; free.append(Polygon(q)) if c - a > .3 else None; s.jamb(P(a), P(c), nn[sd], sd); s.portal(P(a), P(c), nn[sd], 0., dl + .02) if me and dl > .012 else None
@@ -224,7 +224,7 @@ class Asm:
                 if q != wi or md != 'link1': continue
                 x = w.bands[i]; far = x[2] if x[3] < 0 else x[1]; G = w.grid[i]; sd = 0 if far < .01 else 1
                 if .01 < far < w.W - .01 or any(abs(f['a'] - G[j][0]) < .06 for f, _ in FB.get((wi, sd, i), [])): continue
-                C.append((wi, sd, G[j][0] + .06, G[j + n - 1][1] - .06, 'link'))
+                m_ = .015 * (G[j + n - 1][1] - G[j][0]); C.append((wi, sd, G[j][0] + m_, G[j + n - 1][1] - m_, 'link'))
         def geo(c): w = b.wings[c[0]]; o, d, n, _ = w.side(c[1]); return o, d, n, lambda a: w.at(c[1], a)
         G_ = [geo(c) for c in C]
         for x, c in enumerate(C):
@@ -308,7 +308,7 @@ class Asm:
                     if kd_ == 'gate': iv.append((g0, g1)); s.portal(w.p(g0, t), w.p(g1, t), -n, -.32, dl + .02 if me and dl > .012 else .01); free.append(Polygon([w.p(g0, t) - n * .35, w.p(g1, t) - n * .35, w.p(g1, t) + n * .45, w.p(g0, t) + n * .45]))
             elif o is not None and o[0] in ('room', 'core'):
                 for q in b.slots.get(k, []):
-                    if q[0] == wi and q[1] == nb and q[4] != 'dead' and ((o[3] > 0) == (sd == 0) or o[0] == 'core' and q[4] == 'link1'): G = w.grid[nb]; m_ = .06 if q[4] == 'link1' else 0.; iv.append((G[q[2]][0] + m_, G[q[2] + q[3] - 1][1] - m_))
+                    if q[0] == wi and q[1] == nb and q[4] != 'dead' and ((o[3] > 0) == (sd == 0) or o[0] == 'core' and q[4] == 'link1'): G = w.grid[nb]; m_ = .015 * (G[q[2] + q[3] - 1][1] - G[q[2]][0]) if q[4] == 'link1' else 0.; iv.append((G[q[2]][0] + m_, G[q[2] + q[3] - 1][1] - m_))
             elif o is not None and o[0] in ('hall', 'open'): 
                 if (b.id, wi, 0) in s.U and k >= 0: continue      # holewall 이 양쪽을 만든다
             cur = 0.

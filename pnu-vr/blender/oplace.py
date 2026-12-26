@@ -283,9 +283,15 @@ def main():
     ids = json.load(open(f'{WORK}/export/oname.json')); 
     from landmark import marks_of; EX = marks_of(sys.modules[__name__])
     dr = Drape(); XW, segs, node = marks(dr); [stamp(LineString([a, b]).buffer(3.2, cap_style=2)) for a, b, *_ in XW]; fields(dr); parking(dr, segs); doorside(ids); special(); street(XW, segs, node); dr.build()
-    N = sorted(PLC); off = 0; J = {}; O = []; TR = P['p'][big]; Tt, Ts = P['t'][big], P['s'][big]; I = json.load(open(f'{WORK}/export/tree/tree.json'))['info']; TH, TW = np.array([I[k]['H'] for k in trees.SN])[Tt] * Ts, np.array([I[k]['W'] for k in trees.SN])[Tt] * Ts
+    import halls                                              # 건물 안에 놓인 것(지도의 코트가 건물과 겹치는 곳)은 뺀다
+    W = shapely.union_all([b.poly.buffer(-.30) for b in halls.bld().values()]); shapely.prepare(W); cut = {}
+    for nm in list(PLC):
+        p = np.array([r[1] for r in PLC[nm]]); k = shapely.contains_xy(W, p[:, 0], p[:, 1])
+        if k.any(): cut[nm] = int(k.sum()); PLC[nm] = [r for r, q in zip(PLC[nm], k) if not q]
+        if not PLC[nm]: del PLC[nm]
+    print('건물 안이라 뺀 것', cut); N = sorted(PLC); off = 0; J = {}; O = []; TR = P['p'][big]; Tt, Ts = P['t'][big], P['s'][big]; I = json.load(open(f'{WORK}/export/tree/tree.json'))['info']; TH, TW = np.array([I[k]['H'] for k in trees.SN])[Tt] * Ts, np.array([I[k]['W'] for k in trees.SN])[Tt] * Ts
     for nm in N:
-        M = np.array([r[0] for r in PLC[nm]]); p = np.array([r[1] for r in PLC[nm]]); c = np.array([r[2] for r in PLC[nm]]); n = len(p); Q = p + [0, 0, 1.2]; S = vis.sun(Q, 5, .6); K = vis.sky(Q); cc = TR + np.c_[0 * TH, 0 * TH, TH * .66]
+        M = np.array([r[0] for r in PLC[nm]]); p = np.array([r[1] for r in PLC[nm]]); c = np.array([r[2] for r in PLC[nm]]); n = len(p); Q = p + [0, 0, 1.2] if nm != 'plate' else p - M[:, :, 1] * .7 / np.linalg.norm(M[:, :, 1], axis=1, keepdims=True); S = vis.sun(Q, 5, .6); K = vis.sky(Q); cc = TR + np.c_[0 * TH, 0 * TH, TH * .66]
         for i in range(0, n, 256): d = cc[None] - Q[i:i + 256, None]; a = d @ vis.SUN; r = np.linalg.norm(d - a[..., None] * vis.SUN, axis=2); S[i:i + 256] *= np.prod(np.where(a > 0, 1 - .78 * np.clip(1.25 - r / (TW * .42), 0, 1), 1), 1); K[i:i + 256] *= np.clip(1 - .55 * (np.exp(-(np.hypot(d[..., 0], d[..., 1]) / (TW * .5)) ** 2)).sum(1), .35, 1)
         X, Y, Z = M[:, :, 0], M[:, :, 1], M[:, :, 2]; g = lambda v: np.stack([v[:, 0], v[:, 2], -v[:, 1]], 1); X, Y, Z, o = g(X), g(Z), -g(Y), g(p); A = np.concatenate([np.stack([X[:, i] for _ in (0,)] + [Y[:, i], Z[:, i], o[:, i]], 1) for i in range(3)], 1); O.append(np.c_[A, S, K, c, rs.rand(n)].astype('<f4')); J[nm] = [off, n]; off += n
     o = f'{WORK}/export/oprop'; os.makedirs(o, exist_ok=True); np.concatenate(O).tofile(f'{o}/place.dat'); json.dump(J, open(f'{o}/place.json', 'w')); pickle.dump(dict(plc=PLC, ex=EX), open(f'{CACHE}/oplace.pkl', 'wb')); print({k: v[1] for k, v in J.items()}, '합계', off)

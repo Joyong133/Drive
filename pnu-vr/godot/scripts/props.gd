@@ -13,7 +13,7 @@ func setup(w):
 			c[k][0].append_array(r); c[k][1] = v.min(c[k][1]); c[k][2] = v.max(c[k][2])
 		T.append({n = n, far = far, c = c, L = [], net = n in ["goaln", "sgoaln", "tnetn", "fencen"], near = 26. if car else 1e9, sz = sz})
 	if DirAccess.dir_exists_absolute("res://gen/mark"):
-		var m = w.mat("mark", {od = "odec_a", noise = "noise", env_tex = "env"}); m.set_shader_parameter("lm", w.ground_mat.get_shader_parameter("lm")); m.render_priority = -1
+		var m = w.mat("mark", {od = "odec_a", noise = "noise", env_tex = "env"}); m.set_shader_parameter("lm", w.ground_mat.get_shader_parameter("lm")); m.set_shader_parameter("lc", w.ground_mat.get_shader_parameter("lc")); m.render_priority = -1
 		for f in w.files("mark"): var i = w.inst(load(f), m, self); i.visibility_range_end = 230.; marks.append(i)
 func node(t: Dictionary, l: int) -> MultiMeshInstance3D:
 	while t.L.size() <= l: t.L.append(null)
