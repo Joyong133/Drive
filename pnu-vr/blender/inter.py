@@ -98,7 +98,11 @@ class Asm:
                 for q in range(n):
                     g = G[j + q]; f, kd = bays.get(round(g[0], 1), (None, 'blank')); a, c = w.p(g[0], x[2 if fs else 1]), w.p(g[1], x[2 if fs else 1]); qq = q if x[3] < 0 else n - 1 - q; used.add(id(f)) if f is not None else None
                     P0, P1 = (c, a) if fs else (a, c); xm = J['W'] * (qq + 1) / n; ch = J['bw']; ch = [ch[0], ch[1], ch[2] * J['W'] / n / 4., ch[3]] if abs(J['W'] / n - 4.) > .01 else ch
-                    pan(kd or 'blank', P0, P1 - P0, -w.v if fs else w.v, lmcu(J['bw'], xm - .06 if J['zs'] != 1 else xm - .10, 1, 0, sun, sky, rv, 1, J['page'], 1024 * (J['zs'] == 1)))
+                    cu = lmcu(J['bw'], xm - .06 if J['zs'] != 1 else xm - .10, 1, 0, sun, sky, rv, 1, J['page'], 1024 * (J['zs'] == 1))
+                    if J['zs'] == 1 and kd == 'stair':          # 층을 관통하는 창: 아래(위)층도 같은 창이면 창턱(윗면)을 뺀다(음수로 표시)
+                        if k > b.kmin and f['kd'].get(k - 1) == 'stair': cu[3] = -cu[3]
+                        if k == b.kmax or f['kd'].get(k + 1) == 'stair': cu[1] = -cu[1]
+                    pan(kd or 'blank', P0, P1 - P0, -w.v if fs else w.v, cu)
             s.own = None
             # 빈 공간, 문
             A = lambda xx, yy: w.p(s0 + xx * sx, x[1] + yy * sd) if x[3] < 0 else w.p(s1 - xx * sx, x[2] - yy * sd); q4 = lambda xa, ya, xb, yb: Polygon([A(xa, ya), A(xb, ya), A(xb, yb), A(xa, yb)])
@@ -182,7 +186,7 @@ class Asm:
                 else: room = None
                 if o[0] == 'corr': s.holewall(wi, w, sd, t0 if sd == 0 else t1, k, J, lev, lmcu, row, free, seg); continue
             A = L if sd < 2 else W; ch = J['wch'][sd]; org = ex[0] if sd < 2 else ex[2]; kk = kx if sd < 2 else ky; iv = []; bd = 0 if sd == 0 else len(w.bands) - 1 if sd == 1 else band; P = lambda a: w.p(a, t0) if sd == 0 else w.p(a, t1) if sd == 1 else w.p(0, t0 + a) if sd == 2 else w.p(L, t0 + a); neg = sd in (1, 2)
-            for f, kd in FB.get((wi, sd, bd), []):
+            for f, kd in FB.get((wi, sd, bd), []) if room is None else []:          # 방 너머의 바깥벽은 그 방이 그린다
                 off = t0 if sd > 1 else 0.; a, c = f['a'] - off, f['c'] - off; su, sk = s.fac.at(b, f, k); used.add(id(f)); iv.append((a, c)); a0 = c if neg else a; pan(kd, f['p0'], f['p1'] - f['p0'], -f['n'], lmcu(ch, a0 * kk - org, neg, lev * H if not nominal else 0, su if kd != 'blank' else 0., sky, row, int(nominal), J['page']), zz, k1(kk) if kd == 'blank' else 1.)
             if room is not None: iv += [(w.grid[room][q[2]][0] + m_, w.grid[room][q[2] + q[3] - 1][1] - m_) for q in b.slots.get(k, []) if q[0] == wi and q[1] == room and q[4] != 'dead' for m_ in [.015 * (w.grid[room][q[2] + q[3] - 1][1] - w.grid[room][q[2]][0]) if q[4] == 'link1' else 0.]]
             if lev == 0 and room is None:

@@ -10,6 +10,8 @@ void vertex() {
 #elif defined(LEAF)
 	wp = (MODEL_MATRIX * vec4(v, 1.0)).xyz; ia = ic; row = int(ic.x + 0.5) & 15; lp = v;
 #elif defined(PANEL)
+	bool u0 = ic.w < -0.5, u1 = ic.y < -0.5; ic.w = abs(ic.w); ic.y = abs(ic.y);          // 계단실 창이 층을 관통하면 층 높이의 걸레받이, 커튼 박스, 창턱을 숨긴다
+	if (ic.w > 1023.5 && (int(ic.z + 0.5) & 15) != 15 && (l == 14 && v.z < -0.299 && (v.y < 0.1 || v.y > 3.57) || u0 && l == 17 || u1 && l == 0 && NORMAL.y < -0.5)) { v.y = 0.0; v.z = -0.28; }
 	wp = (MODEL_MATRIX * vec4(v, 1.0)).xyz; ia = ic; int z = int(ic.z + 0.5); row = (z >> 4) & 15; op.y = float(z & 15); f = 1; lp = vec3(v.x * sx, v.y * sy, -v.z);
 	if ((z & 15) != 15) { float q = QS[z >> 8]; bool neg = ic.x > 1023.5, nom = ic.y > 1023.5; float du = nom ? (abs(sz - 1.0) > 0.003 ? q * sx * sz : q) : q * sx; lu = vec2(ic.x - (neg ? 1024.0 : 0.0) + (neg ? -1.0 : 1.0) * v.x * du, nom ? ic.y - 1024.0 : ic.y + v.y * q * sy) / 1024.0; ib = vec4(nom ? (ic.w > 1023.5 ? 2.0 : 1.0) : 0.0, q / 1024.0, 2.7 + 2.16 * (sy - 1.0), sy); }          // ib: 높이를 라이트맵에 맞추는 법(1 방, 2 계단), 밀도, 천장 높이, 세로 배율
 #else

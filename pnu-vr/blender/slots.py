@@ -102,8 +102,9 @@ def assign(b, L, seg, tree, allpoly):
         if f['w_'] < 2.2: continue
         j = tree.nearest(Point(m + f['n'] * 2)); g = seg[j][0]; d = g.distance(Point(m)); q = np.array(shapely.ops.nearest_points(g, Point(m))[0].coords[0]); dr = q - m; dd = np.hypot(*dr) + 1e-6; face = np.dot(dr / dd, f['n'])
         blk = LineString([m + f['n'] * .8, q]).crosses(allpoly) if dd > 1.5 else False
+        near = LineString([m + f['n'] * .8, m + f['n'] * 3.]).intersects(allpoly)      # 코앞이 다른 건물이면 피한다
         kind = w.bands[f['band']][0]; mid = abs((f['a'] + f['c']) / 2 / (w.L if f['side'] < 2 else w.W) - .5)
-        cost = d + (12 if face < .3 else 0) + (40 if blk else 0) + mid * 14 + (9 if f['side'] > 1 and kind != 'corr' else 0) + (-3 if seg[j][1] in plan.layout.CAR else 0) - min(w.L, 60) * .12 + (6 if kind == 'hall' else 0)
+        cost = d + (12 if face < .3 else 0) + (40 if blk else 0) + (30 if near else 0) + mid * 14 + (9 if f['side'] > 1 and kind != 'corr' else 0) + (-3 if seg[j][1] in plan.layout.CAR else 0) - min(w.L, 60) * .12 + (6 if kind == 'hall' else 0)
         if best is None or cost < best[0]: best = (cost, f)
     b.main = best[1]; gs = np.array([f['g'] for f in b.fb]); b.z0 = b.main['g2'] + .30; zmin, zmax = gs.min(), gs.max(); H = b.H
     dn = max(0, int(np.ceil((b.z0 - zmin - 1.3) / H))); b.kmin = -max(b.nb, dn) if b.use not in ('small',) else 0; b.kmax = max(b.nf - 1 - max(0, dn - b.nb), int(np.ceil((zmax - b.z0) / H - .15)), 0)

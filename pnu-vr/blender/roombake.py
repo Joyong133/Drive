@@ -71,13 +71,15 @@ def env(s, fr=True):
     for a, b, h in op: pass
     if op: B += [((-.4, -2.5, -.1), (W + .4, 0, -.001)), ((-.4, -2.5, 2.7), (W + .4, 0, 2.8)), ((-.5, -2.5, 0), (-.4, .1, 2.8)), ((W + .4, -2.5, 0), (W + .5, .1, 2.8))]
     H = s.H
-    if s.back:                                    # 외벽: 창(칸마다 .4~3.6 x .9~2.6) 둘레
+    if s.zs == 1: y0, y1 = D - .30, D - .05; B += [((0, y0 + .02, 0), (1.15, y1, H)), ((2.85, y0 + .02, 0), (4, y1, H)), ((1.97, y0 + .12, 0), (2.03, y0 + .18, H)), *[((1.15, y0 + .12, z), (2.85, y0 + .18, z + .05)) for z in (0, 1., 3.2)]]          # 계단실: 층을 관통하는 세로 창
+    elif s.back:                                  # 외벽: 창(칸마다 .4~3.6 x .9~2.6) 둘레
         y0, y1 = D - .30, D - .05; top = 3.6 if s.zs else 2.62; n = int(round(W / 4)); door = s.back == 2 and not s.zs
         for i in range(n):
             x = 4 * i; dr = door and abs(4 * i + 2 - W / 2) < (2.1 if n % 2 == 0 else 1); lo = 0 if dr else .9; B += [((x, y0 + .02, -.05), (x + .4, y1, H + .1)), ((x + 3.6, y0 + .02, -.05), (x + 4, y1, H + .1)), ((x + .4, y0 + .02, -.05), (x + 3.6, y1, lo)), ((x + .4, y0 + .02, top), (x + 3.6, y1, H + .1)), ((x + 1.96, y0 + .12, lo), (x + 2.04, y0 + .18, top)), ((x + .4, y0 + .12, lo), (x + .46, y0 + .18, top)), ((x + 3.54, y0 + .12, lo), (x + 3.6, y0 + .18, top))]
     return boxmesh(B)
 def wins(s):
     if not s.back: return []
+    if s.zs == 1: return [(1.15, 2.85, 0., s.H)]
     top = 3.6 if s.zs else 2.62; n = int(round(s.W / 4)); return [(4 * i + .4, 4 * i + 3.6, .9, top) for i in range(n)]
 def flips(s): return list(s.wch.values()) if getattr(s, 'pol', False) else [s.wch[0], s.wch[3]]          # 법선이 바깥을 보는 벽 차트
 def holeq(s, off, m=0.):
@@ -103,7 +105,16 @@ def setup(nm, spp, bounces=6):
     if getattr(s, 'nook', False): q, _ = holeq(s, -.02); X['plug'] = mesh('plug', q, np.full((len(q['pos']), 3), .5), m)          # 등빛을 구울 때는 창 자리를 막는다(대부분 막힌 벽)
     if hasattr(s, 'wch'): place(X)
     else: e = env(s); mesh('env', e, np.full((len(e['pos']), 3), .6), m)
+    if nm.startswith('stair1'): stack(X, nm)
     return X
+def stack(X, nm):
+    """계단은 위아래 층을 실제로 쌓아 놓고 굽는다(혼자 구우면 뚫린 위아래로 하늘빛이 쏟아져 층 경계에서 밝기가 끊긴다)"""
+    s, m, k = X['s'], X['m'], nm[6:9]; H = s.H; X['dz'] = [0.]; Q = []
+    for dz in [-H] * (k != 'bot') + [H] * (k != 'top'):
+        q = build('stair1mid' + nm[9:]); X['dz'].append(dz); fu = weld(q.fu.arrays()); fu = sub(fu, np.round(fu['col'][:, 1] * 255).astype(int)[fu['idx'][:, 0]] != 2)[0]; s.lamps += [(a, b, c, d, z + dz) for a, b, c, d, z in q.lamps]; e = env(q)
+        for i, d in enumerate((q.sh.arrays(), q.bk.arrays(), fu, q.fr.arrays(), e)): mesh(f'st{dz}{i}', dict(d, pos=d['pos'] + [0, 0, dz]), np.full((len(d['pos']), 3), .6) if i == 4 else albedo(d), m)
+        z = -H if dz < 0 else 2 * H; Q.append([(-.1, 0, z), (s.W + .1, 0, z), (s.W + .1, s.D, z), (-.1, s.D, z)])
+    c = quadmesh(Q); mesh('cap', c, np.full((len(c['pos']), 3), .55), m)
 def pmesh(nm):
     """반복 부품 메시(합치고 등 표면 제외한 것)"""
     a = weld(hspec()['m'].PR[nm]().arrays()); f = np.round(a['col'][:, 1] * 255).astype(int)[a['idx'][:, 0]]; return a, sub(a, f != 2)
@@ -139,8 +150,8 @@ def lamps(X, on=True, power=1.):
     import bpy
     for i, (x0, y0, x1, y1, z) in enumerate(X['s'].lamps):
         l = bpy.data.lights.new('l', 'AREA'); l.shape = 'RECTANGLE'; l.size = x1 - x0; l.size_y = y1 - y0; A = l.size * l.size_y; l.energy = power * np.pi * A * 8. * getattr(X['s'], 'lpow', 1.) * (.36 / max(A, .09) if getattr(X['s'], 'zs', 0) == 2 else 1.); o = bpy.data.objects.new('l', l); o.location = ((x0 + x1) / 2, (y0 + y1) / 2, z - .004); bpy.context.scene.collection.objects.link(o); X.setdefault('L', []).append(o)
-    for cx, w, h, *_ in X['s'].opens:              # 열린 통로로 들어오는 복도 빛
-        l = bpy.data.lights.new('c', 'AREA'); l.shape = 'RECTANGLE'; l.size = w; l.size_y = h - .02; l.energy = power * np.pi * w * h * .30; o = bpy.data.objects.new('c', l); o.location = (cx, -.02, h / 2); o.rotation_euler = (np.pi / 2, 0, np.pi); bpy.context.scene.collection.objects.link(o); X['L'].append(o); o.visible_camera = False
+    for cx, w, h, dz in [(*q[:3], z) for q in X['s'].opens for z in X.get('dz', [0.])]:              # 열린 통로로 들어오는 복도 빛
+        l = bpy.data.lights.new('c', 'AREA'); l.shape = 'RECTANGLE'; l.size = w; l.size_y = h - .02; l.energy = power * np.pi * w * h * .30; o = bpy.data.objects.new('c', l); o.location = (cx, -.02, h / 2 + dz); o.rotation_euler = (np.pi / 2, 0, np.pi); bpy.context.scene.collection.objects.link(o); X['L'].append(o); o.visible_camera = False
 def skywin(X):
     """창마다 하늘(위)/땅(아래) 빛이 들어오는 면. 하늘 휘도 1, 땅 .35"""
     import bpy
@@ -150,7 +161,7 @@ def skywin(X):
         l = bpy.data.lights.new('p', 'AREA'); l.shape = 'RECTANGLE'; l.size = a1 - a0; l.size_y = z1 - z0; l.cycles.is_portal = True; o = bpy.data.objects.new('p', l); o.location = (*s.pt(sd, (a0 + a1) / 2, -.04), (z0 + z1) / 2); m = -s.nn[sd]; o.rotation_euler = (np.pi / 2, 0, np.arctan2(m[1], m[0]) - np.pi / 2); bpy.context.scene.collection.objects.link(o); X.setdefault('PO', []).append(o)
     for sd, a0, a1, z0, z1 in getattr(s, 'win', []) if not getattr(s, 'pol', False) else []:
         l = bpy.data.lights.new('p', 'AREA'); l.shape = 'RECTANGLE'; l.size = a1 - a0; l.size_y = z1 - z0; l.cycles.is_portal = True; o = bpy.data.objects.new('p', l); c_ = (a0 + a1) / 2; e = .04; o.location = [(c_, s.y0 - e, (z0 + z1) / 2), (c_, s.y1 + e, (z0 + z1) / 2), (s.x0 - e, c_, (z0 + z1) / 2), (s.x1 + e, c_, (z0 + z1) / 2)][sd]; o.rotation_euler = [(np.pi / 2, 0, 0), (-np.pi / 2, 0, 0), (np.pi / 2, 0, -np.pi / 2), (np.pi / 2, 0, np.pi / 2)][sd]; o.rotation_euler = [(np.pi / 2, 0, np.pi), (np.pi / 2, 0, 0), (np.pi / 2, 0, np.pi / 2), (np.pi / 2, 0, -np.pi / 2)][sd]; bpy.context.scene.collection.objects.link(o); X.setdefault('PO', []).append(o)
-    for x0, x1, z0, z1 in wins(s):
+    for x0, x1, z0, z1 in [(a, b, c + z, d + z) for a, b, c, d in wins(s) for z in X.get('dz', [0.])]:
         l = bpy.data.lights.new('p', 'AREA'); l.shape = 'RECTANGLE'; l.size = x1 - x0; l.size_y = z1 - z0; l.cycles.is_portal = True; o = bpy.data.objects.new('p', l); o.location = ((x0 + x1) / 2, X['s'].D - .04, (z0 + z1) / 2); o.rotation_euler = (np.pi / 2, 0, 0); o.rotation_euler = (-np.pi / 2, 0, 0); bpy.context.scene.collection.objects.link(o); X.setdefault('PO', []).append(o)
 def show(X, lamp, win):
     for o in X.get('L', []): o.hide_render = not lamp
@@ -247,13 +258,13 @@ def holes(names, spp=int(os.environ.get('SPP', 64))):
     """창이 막힌 칸에서 보이는 벽: 창 구멍 자리에도 벽이 있다고 치고 밝기를 잰다(둘레 값으로 메우면 삼각형 얼룩이 생긴다)"""
     for nm in names:
         t = time.time(); f = f'{RB}/{nm}.npz'; s = build(nm)
-        nk = getattr(s, 'nook', False)
-        if not nk and (s.back != 1 or not s.charts or not hasattr(s, 'bw') or hasattr(s, 'wch')): continue
+        nk = getattr(s, 'nook', False); st = nm.startswith('stair1')
+        if not nk and not st and (s.back != 1 or not s.charts or not hasattr(s, 'bw') or hasattr(s, 'wch')): continue
         z = dict(np.load(f)); X = setup(nm, spp); lamps(X); skywin(X); w, h = X['wh']; assert (w, h) == tuple(int(v) for v in z['wh']), nm; d = X['d']
         if nk: q, U = holeq(s, .012, .015); n = len(U); o = mesh('hole', q, np.full((n, 3), .5), X['m'], np.array([((X['R'][c][0] + u * X['R'][c][4][0]) / w, (X['R'][c][1] + v * X['R'][c][4][1]) / h) for c, u, v in U]))
         else:
             k = d['cus'][:, 2].astype(int) == s.bw; x0 = float((d['pos'][k, 0] - d['uv2'][k, 0]).mean()); y1 = float(d['pos'][k, 1].mean()); rx, ry, _, _, q = X['R'][s.bw]; P, U = [], []
-            for i in range(int(round(s.W / 4))): a, b, z0, z1, y_ = 4 * i + .385, 4 * i + 3.615, .885, min(2.75, s.H), y1 - .02; P += [(a, y_, z0), (b, y_, z0), (b, y_, z1), (a, y_, z1)]; U += [((rx + (e - x0) * q[0]) / w, (ry + g * q[1]) / h) for e, g in ((a, z0), (b, z0), (b, z1), (a, z1))]
+            for i in range(int(round(s.W / 4))): a, b, z0, z1, y_ = (1.135, 2.865, 0., s.H, y1 - .02) if st else (4 * i + .385, 4 * i + 3.615, .885, min(2.75, s.H), y1 - .02); P += [(a, y_, z0), (b, y_, z0), (b, y_, z1), (a, y_, z1)]; U += [((rx + (e - x0) * q[0]) / w, (ry + g * q[1]) / h) for e, g in ((a, z0), (b, z0), (b, z1), (a, z1))]
             n = len(P); o = mesh('hole', dict(pos=np.array(P), idx=np.concatenate([[(j, j + 1, j + 2), (j, j + 2, j + 3)] for j in range(0, n, 4)])), np.full((n, 3), .5), X['m'], np.array(U))
         X['shell'] = o
         for v in ('visible_diffuse', 'visible_glossy', 'visible_shadow', 'visible_transmission', 'visible_camera'): setattr(o, v, False)
@@ -281,6 +292,17 @@ def unhide(z):
         if m.all() or not m.any(): continue
         j, i = distance_transform_edt(m, return_distances=False, return_indices=True)
         for k in ('s_lamp', 's_win'): z[k] = z[k].copy(); z[k][s] = z[k][s][j, i]
+def stitch(n, z, q):
+    """계단 벽: 아래층 꼭대기와 이어지는 바닥 1.2 m 를 아래층 밝기에 맞추고, 맨 위층은 천장 위(하늘이 보이는 곳) 값이 새지 않게 덮는다"""
+    from scipy.ndimage import gaussian_filter1d
+    unhide(q)
+    for i in range(4):
+        x, y, w, h = z['R'][i][:4].astype(int); X, Y = q['R'][i][:2].astype(int)
+        for k in ('s_lamp', 's_win'):
+            a = z[k][y:y + h, x:x + w].copy()
+            if n[6:9] == 'top': a[62:] = a[61]
+            if n[6:9] != 'bot' and i < 3: r = np.clip(gaussian_filter1d((q[k][Y + h - 1, X:X + w] + .008) / (a[0] + .008), 4.), .5, 2.); e = np.clip(1 - np.arange(h) / 24., 0, 1); a *= 1 + (r - 1)[None] * (e * e * (3 - 2 * e))[:, None]
+            z[k][y:y + h, x:x + w] = a
 def cutz(d, z):
     """벽 삼각형을 높이 z 에서 자른다: 천장이 높은 건물에서 z 위쪽만 늘어나므로(셰이더의 hy) 벽 그림자가 가구와 어긋나지 않게"""
     P, I = d['pos'], d['idx']; q = P[I][:, :, 2]; m = (q.min(1) < z - .01) & (q.max(1) > z + .01) & (np.abs(d['nrm'][I[:, 0], 2]) < .1)
@@ -312,8 +334,8 @@ def pack():
         pos[n] = (pi, sh[2], sh[0]); sh[2] += w
     IM = np.zeros((len(pages), 2, PG, PG), 'f4'); [os.remove(f'{EXP}/{f}') for f in os.listdir(EXP)]; tv = tt = 0
     for i, n in enumerate(NM):
-        z = dict(Z[n]); pi, ox, oy = pos[n]; av = z['s_lamp'][z['s_lamp'] > .01] if 's_lamp' in z else []; av = float(av.mean()) if len(av) else .1; q = 2.2 if n.startswith('stair1') else .5 if n[:5] in ('lobby', 'clean') else min(1.35, max(1., (.085 / av) ** .6)) if n[0] != 'h' else 1.          # 계단은 밝히고, 현관 로비는 하얗게 날지 않게, 어두운 방은 조금만 올린다
-        if n.startswith('stair1'): unhide(z); z['s_lamp'] = z['s_lamp'] + .05; z['f_lamp'] = z['f_lamp'] + .05          # 위아래 층에서 번져 오는 빛(혼자 구우면 난간 아래가 새까맣다)
+        z = dict(Z[n]); pi, ox, oy = pos[n]; av = z['s_lamp'][z['s_lamp'] > .01] if 's_lamp' in z else []; av = float(av.mean()) if len(av) else .1; q = 1.25 if n.startswith('stair1') else .5 if n[:5] in ('lobby', 'clean') else min(1.35, max(1., (.085 / av) ** .6)) if n[0] != 'h' else 1.          # 현관 로비는 하얗게 날지 않게, 어두운 방은 조금만 올린다
+        if n.startswith('stair1'): unhide(z); stitch(n, z, dict(Z['stair1mid' + n[9:]])); z['s_lamp'] = z['s_lamp'] + .015; z['f_lamp'] = z['f_lamp'] + .015
         for k_ in ('s_lamp', 'f_lamp'):
             if k_ in z: z[k_] = z[k_] * q
         w, h = [int(v) for v in z['wh']]; s = build(n); M = dict(id=i, W=round(s.W, 4), D=round(s.D, 4), H=round(s.H, 4), zs=s.zs, vis=s.vis, nm=s.nm, page=pi, doors=[[float(v) if not isinstance(v, str) else v for v in q] for q in s.doors], opens=[[float(v) for v in q[:3]] for q in s.opens], lamps=[[round(float(v), 3) for v in q] for q in s.lamps], blk=[[round(float(v), 3) for v in q] for q in s.blk]); fr = s.fr.arrays()

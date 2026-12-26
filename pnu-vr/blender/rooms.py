@@ -214,7 +214,7 @@ def link(D): s = Room(4, D, back=0); s.opens = [(2., 3.76, HC)]; s.vis = 1; s.lp
 def stairs(D, kind='mid'):
     """계단. kind: bot/mid/top. 오른쪽(x>W/2)이 올라가는 쪽"""
     s = Room(4, D, back=2, H=BHN); W = 4.; H = BHN; x0, x1 = .10, W - .10; y0, yb = .16, D - .30; s.zs = 1; s.vis = 1; S_ = D < 6.5; ya, yz = (1.55, 4.05) if S_ else (2.35, 5.45); s.st = (ya, yz); s.opens = [(2., 3.3, 2.5)]; th = .16; n = 10; dy = (yz - ya) / n; dz = H / 2 / n; cx = W / 2; tm = ('terrazzo', 'none')
-    s.sh.n; s.rect((x0, y0, 0), (0, yb - y0, 0), (0, 0, H), 'wall', 'f_wall'); s.rect((x1, yb, 0), (0, y0 - yb, 0), (0, 0, H), 'wall', 'f_wall'); s.bw = s.rect((x0, yb, 0), (x1 - x0, 0, 0), (0, 0, H), 'wall', 'f_wall', mb=s.__dict__.setdefault('bk', G())); s.rect((x1, y0, 0), (x0 - x1, 0, 0), (0, 0, H), 'wall', 'f_wall', hole=[(x1 - 2 - 1.65, x1 - 2 + 1.65, -1, 2.5)], anc=[(2., 1.65)])
+    s.sh.n; s.rect((x0, y0, 0), (0, yb - y0, 0), (0, 0, H), 'wall', 'f_wall'); s.rect((x1, yb, 0), (0, y0 - yb, 0), (0, 0, H), 'wall', 'f_wall'); s.bw = s.rect((x0, yb, 0), (x1 - x0, 0, 0), (0, 0, H), 'wall', 'f_wall', mb=s.__dict__.setdefault('bk', G()), hole=[(1.15 - x0, 2.85 - x0, -1, H + 1)]); s.rect((x1, y0, 0), (x0 - x1, 0, 0), (0, 0, H), 'wall', 'f_wall', hole=[(x1 - 2 - 1.65, x1 - 2 + 1.65, -1, 2.5)], anc=[(2., 1.65)])
     s.rect((x0, y0, 0), (x1 - x0, 0, 0), (0, (yb if kind == 'bot' else ya) - y0, 0), *tm)
     if kind == 'top': s.rect((x0, yb, HC + .5), (x1 - x0, 0, 0), (0, y0 - yb, 0), 'wall', 'f_wall', dens=10)
     def slab(g, z, a, b):                                       # 참 두께, 아랫면
@@ -232,8 +232,8 @@ def stairs(D, kind='mid'):
         if kind != 'top': flight(g, cx + .06, x1, ya, 0, 1); flight(g, x0, cx - .06, yz, H / 2, -1); slab(g, H / 2, yz, yb); g.face([(x0, yz, H / 2), (x1, yz, H / 2), (x1, yb, H / 2), (x0, yb, H / 2)], c('terrazzo'), (0, 0, 1)); railing(g, cx + .03, ya, 0, 1); railing(g, cx - .03, yz, H / 2, -1)
         else: xx = np.linspace(cx, x1, 9); g.pipe([(cx, ya, .95), (x1, ya, .95)], .025, 'metal', 'steel', 8); g.pipe([(cx, ya, .12), (x1, ya, .12)], .014, 'metal', 'steel', 5); [g.y((x, ya, .02), (x, ya, .95), .012, 'metal', 'steel', 5, None, False) for x in xx]
     g = G(); body(g); d0 = g.arrays(); d0['cus'] = np.c_[d0['pos'][:, :2], np.full(len(d0['pos']), -1), np.zeros(len(d0['pos']))]; s.fu.merge(d0); zl = H - th if kind != 'top' else HC + .5; s.lamp(2., (y0 + ya) / 2 + .05, 1.2, .3, zl)
-    if kind != 'top':                                            # 중간참 벽등
-        g = G(); g.b((-.6, -.06, 0), (.6, 0, .10), 'plastic', 'lampw', 'Y', f=2); s.put(g, 1.0 if S_ else 1.0, yb, 0, H / 2 + 2.2 if H / 2 + 2.3 < H + .2 else H - .2, blk=False)
+    ly = (yz + yb) / 2                                          # 계단참 등: 위층 참의 밑면에 붙는다(맨 위는 천장)
+    if kind != 'bot': s.lamp(2., ly, .9, .26, H / 2 - th if kind == 'mid' else HC + .5)
     s.rail = [(cx - .05, ya, cx + .05, yz)] + ([(cx, ya, x1, ya + .1)] if kind == 'top' else [(x0, ya, cx, ya + .1)] if kind == 'bot' else [])
     fl = G(); fl.b((-.30, -.02, 1.55), (.0, 0, 1.95), 'plastic', 'pnublue', 'Y'); fl.q((-.29, -.0205), (-.01, -.0205), 1.56, 1.94, d(DNUM, 7)); s.H = 3.3; s.front(sign=False, deco=[(exit_sign(), 2., .10), (hydrant(), 3.85 - .0 if False else .30 - .0, 0, 0) if False else (evac(), 3.83, .1), (exting(), 3.82, 0, -.16)]); s.put(fl, x1 if False else 2.0 + 1.0, y0 + .001 if False else yb - .02 if False else y0 + .0, 180, blk=False) if False else None; s.H = BHN; s.nm = 18; return s
 def elev():
