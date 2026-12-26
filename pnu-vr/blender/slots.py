@@ -61,34 +61,44 @@ def assign(b, L, seg, tree, allpoly):
         if w.open: w.bands = openbands(w, b.use)
     if any(w.open for w in W): b.adj = plan.connect(b)
     for w in W: w.grid = {i: grid(w, i, b, [o for o in W if o is not w]) for i, x in enumerate(w.bands) if x[0] in ('room', 'core')}; w.poly2 = w.poly
-    b.poly = unary_union([w.poly.buffer(.02, join_style=2) for w in W]).buffer(-.02, join_style=2)
+    r = .15 if b.man else .02; b.poly = unary_union([w.poly.buffer(r, join_style=2) for w in W]).buffer(-r, join_style=2)
     # --- 외벽 칸: (날개, 면, a0, a1, 띠번호) 면 0:t=0 1:t=W 2:s=0 3:s=L
     b.fb = []
     for wi, w in enumerate(W):
         ob = prep(unary_union([o.poly.buffer(.12, join_style=2) for o in W if o is not w])) if len(W) > 1 else None; n = len(w.bands)
-        for side in range(4):
+        for side in (range(4) if not plan.ispol(w) else range(4, 4 + len(w.E))):
             iv = []
-            if side < 2:
+            if side > 3:
+                if side - 4 in w.jn: continue
+                l = w.side(side)[3]; m = max(1, int(round(l / 4))); g = np.linspace(0, l, m + 1); iv = [(g[k], g[k + 1], 0) for k in range(m)]
+            elif side < 2:
                 i = 0 if side == 0 else n - 1; x = w.bands[i]
                 if i in w.grid: iv = [(a, c, i) for a, c, _ in w.grid[i]]
                 else: m = max(1, int(round(w.L / 4))); g = np.linspace(0, w.L, m + 1); iv = [(g[k], g[k + 1], i) for k in range(m)]
             else:
                 for i, x in enumerate(w.bands): m = 1 if x[0] == 'corr' else max(1, int(round((x[2] - x[1]) / 4))); g = np.linspace(x[1], x[2], m + 1); iv += [(g[k], g[k + 1], i) for k in range(m)]
             for a, c, i in iv:
-                f = lambda q, o: w.p(q, -o) if side == 0 else w.p(q, w.W + o) if side == 1 else w.p(-o, q) if side == 2 else w.p(w.L + o, q)
-                N = [-w.v, w.v, -w.u, w.u][side]
-                if ob is not None:
+                f = lambda q, o: w.at(side, q, o); N = w.side(side)[2]; run = [(a, c, False)]
+                if ob is not None and b.man:                     # 옆 날개에 가려지지 않은 부분만 남긴다
+                    q = np.linspace(a, c, 61); o = [ob.contains(Point(f(v, .25))) for v in (q[:-1] + q[1:]) / 2]; run = []
+                    for v0, v1, h in zip(q[:-1], q[1:], o):
+                        if h: continue
+                        if run and abs(run[-1][1] - v0) < 1e-6: run[-1] = (run[-1][0], v1, True)
+                        else: run.append((v0, v1, True))
+                    run = [(a, c, False)] if not any(o) else [r for r in run if r[1] - r[0] > .3]
+                elif ob is not None:
                     ins = np.mean([ob.contains(Point(f(q, .25))) for q in np.linspace(a, c, 7)[1:-1]])
                     if ins > .55: continue
-                P0, P1 = f(a, 0), f(c, 0); rt = np.array([-N[1], N[0]])          # 밖에서 볼 때 오른쪽
-                if np.dot(P1 - P0, rt) < 0: P0, P1 = P1, P0
-                b.fb.append(dict(w=wi, side=side, a=a, c=c, band=i, p0=P0, p1=P1, n=N, w_=float(np.hypot(*(P1 - P0)))))
+                for a, c, tr in run:
+                    P0, P1 = f(a, 0), f(c, 0); rt = np.array([-N[1], N[0]])          # 밖에서 볼 때 오른쪽
+                    if np.dot(P1 - P0, rt) < 0: P0, P1 = P1, P0
+                    b.fb.append(dict(w=wi, side=side, a=a, c=c, band=i, p0=P0, p1=P1, n=N, w_=float(np.hypot(*(P1 - P0))), **(dict(trim=True) if tr else {})))
     for f in b.fb: m = (f['p0'] + f['p1']) / 2; q = np.array([m + f['n'] * o for o in (.6, 1.6)]); h = terrain.height(q[:, 0], q[:, 1]); f['g'] = float(h[0]); f['g2'] = float(h[1])
     # --- 정문 고르기
     best = None
     for f in b.fb:
         w = W[f['w']]; m = (f['p0'] + f['p1']) / 2
-        if w.bands[0][0] == 'one' and len(W) > 1 and b.use != 'small': continue
+        if w.bands[0][0] == 'poly' or f.get('trim') or w.bands[0][0] == 'one' and len(W) > 1 and b.use != 'small': continue
         if f['w_'] < 2.2: continue
         j = tree.nearest(Point(m + f['n'] * 2)); g = seg[j][0]; d = g.distance(Point(m)); q = np.array(shapely.ops.nearest_points(g, Point(m))[0].coords[0]); dr = q - m; dd = np.hypot(*dr) + 1e-6; face = np.dot(dr / dd, f['n'])
         blk = LineString([m + f['n'] * .8, q]).crosses(allpoly) if dd > 1.5 else False
@@ -104,7 +114,7 @@ def assign(b, L, seg, tree, allpoly):
     b.doors = [dict(f=b.main, k=0, main=True)]; cand = []
     for f in b.fb:
         w = W[f['w']]; kd = w.bands[f['band']][0]
-        if f is b.main or f['w_'] < 1.8 or w.bands[0][0] == 'one' and len(W) > 1: continue
+        if f is b.main or f['w_'] < 1.8 or w.bands[0][0] == 'poly' or f.get('trim') or w.bands[0][0] == 'one' and len(W) > 1: continue
         for k in b.floors:
             dz = b.z0 + k * H - f['g2']
             if -.12 < dz < .95:
@@ -121,7 +131,20 @@ def assign(b, L, seg, tree, allpoly):
         if all(W[i].bands[0][0] == 'one' for i in comp[ci]) and len(W) > 1 and not any(b.comp[e['f']['w']] == ci for e in b.doors):
             c3 = [(abs(b.z0 + k * H - f['g2'] - .2) - f['w_'] * .1, id(f), f, k) for f in b.fb if b.comp[f['w']] == ci and f['w_'] > 2.2 for k in b.floors if -.5 < b.z0 + k * H - f['g2'] < 1.6]
             if c3: r = min(c3); b.doors.append(dict(f=r[2], k=r[3], main=False))
-    fixed(b, rnd); corelinks(b); rooms(b, rnd); return b
+    fixed(b, rnd); corelinks(b); rooms(b, rnd); through(b); return b
+def through(b):
+    """날개 사이 통로 자리에 남은 바깥벽 칸은 비운다: f['thru'] = 그 칸을 비울 층"""
+    for k in b.floors:
+        C = [(wi, g, g0, g1) for wi, w in enumerate(b.wings) for g, g0, g1 in w.gate] + [(wi, 2 + e, x[1], x[2]) for wi, w in enumerate(b.wings) for e, t0 in w.endopen for x in w.bands if x[0] == 'corr' and abs(x[1] - t0) < 1e-6]
+        for wi, i, j, n, md in b.slots.get(k, []):
+            if md != 'link1': continue
+            w = b.wings[wi]; x = w.bands[i]; far = x[2] if x[3] < 0 else x[1]; G = w.grid[i]; a, c = G[j][0], G[j + n - 1][1]
+            if (far < .01 or far > w.W - .01) and any(v[0] == i and abs((v[1] + v[2] - a - c) / 2) < 1 for v in w.links): C.append((wi, 0 if far < .01 else 1, a, c))
+        S = [LineString([b.wings[wi].at(sd, a), b.wings[wi].at(sd, c)]) for wi, sd, a, c in C]
+        for (wi, sd, a, c), L in zip(C, S):
+            if not any(q[0] != wi and Q.distance(L) < 1. and Q.buffer(1.).intersection(L).length > .8 for q, Q in zip(C, S)): continue
+            for f in b.fb:
+                if f['w'] == wi and f['side'] == sd and min(c, f['c']) - max(a, f['a']) > .35: f.setdefault('thru', set()).add(k)
 def fixed(b, rnd):
     """계단/승강기/화장실: 모든 층 같은 자리"""
     nfl = len(b.floors); b.stairs = []; b.evs = []; mz = (b.main['p0'] + b.main['p1']) / 2

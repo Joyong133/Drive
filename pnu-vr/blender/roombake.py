@@ -79,12 +79,13 @@ def env(s, fr=True):
 def wins(s):
     if not s.back: return []
     top = 3.6 if s.zs else 2.62; n = int(round(s.W / 4)); return [(4 * i + .4, 4 * i + 3.6, .9, top) for i in range(n)]
+def flips(s): return list(s.wch.values()) if getattr(s, 'pol', False) else [s.wch[0], s.wch[3]]          # 법선이 바깥을 보는 벽 차트
 def setup(nm, spp, bounces=6):
     import bpy
     s = build(nm); sc = reset(spp, bounces); X = dict(s=s, sc=sc); m = mkmat('a'); X['m'] = m; sh = s.sh.arrays(); bk = getattr(s, 'bk', G0()).arrays(); fr = s.fr.arrays(); fu = weld(s.fu.arrays())
     # 껍데기 + 창 벽을 합쳐 차트 배치
     if hasattr(s, 'wch'):                         # 벽 0, 3 은 법선이 바깥을 보므로 뒤집어서 굽는다
-        bk = {q: v.copy() for q, v in bk.items()}; k = np.isin(np.round(bk['cus'][:, 2]).astype(int), [s.wch[0], s.wch[3]]); bk['nrm'][k] *= -1; f = k[bk['idx'][:, 0]]; bk['idx'][f] = bk['idx'][f][:, ::-1]
+        bk = {q: v.copy() for q, v in bk.items()}; k = np.isin(np.round(bk['cus'][:, 2]).astype(int), flips(s)); bk['nrm'][k] *= -1; f = k[bk['idx'][:, 0]]; bk['idx'][f] = bk['idx'][f][:, ::-1]
     d = cat2(sh, bk); nb = len(sh['idx']); X['nb'] = nb; ch = d['cus'][:, 2].astype(int); R, (w, h) = packcharts(s.charts); uv = np.zeros((len(ch), 2))
     for i, (x, y, cw, chh, q) in enumerate(R): k = ch == i; uv[k] = np.c_[x + d['uv2'][k, 0] * q[0], y + d['uv2'][k, 1] * q[1]]
     X.update(d=d, uv=uv, wh=(w, h), R=R, fu=fu, fr=fr); X['alb'] = albedo(d); X['falb'] = albedo(fu)
@@ -138,7 +139,9 @@ def skywin(X):
     import bpy
     w = X['sc'].world; n = w.node_tree; n.nodes.clear(); o = n.nodes.new('ShaderNodeOutputWorld'); b = n.nodes.new('ShaderNodeBackground'); g = n.nodes.new('ShaderNodeTexCoord'); p = n.nodes.new('ShaderNodeSeparateXYZ'); r = n.nodes.new('ShaderNodeMapRange'); r.inputs[1].default_value = -.05; r.inputs[2].default_value = .10; r.inputs[3].default_value = .35; r.inputs[4].default_value = 1.; n.links.new(g.outputs['Generated'], p.inputs[0]); n.links.new(p.outputs[2], r.inputs[0]); n.links.new(r.outputs[0], b.inputs['Strength']); n.links.new(b.outputs[0], o.inputs[0]); X['bg'] = b
     s = X['s']
-    for sd, a0, a1, z0, z1 in getattr(s, 'win', []):
+    for sd, a0, a1, z0, z1 in s.win if getattr(s, 'pol', False) else []:
+        l = bpy.data.lights.new('p', 'AREA'); l.shape = 'RECTANGLE'; l.size = a1 - a0; l.size_y = z1 - z0; l.cycles.is_portal = True; o = bpy.data.objects.new('p', l); o.location = (*s.pt(sd, (a0 + a1) / 2, -.04), (z0 + z1) / 2); m = -s.nn[sd]; o.rotation_euler = (np.pi / 2, 0, np.arctan2(m[1], m[0]) - np.pi / 2); bpy.context.scene.collection.objects.link(o); X.setdefault('PO', []).append(o)
+    for sd, a0, a1, z0, z1 in getattr(s, 'win', []) if not getattr(s, 'pol', False) else []:
         l = bpy.data.lights.new('p', 'AREA'); l.shape = 'RECTANGLE'; l.size = a1 - a0; l.size_y = z1 - z0; l.cycles.is_portal = True; o = bpy.data.objects.new('p', l); c_ = (a0 + a1) / 2; e = .04; o.location = [(c_, s.y0 - e, (z0 + z1) / 2), (c_, s.y1 + e, (z0 + z1) / 2), (s.x0 - e, c_, (z0 + z1) / 2), (s.x1 + e, c_, (z0 + z1) / 2)][sd]; o.rotation_euler = [(np.pi / 2, 0, 0), (-np.pi / 2, 0, 0), (np.pi / 2, 0, -np.pi / 2), (np.pi / 2, 0, np.pi / 2)][sd]; o.rotation_euler = [(np.pi / 2, 0, np.pi), (np.pi / 2, 0, 0), (np.pi / 2, 0, np.pi / 2), (np.pi / 2, 0, -np.pi / 2)][sd]; bpy.context.scene.collection.objects.link(o); X.setdefault('PO', []).append(o)
     for x0, x1, z0, z1 in wins(s):
         l = bpy.data.lights.new('p', 'AREA'); l.shape = 'RECTANGLE'; l.size = x1 - x0; l.size_y = z1 - z0; l.cycles.is_portal = True; o = bpy.data.objects.new('p', l); o.location = ((x0 + x1) / 2, X['s'].D - .04, (z0 + z1) / 2); o.rotation_euler = (np.pi / 2, 0, 0); o.rotation_euler = (-np.pi / 2, 0, 0); bpy.context.scene.collection.objects.link(o); X.setdefault('PO', []).append(o)
@@ -153,6 +156,7 @@ def view(out, names):
     for nm in names:
         t = time.time(); X = setup(nm, 24, 4); lamps(X); skywin(X); show(X, 1, 1.); sc = X['sc']; s = X['s']; c = bpy.data.cameras.new('c'); c.lens_unit = 'FOV'; c.angle = np.radians(95); o = bpy.data.objects.new('c', c); sc.collection.objects.link(o); sc.camera = o; W, D = s.W, s.D; p = np.array([.35 if W > 5 else .5, .45, 1.75]); q = np.array([W * .62, D * .75, .75])
         if s.zs == 2: p = np.array([1.2, .8, 1.75 if s.H < 4 else 3.2]); q = np.array([W * .5, D * .6, .6])
+        if getattr(s, 'pol', False): g_ = s.gates[0]; a_ = s.pt(g_[0], (g_[1] + g_[2]) / 2, .3); p = np.array([*a_, 1.7]); b_ = np.array(s.poly.centroid.coords[0]); q = np.array([*b_, .9])
         if nm.startswith('ev'): p = np.array([2, -2.2, 1.6]); q = np.array([2, 0, 1.3])
         if nm.startswith('stair'): p = np.array([2, -1.2, 1.6]); q = np.array([2.2, D * .7, 1.3])
         d = mathutils.Vector(q - p); o.location = p; o.rotation_mode = 'QUATERNION'; o.rotation_quaternion = d.to_track_quat('-Z', 'Y'); sc.render.resolution_x, sc.render.resolution_y = 480, 320; sc.render.film_transparent = False; sc.cycles.use_denoising = True; sc.view_settings.exposure = .3; sc.render.image_settings.file_format = 'PNG'; sc.render.filepath = f'{out}/{nm}.png'; bpy.ops.render.render(write_still=True); print(nm, round(time.time() - t, 1), flush=True)
@@ -223,12 +227,12 @@ def rewall(names, spp=int(os.environ.get('SPP', 48))):
     for nm in names:
         t = time.time(); f = f'{RB}/{nm}.npz'; z = dict(np.load(f)); s = build(nm)
         if not hasattr(s, 'wch'): continue
-        X = setup(nm, spp); lamps(X); skywin(X); w, h = X['wh']; assert (w, h) == tuple(int(v) for v in z['wh']), nm; ch = X['d']['cus'][:, 2].astype(int); sel = np.isin(ch[X['d']['idx'][:, 0]], [s.wch[0], s.wch[3]]); import bpy
+        X = setup(nm, spp); lamps(X); skywin(X); w, h = X['wh']; assert (w, h) == tuple(int(v) for v in z['wh']), nm; ch = X['d']['cus'][:, 2].astype(int); sel = np.isin(ch[X['d']['idx'][:, 0]], flips(s)); import bpy
         bpy.data.objects.remove(X['shell']); a, u = sub(X['d'], ~sel); mesh('rest', a, X['alb'][u], X['m']); a, u = sub(X['d'], sel); X['shell'] = mesh('wsel', a, X['alb'][u], X['m'], (X['uv'] / [w, h])[u])
         for k, (l, q) in dict(lamp=(1, 0.), win=(0, 1.)).items():
             if k == 'win' and not s.back and not getattr(s, 'win', None): continue
             show(X, l, q); b = bakeimg(X, w, h); m = b > -.5; c = clean(b); r = z['s_' + k].copy()
-            for i in (s.wch[0], s.wch[3]): x, y, cw, chh = [int(v) for v in X['R'][i][:4]]; x0, y0, x1, y1 = max(0, x - 1), max(0, y - 1), min(w, x + cw + 1), min(h, y + chh + 1); r[y0:y1, x0:x1] = c[y0:y1, x0:x1]
+            for i in flips(s): x, y, cw, chh = [int(v) for v in X['R'][i][:4]]; x0, y0, x1, y1 = max(0, x - 1), max(0, y - 1), min(w, x + cw + 1), min(h, y + chh + 1); r[y0:y1, x0:x1] = c[y0:y1, x0:x1]
             z['s_' + k] = r
         np.savez_compressed(f, **z); print(nm, 'wall', round(float(z['s_lamp'].mean()), 3), round(time.time() - t, 1), 's', flush=True)
 # ---------------------------------------------------------------- 묶기
@@ -259,7 +263,7 @@ def pack():
         if w:
             IM[pi, 0, oy:oy + h, ox:ox + w] = z['s_lamp']; IM[pi, 1, oy:oy + h, ox:ox + w] = z['s_win']; R = z['R']; g = lambda k: [round(float(v), 3) for v in (R[k][0] + ox, R[k][1] + oy, R[k][4], R[k][5])]
             if hasattr(s, 'bw'): M['bw'] = g(s.bw)
-            if hasattr(s, 'wch'): M['wch'] = [g(s.wch[k]) for k in range(4)]; M['ext'] = [round(float(v), 4) for v in (s.x0, s.x1, s.y0, s.y1)]
+            if hasattr(s, 'wch'): M['wch'] = [g(s.wch[k]) for k in range(len(s.wch))]; M.update(eo=[round(float(v), 4) for v in s.eo], il=[round(float(v), 4) for v in s.il]) if getattr(s, 'pol', False) else None; M['ext'] = [round(float(v), 4) for v in (s.x0, s.x1, s.y0, s.y1)]
             sh = s.sh.arrays(); m = len(sh['pos']); uv = z['uv'][:m]; sh = dict(sh); sh['uv2'] = (uv + [ox, oy]) / PG; sh['col'] = sh['col'].copy(); sh['col'][:, 2] = pi / 255.; fu = weld(s.fu.arrays()); fu['uv2'] = np.zeros((len(fu['pos']), 2)); assert int(z['nfu']) == len(fu['pos']), (n, int(z['nfu']), len(fu['pos'])); fu['uv2'][z['fu_v']] = np.c_[z['f_lamp'], z['f_win']]; fu['uv2'] = np.clip(np.nan_to_num(fu['uv2']), 0, 2); d = cat2(sh, fu); save(f'{EXP}/m_{n}.bin', weld(d), {}); tv += len(d['pos']); tt += len(d['idx'])
         if len(fr['idx']): fr = dict(fr); fr['col'] = fr['col'].copy(); k = (np.round(fr['col'][:, 1] * 255) == 7) & (np.round(fr['col'][:, 0] * 255) == 108); fr['col'][k, 2] = s.nm / 255.; save(f'{EXP}/f_{n}.bin', weld(fr), {}); M['front'] = 1; tv += len(fr['pos']); tt += len(fr['idx'])
         if hasattr(s, 'pl'):

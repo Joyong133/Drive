@@ -141,9 +141,23 @@ def build(extra=None, pilotis=None):
             w = {'grass': np.clip((n - .45) * 3, 0, .8), 'grass2': np.clip((n - .35) * 2.6, .1, .95), 'forest': np.clip((n - .5) * 2.5, 0, .7), 'road': np.clip((n - .4) * 2, .1, .9)}.get(k, 0 * n)
             Cc = np.tile(col(m, mx), (len(vi), 1)); Cc[:, 2] = w
             mb.add(np.stack([x, y, z], 1), N[vi], uv, inv, Cc)
-    curbs(ch, faces, V, T, A, H, lf, kind)
-    L['faces'] = faces
+    curbs(ch, faces, V, T, A, H, lf, kind); L['faces'] = faces; L['far'] = farmesh(V, T, A, H, faces, N, fa)
     return L, ch, (V, T, A, H, faces, holes)
+def farmesh(V, T, A, H, faces, N, fa):
+    """먼 거리용 바닥(192 m 묶음). 턱을 없애 물 샐 틈 없는 한 겹으로 만들고 12 cm 안에서 단순화한다"""
+    from lod import simplify, ABS, PRUNE, PERM
+    CF = 2 * CH; key = np.floor(V[T].mean(1) / CF).astype(int); out = {}; n0 = n1 = 0; x, y = V.T; sn = snoise(x / 17, y / 17, 3) * .65 + snoise(x / 5, y / 5, 5) * .35; kd = np.array([k for _, k in faces]); reg = kd[A]; edge = {}
+    W = {'grass': lambda n: np.clip((n - .45) * 3, 0, .8), 'grass2': lambda n: np.clip((n - .35) * 2.6, .1, .95), 'forest': lambda n: np.clip((n - .5) * 2.5, 0, .7), 'road': lambda n: np.clip((n - .4) * 2, .1, .9)}
+    for q in np.unique(key, axis=0):
+        s = np.nonzero((key == q).all(1))[0]; mb = MB()
+        for a in np.unique(A[s]):
+            k = kd[a]; t = T[s[A[s] == a]]; vi, inv = np.unique(t, return_inverse=True); m = MAT[k]; c, w_ = np.cos(fa[a]), np.sin(fa[a]); X, Y = V[vi].T; C = np.tile(col(m, MIX.get(k, m)), (len(vi), 1)); C[:, 2] = W[k](sn[vi]) if k in W else 0.
+            mb.add(np.c_[X, Y, H[vi] + .10], N[vi], np.stack([X * c + Y * w_, -X * w_ + Y * c], 1) / GS[m], inv.reshape(-1, 3), C)
+        d = weld(mb.arrays()); P = d['pos'].astype('f4').copy(); g = np.unique(np.round(P * 200).astype(np.int64), axis=0, return_inverse=True)[1].ravel(); c = np.round(d['col'] * 255).astype(int); c = c[:, 0] + 256 * c[:, 1]; o = np.lexsort((c, g)); df = (g[o][1:] == g[o][:-1]) & (c[o][1:] != c[o][:-1]); bad = np.zeros(g.max() + 1, bool); bad[g[o][1:][df]] = True; fl = (bad[g] * 2).astype(np.uint8)
+        e = np.sort(np.concatenate([d['idx'][:, [0, 1]], d['idx'][:, [1, 2]], d['idx'][:, [2, 0]]]), 1); eg = np.sort(g[e], 1); u, inv, cn = np.unique(eg, axis=0, return_inverse=True, return_counts=True); rim = np.zeros(g.max() + 1, bool); lone = u[cn == 1]; B = np.zeros((g.max() + 1, 3)); B[g] = P; mid = B[lone].mean(1)      # 묶음끼리 닿는 변은 그대로 둔다
+        near = np.minimum.reduce([np.abs(mid[:, 0] - q[0] * CF), np.abs(mid[:, 0] - (q[0] + 1) * CF), np.abs(mid[:, 1] - q[1] * CF), np.abs(mid[:, 1] - (q[1] + 1) * CF)]) < 14.; rim[lone[near].ravel()] = True; fl[rim[g]] = 1
+        at = np.ascontiguousarray(np.c_[d['nrm'] * .35, d['col'][:, 2:3] * .30], 'f4'); I = simplify(d['idx'].astype(np.uint32).ravel(), P, at, fl, 300, .12, ABS | PRUNE | PERM).astype(int); vi, inv = np.unique(I, return_inverse=True); out[tuple(int(v) for v in q)] = {**{k: v[vi] for k, v in d.items() if k != 'idx'}, 'idx': inv.reshape(-1, 3)}; n0 += len(s); n1 += len(I)
+    print('먼 바닥', len(out), '묶음', n0, '->', n1, '삼각형'); return out
 def chain(E):
     """방향 간선들을 폴리라인으로"""
     nx = {}
@@ -289,4 +303,4 @@ def T_(p): return T(p[0], p[1], 0)
 if __name__ == '__main__':
     import time; t = time.time(); L, ch, _ = build(); met = {}; st = stairs(ch, L, met); br = bridges(L, met)
     print('chunks', len(ch), 'tris', sum(m.tris for m in ch.values()), {k: m.tris for k, m in met.items()}, 'stairs', len(st), [(b['name'], len(b['pts'])) for b in br], round(time.time() - t, 1), 's')
-    pickle.dump(dict(ch={k: weld(m.arrays()) for k, m in ch.items()}, met={k: weld(m.arrays()) for k, m in met.items()}, stairs=st, bridges=br), open(f'{CACHE}/ground.pkl', 'wb'))
+    pickle.dump(dict(ch={k: weld(m.arrays()) for k, m in ch.items()}, met={k: weld(m.arrays()) for k, m in met.items()}, stairs=st, bridges=br, far=L['far']), open(f'{CACHE}/ground.pkl', 'wb'))

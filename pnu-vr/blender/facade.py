@@ -29,6 +29,8 @@ def bayfloor(b, f, k, M, dm, rnd):
     if (id(f), k) in dm: e = dm[id(f), k]; return ('main' if e['main'] and f['w_'] > 3 else 'cdoor' if f['w_'] < 3.1 else 'door'), ('lobby3', 1, 3)
     if g > z + H - .25: return None
     bur = g > z + .85
+    if f.get('trim'): return 'blank', None
+    if x[0] == 'poly': return ('blank', None) if bur else ('win' if f['w_'] > 3 else 'corr', ('open', 0, 1))
     if x[0] == 'one':
         if bur: return 'blank', None
         if w.W < 6.4 and len(b.wings) > 1: return ('small' if (rnd.random() < .35 and f['w_'] > 3) else 'blank'), None
@@ -138,6 +140,7 @@ def build(b, at, KID, out):
                 code = roomlayer(sl[0] if sl else None) + 16 * ((sl[1] if sl else 0) % 4) + 64 * ((min(sl[2], 4) if sl else 1) - 1); sd = rnd.randrange(1024)
                 flip = np.dot(e, w_u(b, f)) < 0
                 if flip and sl: code = roomlayer(sl[0]) + 16 * (min(sl[2], 4) - 1 - sl[1] % 4) + 64 * (min(sl[2], 4) - 1)
+                if k in f.get('thru', ()): f['kd'].pop(k); continue            # 옆 날개로 뚫린 자리
                 inst.setdefault(KID[nm], []).append(np.r_[B.ravel(), (X + bi * CELL) / 4, (Y + (fi + 1) * CELL) / 4, code, sd + (2048 if bw < 3 else 0)])
                 q = quadgrid(f['p0'], f['p1'], z, z + H); l1.quads(q[None], ((KID[nm]) / 255., (sd % 256) / 255., (code % 16) / 255., 0), np.array([[(0, 0), (1, 0), (1, 1), (0, 1)]], float), L=u2(fi + 1, fi + 2)[None].reshape(1, 4, 2) if False else None); l1.L[-1][:] = u2(fi + 1, fi + 2)
             low = zt if low is None else low; gmin = min(f['g'], f['g2'], *terrain.height(np.array([f['p0'][0], f['p1'][0]]), np.array([f['p0'][1], f['p1'][1]]))) - .5
@@ -153,7 +156,7 @@ def build(b, at, KID, out):
     rf = m('roof_green') if b.style not in ('factory', 'curtain', 'glass_lib', 'hq', 'gym', 'stone', 'inmun') else m('roof_grey')
     done = Polygon()
     for wi, w in enumerate(b.wings):
-        P = w.poly.difference(done); done = done.union(w.poly.buffer(.01)); roofmesh(st, P, zt + .02, rf, uvr(wi), 4.0)
+        P = (w.poly.buffer(.15, join_style=2).intersection(b.poly) if plan.ispol(w) else w.poly).difference(done); done = done.union(w.poly.buffer(.01)); roofmesh(st, P, zt + .02, rf, uvr(wi), 4.0)
     if b.use not in ('small',): rooftop(b, st, uvr, rnd, zt + .02)
     u0 = walls[0][1:3]; corners(b, st, b.z0 + b.kmin * H, zt + PAR, lambda q: np.array([(rects[0][0] + 2) / AW, (rects[0][1] + 2) / AH]))
     b.zt = zt; b.rects = rects; out['walls'] += walls; out['roofs'] += [(b.id, wi, rects[wi], w.o, w.u, w.v, w.L, w.W, zt + .02) for wi, w in enumerate(b.wings)]

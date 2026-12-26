@@ -82,7 +82,7 @@ func turning(t: Vector2, dt: float):
 func teleport(t: Vector2):
 	var i := 1; var a := t
 	if not opt.smooth and stick(0).y > .5: i = 0; a = stick(0)
-	if a.y > .68 and absf(a.x) < .6 and not busy and w.mode != w.CAB: aiming = true; ptr = i
+	if a.y > .68 and absf(a.x) < .6 and not busy and (w.mode != w.CAB or w.cabdoor.call(w.b, w.cab.e, w.k)): aiming = true; ptr = i
 	if not aiming: return
 	if (stick(ptr)).length() < .35:
 		aiming = false; arc.visible = false; ring.visible = false

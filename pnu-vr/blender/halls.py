@@ -222,6 +222,61 @@ def tank(b, wi, band, k, nf):
     for i in range(18):
         for j in range(2): x, y = L * (i + .5) / 18, D * (.25 + .5 * j); s.P('pend', x, y, 0, H - .95, False); s.lamps.append((x - .58, y - .08, x + .58, y + .08, H - .96))
     s.lpow = 2.2; return s
+# ---------------------------------------------------------------- 꺾인 모퉁이 로비(다각형)
+class PolyHall(Room):
+    """plan.PolyW 하나. 좌표 = 둘러싼 사각형의 (s, t). 벽 차트 i = 변 i, u 는 안쪽 꼭짓점 i 에서 잰다"""
+    def __init__(s, b, wi, dens=11.):
+        w = b.wings[wi]; Room.__init__(s, w.L, w.W, H=ceilh(b.H)); s.b, s.w, s.wi = b, w, wi; s.dens = dens; s.nf = 1; s.pl = []; s.hf = []; s.zs = 2; s.nm = 40; s.vis = 1; s.bk = G(); s.hs = True; s.pol = True; s.win = []; s.wch = {}
+        s.E = np.stack(w.st(w.E), 1); s.I = np.stack(w.st(w.I), 1); s.n = len(s.E); d = np.roll(s.E, -1, 0) - s.E; s.d = d / np.hypot(*d.T)[:, None]; s.nn = np.c_[s.d[:, 1], -s.d[:, 0]]; s.eo, s.il = w.eo, w.il; s.x0, s.y0 = s.I.min(0); s.x1, s.y1 = s.I.max(0); s.poly = Polygon(s.I)
+        for f in b.fb:
+            kd = f.get('kd', {}).get(b.kmax)
+            if f['w'] != wi or kd is None: continue
+            J = KJ.get(f'{b.style}_{kd}') or KJ[f'{b.style}_win']; e = f['w_'] / J['bw']; s.win += [(f['side'] - 4, f['a'] + h[0] * e, f['a'] + h[1] * e, max(0, h[2] * b.H / 3.6), min(s.H, h[3] * b.H / 3.6)) for h in J['holes']]
+        s.gates = [(sd - 4, a, c_) for sd, a, c_ in w.gate]
+    def pt(s, e, a, off=0.): return s.E[e] + s.d[e] * a - s.nn[e] * (.3 + off)
+    def flat(s, z, up, l, p, dens):
+        import triangle
+        t = triangle.triangulate(dict(vertices=s.I, segments=np.array([(i, (i + 1) % s.n) for i in range(s.n)])), 'p'); V, F = t['vertices'], t['triangles']; a = V[F]; k = (a[:, 1, 0] - a[:, 0, 0]) * (a[:, 2, 1] - a[:, 0, 1]) - (a[:, 1, 1] - a[:, 0, 1]) * (a[:, 2, 0] - a[:, 0, 0]) < 0; F = np.where((k == (up > 0))[:, None], F[:, ::-1], F)
+        ch = len(s.charts); s.charts.append((s.x1 - s.x0, s.y1 - s.y0, dens)); q = np.c_[V[:, 0] - s.x0, V[:, 1] - s.y0 if up > 0 else s.y1 - V[:, 1]]; n = len(V); s.sh.add(np.c_[V, np.full(n, z)], (0, 0, up), V if up > 0 else np.c_[V[:, 0], -V[:, 1]], [tuple(v) for v in F], c(l, p, FS), q, np.c_[V, np.full(n, ch), np.zeros(n)])
+    def box(s, floor=('terrazzo', 'none'), cd=6., wd=10.):
+        s.flat(0., 1, *floor, s.dens); s.flat(s.H, -1, 'ceiling', 'none', cd)
+        for e in range(s.n): s.wch[e] = s.rect((*s.I[e], 0), (*(s.d[e] * s.il[e]), 0), (0, 0, s.H), 'wall', 'f_wall', dens=wd, mb=s.bk, hole=[(a - s.eo[e], c_ - s.eo[e], z0, z1) for q, a, c_, z0, z1 in s.win if q == e])
+        return s
+    P = Hall.P
+def polyhall(b, wi, var):
+    s = PolyHall(b, wi).box(); s.nm = 40; s.name = '로비' if var == 'a' else '라운지'; P = s.poly; r = random.Random(b.id * 7 + wi + ord(var)); cen = np.array(P.representative_point().coords[0]); m0 = [s.pt(e, (a + c_) / 2) for e, a, c_ in s.gates]; mid = np.mean(m0, 0) if P.buffer(-.8).contains(Point(np.mean(m0, 0))) else cen
+    keep = unary_union([Point(q).buffer(1.5) for q in m0] + [LineString([q, mid]).buffer(.95) for q in m0]); used = [keep]
+    if len(m0) > 1 and not P.buffer(-.2).contains(LineString([m0[0], m0[1]])): pass
+    elif len(m0) > 1: keep = keep.union(LineString([m0[0], m0[1]]).buffer(.95)); used = [keep]
+    def fit(nm, x, y, a, gap=.12):
+        q = pbox(nm); B = shapely.affinity.translate(shapely.affinity.rotate(box(*q[:4]), a, origin=(0, 0)), x, y)
+        if not P.buffer(.02).contains(B) or any(B.buffer(gap).intersects(u) for u in used): return False
+        used.append(B); s.P(nm, x, y, a); return True
+    dg = lambda v: float(np.degrees(np.arctan2(v[1], v[0]))) + 90
+    if P.area > 90:                                            # 기둥
+        s.cxy = []
+        for x in np.arange(s.x0 + 3.4, s.x1, 6.8):
+            for y in np.arange(s.y0 + 3.2, s.y1, 6.4):
+                if P.buffer(-2.0).contains(Point(x, y)) and not keep.buffer(.35).contains(Point(x, y)): s.cxy.append((x, y)); used.append(Point(x, y).buffer(.45))
+        for x, y in s.cxy: s.g(lambda g: [g.b((x - .3, y - .3, s.H * k / 5), (x + .3, y + .3, s.H * (k + 1) / 5), 'wall', 'f_wall', 'zZ') for k in range(5)] + [g.b((x - .31, y - .31, 0), (x + .31, y + .31, .1), 'plastic', 'f_base', 'zZ')], True)
+    if var == 'a':                                             # 1층: 안내대
+        e = max(range(s.n), key=lambda q: s.il[q] if q in s.w.jn else 0); [fit('cnt', *s.pt(e, s.eo[e] + s.il[e] * f, 1.35), dg(-s.nn[e]), .5) and s.P('cho', *s.pt(e, s.eo[e] + s.il[e] * f, .55), dg(-s.nn[e]) + 180, 0, False) for f in (.5, .7, .3)[:1]]
+    W_ = (('sofa3', .55), ('benchb', .45), ('sofa2', .55), ('cafe', 1.0)) if var == 'a' else (('cafe', 1.0), ('sofa3', .55), ('rtl', 1.5), ('sofa2', .55)); J_ = (('pb0', .22), ('vend0', .45), ('vend1', .45), ('news', .3), ('pb1', .22), ('bench', .4), ('shelf', .2)) if var == 'a' else (('shelf', .2), ('shelf', .2), ('vend1', .45), ('puri', .3), ('pb1', .22), ('shelf', .2), ('bench', .4))
+    k = r.randint(0, 3)
+    for e in range(s.n):
+        jn = e in s.w.jn; n = max(1, int(s.il[e] / (2.2 if jn else 3.2)))
+        for q in range(n):
+            nm, off = (J_ if jn else W_)[k % (len(J_) if jn else len(W_))]; k += 1; a = s.eo[e] + s.il[e] * (q + .5) / n; x, y = s.pt(e, a, off + .06)
+            if fit(nm, x, y, dg(-s.nn[e])) and nm[:4] == 'sofa': fit('tbl', *s.pt(e, a, off + 1.15), dg(-s.nn[e])) 
+    for i, v in enumerate(s.I):                                # 구석 화분
+        e = s.d[i] - s.d[i - 1]; l = np.hypot(*e); fit(f'pl{i % 3}', *(v + e / l * .85), 0.) if l > .3 and s.d[i - 1] @ s.nn[i] < 0 else None
+    for x in np.arange(s.x0 + 1.5, s.x1, 2.7):                 # 가운데 탁자
+        for y in np.arange(s.y0 + 1.5, s.y1, 2.7): P.buffer(-1.9).contains(Point(x, y)) and fit('cafe', x, y, r.randint(0, 5) * 15, .55)
+    for e in range(s.n):
+        if e in s.w.jn and s.il[e] > 4: [s.P(f'fr{(e + q) % 5}', *s.pt(e, s.eo[e] + s.il[e] * (q + .5) / 3, 0.), dg(-s.nn[e]), 0, False) for q in range(3) if all(abs(s.eo[e] + s.il[e] * (q + .5) / 3 - (a + c_) / 2) > 2.1 for g, a, c_ in s.gates if g == e)]
+    for x in np.arange(s.x0 + 1.2, s.x1, 2.6):
+        for y in np.arange(s.y0 + 1.1, s.y1, 2.4): P.buffer(-.75).contains(Point(x, y)) and all(abs(x - a) > .95 or abs(y - c_) > .5 for a, c_ in getattr(s, 'cxy', [])) and s.lamp(x, y, 1.2, .3)
+    return s
 # ---------------------------------------------------------------- 어느 건물 어느 층에 무엇을
 def kof(b): return 0
 def spec(bs):
@@ -232,6 +287,8 @@ def spec(bs):
         for wi, w in enumerate(b.wings):
             for i, x in enumerate(w.bands):
                 t = f'h{b.id}_{wi}'; F = b.floors
+                if x[0] == 'poly':
+                    for v, kk in (('a', [k for k in F if k == 0]), ('b', [k for k in F if k != 0])): add(f'{t}_{v}', kk, lambda b=b, wi=wi, v=v: polyhall(b, wi, v), b, wi) if kk else None
                 if x[0] == 'open':
                     if b.use == 'lib':
                         big = x[2] - x[1] > 15; V = {k: ('lobby' if k == 0 else ('stack', 'read')[(k + (0 if big else 1)) % 2]) for k in F} if big else {k: ('read' if k % 2 else 'lobby') for k in F}

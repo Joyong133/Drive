@@ -126,6 +126,12 @@ func move_door(F: Dictionary, D: Dictionary):
 			if F.leaf.get(n) != null: F.leaf[n].multimesh.set_instance_transform(L[1], t); if n.ends_with("_p"): F.leaf[n].multimesh.set_instance_custom_data(L[1], Color(1. if D.ty == 3 else 0., 0, 0, 0))
 # ---------------------------------------------------------------- 보이는 것 갱신
 func inside_quad(q, p: Vector2) -> bool:
+	if q.size() != 4:                              # 꺾인 모퉁이 로비
+		var r := false; var j: int = q.size() - 1
+		for i in q.size():
+			if (q[i][1] > p.y) != (q[j][1] > p.y) and p.x < (q[j][0] - q[i][0]) * (p.y - q[i][1]) / (q[j][1] - q[i][1]) + q[i][0]: r = not r
+			j = i
+		return r
 	var s := 0
 	for i in 4:
 		var a := Vector2(q[i][0], q[i][1]); var b := Vector2(q[(i + 1) % 4][0], q[(i + 1) % 4][1]); var c := (b - a).cross(p - a)

@@ -177,6 +177,10 @@ func place(q: Vector2, z: float):                 # 순간이동
 	cab = null; reset(); p = q; foot = z; var a: Array = I.locate(Vector3(q.x, z + .5, -q.y))
 	if a.is_empty(): mode = OUT; b = ""; var g := ground(q, z); foot = g if g > 0. else z
 	else: mode = IN; b = a[0]; k = a[1]; near_walls(p); foot = inz(q)
+	if mode != IN or not cabdoor.is_valid(): return
+	for i in nev:                                  # 문이 열린 승강기 칸 안으로 내려앉았을 때
+		var l := evloc(i, p)
+		if l.y > -.34 and l.y < 1.7 and absf(l.x) < .9 and cabdoor.call(b, i, k): mode = CAB; cab = {b = b, e = i}; cab1(Vector2.ZERO); return
 func save() -> Array: return [mode, b, k, foot, p, cab]
 func restore(s: Array): mode = s[0]; b = s[1]; k = s[2]; foot = s[3]; p = s[4]; cab = s[5]; reset()
 func probe(to: Vector2) -> Array:                 # 곧장 걸어가면 어디까지 가나 -> [위치, 높이]

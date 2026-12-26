@@ -5,6 +5,7 @@ from meshlib import *
 import pickle, sys, random, halls, rooms, kit
 from halls import ceilh, KJ
 from slots import MOD
+from plan import ispol
 from facade import slotmap
 from mats import IDX, PNAME
 from PIL import Image
@@ -38,7 +39,7 @@ class Asm:
     def add(s, nm, M, cu): (s.inst if s.own is None else s.own).setdefault(nm, []).append(np.r_[M, cu])
     own = None
     def run(s):
-        b = s.b; J = dict(row=s.row, floors={}, wings=[[[round(float(v), 2) for v in w.p(*q)] for q in ((0, 0), (w.L, 0), (w.L, w.W), (0, w.W))] for w in b.wings])
+        b = s.b; J = dict(row=s.row, floors={}, wings=[[[round(float(v), 2) for v in q] for q in (w.E if ispol(w) else [w.p(*q) for q in ((0, 0), (w.L, 0), (w.L, w.W), (0, w.W))])] for w in b.wings])
         for k in b.floors: J['floors'][k] = s.floor(k)
         J['stairs'] = [s.stairinfo(*q) for q in b.stairs]; J['evs'] = [s.evinfo(*q) for q in b.evs]; return J
     def cbands(s, w, wi, k):
@@ -71,7 +72,7 @@ class Asm:
         for f in b.fb:
             kd = f.get('kd', {}).get(k)
             if kd is not None: FB.setdefault((f['w'], f['side'], f['band']), []).append((f, kd))
-        used = set()
+        s.op = s.openings(k, FB); used = set()
         def pan(kd, O, X, Yn, cu, zz=None):                     # 안쪽 외벽 판. O: 밖에서 봤을 때 왼쪽 끝, X: 폭 벡터, Yn: 안쪽 단위벡터
             nm = f'{b.style}_{kd}'; nm = nm if nm in KJ else f'{b.style}_win'; bw = KJ[nm]['bw']; s.add('i:' + nm, rowmat(np.r_[O, z if zz is None else zz], np.r_[X, 0] / bw, np.r_[Yn, 0], Z), cu); return bw
         def lmcu(ch, a0, neg, v0, sun, sky, row, nominal, page):
@@ -101,7 +102,17 @@ class Asm:
             s.own = None
             # 빈 공간, 문
             A = lambda xx, yy: w.p(s0 + xx * sx, x[1] + yy * sd) if x[3] < 0 else w.p(s1 - xx * sx, x[2] - yy * sd); q4 = lambda xa, ya, xb, yb: Polygon([A(xa, ya), A(xb, ya), A(xb, yb), A(xa, yb)])
-            if md == 'link1': free.append(q4(.06, -.05, 3.94, J['D'] + .05))
+            if md == 'link1':                                      # 통로: 복도 쪽 이음, 반대쪽은 바깥벽·다른 날개·막힌 벽
+                s.portal(A(.06, 0), A(3.94, 0), oy, -.02, .19); f, kd = bays.get(round(G[j][0], 1), (None, None)); D_ = J['D']; far = x[2] if fs else x[1]; edge = far < .01 or far > w.W - .01; nb2 = i + 1 if x[3] < 0 else i - 1; op = next((q for q in s.op.get((wi, fs), []) if q[3] == 'link' and q[0] > s0 - .1 and q[1] < s1 + .1), None) if edge else None; ends = []
+                if not edge and 0 <= nb2 < len(w.bands) and w.bands[nb2][0] in ('corr', 'hall', 'open'): s.portal(A(3.94, D_), A(.06, D_), -oy, -.02, .32); ends = [q4(.06, -.05, 3.94, D_ + .05)]
+                elif op and f is None:
+                    a, c, dl = op[:3]; nn = w.v if fs else -w.v; P = lambda v: w.p(v, far); s.portal(P(a), P(c), -nn, -max(dl, 0.) * op[4] - .02, .02); ends = [q4(.06, -.05, 3.94, D_), Polygon([P(a) - nn * .4, P(c) - nn * .4, P(c) + nn * .4, P(a) + nn * .4])]; lo, hi = s0 + .06 * sx, s1 - .06 * sx
+                    for v0, v1 in ((lo, a), (c, hi)):               # 짝보다 넓은 만큼은 벽
+                        if v1 - v0 > .015: Q0, Q1 = P(v0) - nn * .02, P(v1) - nn * .02; Hz = ceilh(H); s.cm.face([(*Q0, 0), (*Q1, 0), (*Q1, Hz), (*Q0, Hz)], cc('wall', 'f_wall', 4, s.row), (*-nn, 0), K=(.05, 4., Hz, 2)); s.cm.L[-1][:] = (0, 1.)
+                    s.portal(P(lo), P(hi), -nn, .0, .32)
+                else:
+                    a, c = w.p(s0, far), w.p(s1, far); P0, P1 = (c, a) if fs else (a, c); su, sk = s.fac.at(b, f, k) if f is not None else (0., 0.); used.add(id(f)) if f is not None else None; pan(kd or 'blank', P0, P1 - P0, -w.v if fs else w.v, [8 + 16 * int(np.dot(P1 - P0, w.u) < 0), pack_pw(4., 1.9), 15 + 16 * s.row, pack_sun(su, sk)]); ends = [q4(.06, -.05, 3.94, D_ - .30)]
+                free += ends
             elif m == 'ev1': pass
             else:
                 free.append(q4(.08 / sx, .16, J['W'] - .08 / sx, J['D'] - (.30 if 'bw' in J else 0.) / sd)); 
@@ -116,6 +127,9 @@ class Asm:
                 nL, nW = halls.nookkey(w); v = 'stor' if k < 0 or b.use in ('factory', 'plant') else ('loun', 'offi', 'loun', 'stor')[(b.id + wi + k) % 4]; m = f'n{nL}_{nW}_{v}'; J = IJ[m]; X = np.r_[w.u, 0] * w.L / J['W']; Y = np.r_[w.v, 0] * w.W / J['D']; O = np.r_[w.p(0, 0), z]; rv = s.row; s.own = {}; own = s.own; s.walls4(wi, w, 0., w.W, k, J, FB, used, pan, lmcu, rv, True, 0, free, seg); sun, sky = s.sunavg(wi, 0, k); s.add('m:' + m, rowmat(O, X, Y, np.array([0, 0, Hc / 2.7])), [rv + 16 * s.ws, pack_sun(0, sky), 0, 1]); s.own = None; cnt[0] += 1
                 R['rooms'].append(dict(m=m, g=own, num=0, nm=J['nm'], q=[[round(float(t), 2) for t in P] for P in (w.p(0, 0), w.p(w.L, 0), w.p(w.L, w.W), w.p(0, w.W))], O=[round(float(t), 3) for t in O], X=[round(float(t), 5) for t in X[:2]], Y=[round(float(t), 5) for t in Y[:2]])); free.append(Polygon([w.p(.3, .3), w.p(w.L - .3, .3), w.p(w.L - .3, w.W - .3), w.p(.3, w.W - .3)]))
             for i, x in enumerate(w.bands):
+                if x[0] == 'poly' and (b.id, wi, k) in s.U:                # 꺾인 모퉁이 로비
+                    m = s.U[b.id, wi, k]; J = IJ[m]; s.own = {}; own = s.own; s.wallsp(wi, w, k, J, FB, used, pan, lmcu, s.row, free); X, Y = np.r_[w.u, 0], np.r_[w.v, 0]; O = np.r_[w.p(0, 0), z]; sun, sky = s.sunavg(wi, i, k); s.add('m:' + m, rowmat(O, X, Y, np.array([0, 0, 1.])), [s.row + 16 * s.ws, pack_sun(0, sky), 0, 1]); s.own = None; free.append(Polygon(w.I))
+                    R['halls'].append(dict(m=m, g=own, sky=round(sky, 3), nm=J['nm'], name=J.get('name', ''), O=[round(float(t), 3) for t in O], X=[round(float(t), 5) for t in X[:2]], Y=[round(float(t), 5) for t in Y[:2]], q=[[round(float(t), 2) for t in P] for P in w.E]))
                 if x[0] in ('open', 'hall') and (b.id, wi, k) in s.U:
                     m = s.U[b.id, wi, k]; J = IJ[m]; nf = b.kmax + 1 if x[0] == 'hall' else 1; s.own = {}; own = s.own
                     for q in range(nf): s.walls4(wi, w, x[1], x[2], k + q, J, FB if q == 0 else {key: L for key, L in s.fbk(k + q).items()}, used, pan, lmcu, s.row, False, q, free if q == 0 else [], seg if q == 0 else [], band=i)
@@ -160,27 +174,70 @@ class Asm:
         """네 벽: 외벽 칸은 안쪽 판, 나머지는 민벽(출입구 제외). lev: 바닥에서 몇 층 위인가"""
         b = s.b; H = b.H; L, W = w.L, t1 - t0; zz = b.z0 + k * H; ex = J['ext']; kx, ky = (J['W'] / L, J['D'] / W) if nominal else (1., 1.); nn = [-w.v, w.v, -w.u, w.u]
         for sd in range(4):
+            room = None
             if sd == 0 and t0 > .01 or sd == 1 and t1 < w.W - .01: 
                 nb = band - 1 if sd == 0 else band + 1; o = w.bands[nb]
-                if o[0] == 'room': continue                    # 방 앞벽이 대신한다
+                if o[0] in ('room', 'core') and (o[3] > 0) == (sd == 0): room = nb          # 방 앞벽이 대신한다(통로·빈 칸만 메움)
+                else: room = None
                 if o[0] == 'corr': s.holewall(wi, w, sd, t0 if sd == 0 else t1, k, J, lev, lmcu, row, free, seg); continue
             A = L if sd < 2 else W; ch = J['wch'][sd]; org = ex[0] if sd < 2 else ex[2]; kk = kx if sd < 2 else ky; iv = []; bd = 0 if sd == 0 else len(w.bands) - 1 if sd == 1 else band; P = lambda a: w.p(a, t0) if sd == 0 else w.p(a, t1) if sd == 1 else w.p(0, t0 + a) if sd == 2 else w.p(L, t0 + a); neg = sd in (1, 2)
             for f, kd in FB.get((wi, sd, bd), []):
                 off = t0 if sd > 1 else 0.; a, c = f['a'] - off, f['c'] - off; su, sk = s.fac.at(b, f, k); used.add(id(f)); iv.append((a, c)); a0 = c if neg else a; pan(kd, f['p0'], f['p1'] - f['p0'], -f['n'], lmcu(ch, a0 * kk - org, neg, lev * H if not nominal else 0, su, sk, row, int(nominal), J['page']), zz)
-            if lev == 0:
-                for g, g0, g1 in w.gate:
-                    if g == sd: off = t0 if sd > 1 else 0.; a, c = max(0., g0 - off), min(A, g1 - off); iv.append((a, c)) if c - a > .3 else None; q = [P(a) + nn[sd] * .35, P(c) + nn[sd] * .35, P(c) - nn[sd] * .5, P(a) - nn[sd] * .5]; free.append(Polygon(q)) if c - a > .3 else None; s.jamb(P(a), P(c), nn[sd], sd)
+            if room is not None: iv += [(w.grid[room][q[2]][0] + (.06 if q[4] == 'link1' else 0.), w.grid[room][q[2] + q[3] - 1][1] - (.06 if q[4] == 'link1' else 0.)) for q in b.slots.get(k, []) if q[0] == wi and q[1] == room and q[4] != 'dead']
+            if lev == 0 and room is None:
+                for g0, g1, dl, kd_, me in s.op.get((wi, sd), []):
+                    if kd_ == 'gate': off = t0 if sd > 1 else 0.; a, c = max(0., g0 - off), min(A, g1 - off); iv.append((a, c)) if c - a > .3 else None; q = [P(a) + nn[sd] * .35, P(c) + nn[sd] * .35, P(c) - nn[sd] * .5, P(a) - nn[sd] * .5]; free.append(Polygon(q)) if c - a > .3 else None; s.jamb(P(a), P(c), nn[sd], sd); s.portal(P(a), P(c), nn[sd], 0., dl + .02) if me and dl > .012 else None
             cur = 0.
             for a, c in sorted(iv) + [(A, A)]:
                 if a - cur > .12:
                     n = max(1, round((a - cur) / 4.)); g = np.linspace(cur, a, n + 1)
                     for q in range(n): p0, p1 = (P(g[q + 1]), P(g[q])) if neg else (P(g[q]), P(g[q + 1])); a0 = g[q + 1] if neg else g[q]; pan('blank', p0, p1 - p0, -nn[sd], lmcu(ch, a0 * kk - org, neg, lev * H if not nominal else 0, 0., 0., row, int(nominal), J['page']), zz)
                 cur = max(cur, c)
+    def wallsp(s, wi, w, k, J, FB, used, pan, lmcu, row, free):
+        """다각형 로비의 벽: 변마다 외벽 칸, 개구부, 나머지는 민벽(안쪽 꼭짓점 사이를 빈틈없이)"""
+        for e in range(len(w.E)):
+            o, d, n, _ = w.side(4 + e); P = lambda a: o + d * a; ch = J['wch'][e]; lo = J['eo'][e]; hi = lo + J['il'][e]; iv = []; M = lambda a, su, sk: lmcu(ch, a - lo, 0, 0, su, sk, row, 0, J['page'])
+            for f, kd in FB.get((wi, 4 + e, 0), []): used.add(id(f)); iv.append((f['a'], f['c'])); pan(kd, f['p0'], f['p1'] - f['p0'], -f['n'], M(f['a'], *s.fac.at(s.b, f, k)))
+            for a, c, dl, kd_, me in s.op.get((wi, 4 + e), []): iv.append((a, c)); free.append(Polygon([P(a) + n * .35, P(c) + n * .35, P(c) - n * .5, P(a) - n * .5])); s.jamb(P(a), P(c), n, 4 + e); s.portal(P(a), P(c), n, 0., dl + .02) if me and dl > .012 else None
+            cur = lo
+            for a, c in sorted(iv) + [(hi, hi)]:
+                if a - cur > .015: g = np.linspace(cur, a, max(1, round((a - cur) / 4.)) + 1); [pan('blank', P(x0), P(x1) - P(x0), -n, M(x0, 0., 0.)) for x0, x1 in zip(g[:-1], g[1:])]
+                cur = max(cur, c)
     def jamb(s, a, c, n, sd):
         """개구부 옆면(벽 두께)과 문턱"""
         Hc = ceilh(s.b.H); e = (c - a) / (np.hypot(*(c - a)) + 1e-6); 
         for p, q in ((a, e), (c, -e)): s.cm.face([(*(p + n * .06), 0), (*(p - n * .31), 0), (*(p - n * .31), Hc), (*(p + n * .06), Hc)], cc('wall', 'f_wall', 4, s.row), (*q, 0), K=(.05, 4., Hc, 2)); s.cm.L[-1][:] = (0, 1.)
         m = [(*(a + n * .06), .002), (*(c + n * .06), .002), (*(c - n * .31), .002), (*(a - n * .31), .002)]; s.cm.face(m, cc('metal', 'frame', 4, s.row), (0, 0, 1), K=(.05, 4., Hc, 2)); s.cm.L[-1][:] = (0, 0.); s.cm.face([(x, y, Hc - .002) for x, y, _ in m], cc('wall', 'f_wall', 4, s.row), (0, 0, -1), K=(.05, 4., Hc, 2)); s.cm.L[-1][:] = (0, 0.)
+    def openings(s, k, FB):
+        """날개끼리 맞닿은 개구부를 양쪽이 같은 폭으로 맞춘다. 짝이 없으면 막는다. {(날개, 변): [(a, c, 벽 사이 틈, 종류, 틈을 메우는 쪽)]}"""
+        b = s.b; C = []; out = {}
+        for wi, w in enumerate(b.wings):
+            C += [(wi, g, g0, g1, 'gate') for g, g0, g1 in w.gate]; C += [(wi, 2 + e, x[1] + (.30 if x[1] < .01 else 0.), x[2] - (.30 if x[2] > w.W - .01 else 0.), 'end') for e, t0 in w.endopen for x in w.bands if x[0] == 'corr' and abs(x[1] - t0) < 1e-6]
+            for q, i, j, n, md in b.slots.get(k, []):
+                if q != wi or md != 'link1': continue
+                x = w.bands[i]; far = x[2] if x[3] < 0 else x[1]; G = w.grid[i]; sd = 0 if far < .01 else 1
+                if .01 < far < w.W - .01 or any(abs(f['a'] - G[j][0]) < .06 for f, _ in FB.get((wi, sd, i), [])): continue
+                C.append((wi, sd, G[j][0] + .06, G[j + n - 1][1] - .06, 'link'))
+        def geo(c): w = b.wings[c[0]]; o, d, n, _ = w.side(c[1]); return o, d, n, lambda a: w.at(c[1], a)
+        G_ = [geo(c) for c in C]
+        for x, c in enumerate(C):
+            o, e, n, P = G_[x]; best = None
+            for y, d in enumerate(C):
+                if d[0] == c[0] or np.dot(n, G_[y][2]) > -.8: continue
+                qa, qb = G_[y][3](d[2]), G_[y][3](d[3]); dl = float(np.dot((qa + qb) / 2 - o, n)); a0, a1 = sorted((float(np.dot(qa - o, e)), float(np.dot(qb - o, e)))); lo, hi = max(a0, c[2]), min(a1, c[3])
+                if -3.3 < dl < 1.0 and hi - lo > .75 and (best is None or hi - lo > best[1] - best[0]): best = (lo, hi, dl, c[4], x < y)
+            if best: out.setdefault((c[0], c[1]), []).append(best)
+        return out
+    def endwall(s, w, i, sx, n, ta, tb, tc, p):
+        """복도 끝 막힌 벽(칠 두 색)"""
+        if tb - ta < .03: return
+        Hc = ceilh(s.b.H); P0, P1 = w.p(sx, ta) + n * .02, w.p(sx, tb) + n * .02
+        for z0, z1, pl in ((0, 1.15, 'f_dado'), (1.15, Hc, 'f_wall')): s.cm.face([(*P0, z0), (*P1, z0), (*P1, z1), (*P0, z1)], cc('wall', pl, 4, s.row), (*n, 0), [(ta, z0), (tb, z0), (tb, z1), (ta, z1)], K=(.02, p, Hc, 1)); s.cm.L[-1][:] = [(sx / p, w.st(v[:2])[1] - tc) for v in s.cm.P[-1]]
+    def portal(s, a, c, n, d0, d1):
+        """벽 두께만큼의 이음: 바닥, 천장, 양 옆. a->c 는 여는 폭, n 은 안쪽"""
+        Hc = ceilh(s.b.H); e = (c - a) / (np.hypot(*(c - a)) + 1e-6); K_ = (.05, 4., Hc, 2)
+        for p, q in ((a, e), (c, -e)): s.cm.face([(*(p + n * d0), 0), (*(p + n * d1), 0), (*(p + n * d1), Hc), (*(p + n * d0), Hc)], cc('wall', 'f_wall', 4, s.row), (*q, 0), K=K_); s.cm.L[-1][:] = (0, 1.)
+        m = [a + n * d0, c + n * d0, c + n * d1, a + n * d1]; s.cm.face([(*v, .003) for v in m], cc('vinyl', 'f_corr', 4, s.row), (0, 0, 1), K=K_); s.cm.L[-1][:] = (0, 0.); s.cm.face([(*v, Hc - .003) for v in m], cc('wall', 'f_wall', 4, s.row), (0, 0, -1), K=K_); s.cm.L[-1][:] = (0, 0.)
     def holewall(s, wi, w, sd, t, k, J, lev, lmcu, row, free, seg):
         """체육관 복도와 경기장 사이 벽: 1층은 통로, 위층은 관람 창"""
         b = s.b; H = b.H; Hc = ceilh(H); L = w.L; n = max(2, round(L / 5.)); g = np.linspace(0, L, n + 1); d = w.v * (1 if sd == 0 else -1); zb = b.z0 + k * H - s.z; ch = J['wch'][sd]; ex = J['ext']; top = H if lev < b.kmax else Hc; hs = s.hsky(wi, k - lev)
@@ -228,7 +285,8 @@ class Asm:
                 P = [(*w.p(a, t0), zz), (*w.p(c, t0), zz), (*w.p(c, t1), zz), (*w.p(a, t1), zz)]; cm.face(P, cc(l, pl, 4, row), (0, 0, up), [(a, t0), (c, t0), (c, t1), (a, t1)]); st = np.array([w.st(v[:2]) for v in cm.P[-1]]); cm.L[-1][:] = np.c_[st[:, 0] / p, st[:, 1] - tc]; cm.K[-1][:] = [[s.cwin(w, wi, i, u, k, wh), p, Hc, 4 + round(L) + 256 * ew if up > 0 else 0] for u in st[:, 0]]
         for q in range(int(round(L / p))):                     # 천장등
             c = (q + .5) * p; Q = [(*w.p(c + sx * .6, tc + sy * .15), Hc - .012) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]; cm.face(Q, cc('plastic', 'lampw', 2, row), (0, 0, -1), K=(0, p, Hc, 0)); Q = [(*w.p(c + sx * .625, tc + sy * .175), Hc - .010) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]; cm.face(Q, cc('plastic', 'white', 4, row), (0, 0, -1), K=(.05, p, Hc, 0)); cm.L[-1][:] = (0, .2)
-        s.out['lamps'] += int(round(L / p)); free.append(Polygon([w.p(0, t0), w.p(L, t0), w.p(L, t1), w.p(0, t1)]).buffer(-.0))
+        s.out['lamps'] += int(round(L / p)); en = [0. if gal or next((q for q in s.op.get((wi, 2 + e), []) if q[3] == 'end' and q[0] > t0 - .05 and q[1] < t1 + .05), None) or not any(f['a'] < t1 - .2 and f['c'] > t0 + .2 for f, _ in FB.get((wi, 2 + e, i), [])) else .30 for e in (0, 1)]; ed = [.30 if not gal and t0 < .01 else 0., .30 if not gal and t1 > w.W - .01 else 0.]          # 외벽은 안쪽 면이 .30 m 들어와 있다
+        free.append(Polygon([w.p(en[0], t0 + ed[0]), w.p(L - en[1], t0 + ed[0]), w.p(L - en[1], t1 - ed[1]), w.p(en[0], t1 - ed[1])]))
         # 긴 두 면
         for sd, t, n in ((0, t0, w.v), (1, t1, -w.v)):
             nb = i - 1 if sd == 0 else i + 1; edge = (sd == 0 and t0 < .01) or (sd == 1 and t1 > w.W - .01); iv = []; o = w.bands[nb] if 0 <= nb < len(w.bands) else None
@@ -239,24 +297,24 @@ class Asm:
                 else: s.sidewall(w, 0, L, t, n, 0, Hc); continue
             if edge:
                 for f, kq in FB.get((wi, sd, i), []): iv.append((f['a'], f['c'])); used.add(id(f)); s.canpan(pan, f, kq, w, wi, i, k, p, hw, 0, sd)
-                for g, g0, g1 in w.gate:
-                    if g == sd: iv.append((g0, g1)); free.append(Polygon([w.p(g0, t) - n * .35, w.p(g1, t) - n * .35, w.p(g1, t) + n * .3, w.p(g0, t) + n * .3]))
+                for g0, g1, dl, kd_, me in s.op.get((wi, sd), []):
+                    if kd_ == 'gate': iv.append((g0, g1)); s.portal(w.p(g0, t), w.p(g1, t), -n, -.32, dl + .02 if me and dl > .012 else .01); free.append(Polygon([w.p(g0, t) - n * .35, w.p(g1, t) - n * .35, w.p(g1, t) + n * .45, w.p(g0, t) + n * .45]))
             elif o is not None and o[0] in ('room', 'core'):
                 for q in b.slots.get(k, []):
-                    if q[0] == wi and q[1] == nb and q[4] != 'dead' and ((o[3] > 0) == (sd == 0) or o[0] == 'core' and q[4] == 'link1'): G = w.grid[nb]; iv.append((G[q[2]][0], G[q[2] + q[3] - 1][1]))
+                    if q[0] == wi and q[1] == nb and q[4] != 'dead' and ((o[3] > 0) == (sd == 0) or o[0] == 'core' and q[4] == 'link1'): G = w.grid[nb]; m_ = .06 if q[4] == 'link1' else 0.; iv.append((G[q[2]][0] + m_, G[q[2] + q[3] - 1][1] - m_))
             elif o is not None and o[0] in ('hall', 'open'): 
                 if (b.id, wi, 0) in s.U and k >= 0: continue      # holewall 이 양쪽을 만든다
             cur = 0.
             for a, c in sorted(iv) + [(L, L)]:
-                if a - cur > .04: s.sidewall(w, cur, a, t, n, 0, Hc)
+                if a - cur > .015: s.sidewall(w, cur, a, t + (0. if not edge else .30 if sd == 0 else -.30), n, 0, Hc)          # 외벽 쪽 민벽은 창판 안쪽 면과 나란히
                 cur = max(cur, c)
         # 양 끝
         for e, sx, n in ((0, 0., w.u), (1, L, -w.u)):
-            if (e, hx[1]) in w.endopen: free.append(Polygon([w.p(sx, t0) - n * .45, w.p(sx, t1) - n * .45, w.p(sx, t1) + n * .3, w.p(sx, t0) + n * .3])); continue
+            op = next((q for q in s.op.get((wi, 2 + e), []) if q[3] == 'end' and q[0] > t0 - .05 and q[1] < t1 + .05), None) if not gal else None
+            if op: a, c, dl = op[:3]; free.append(Polygon([w.p(sx, a) - n * .45, w.p(sx, c) - n * .45, w.p(sx, c) + n * .3, w.p(sx, a) + n * .3])); s.endwall(w, i, sx, n, t0, a, tc, p); s.endwall(w, i, sx, n, c, t1, tc, p); s.portal(w.p(sx, a), w.p(sx, c), -n, 0., dl + .02) if op[4] and dl > .012 else None; continue
             q = [(f, kq) for f, kq in FB.get((wi, 2 + e, i), []) if f['a'] < t1 - .2 and f['c'] > t0 + .2]
             if q and not gal: [(used.add(id(f)), s.canpan(pan, f, kq, w, wi, i, k, p, hw, 1, 2 + e)) for f, kq in q]; continue
-            P0, P1 = w.p(sx, t0) + n * .02, w.p(sx, t1) + n * .02
-            for z0, z1, pl in ((0, 1.15, 'f_dado'), (1.15, Hc, 'f_wall')): cm.face([(*P0, z0), (*P1, z0), (*P1, z1), (*P0, z1)], cc('wall', pl, 4, row), (*n, 0), [(t0, z0), (t1, z0), (t1, z1), (t0, z1)], K=(.02, p, Hc, 1)); cm.L[-1][:] = [(sx / p, w.st(v[:2])[1] - tc) for v in cm.P[-1]]
+            s.endwall(w, i, sx, n, t0, t1, tc, p)
     def canpan(s, pan, f, kq, w, wi, i, k, p, hw, ty, sd):
         """해석적 조명을 쓰는 복도 쪽 외벽 판"""
         su, sk = s.fac.at(s.b, f, k); q = w.st(f['p0'])[0] / p; neg = np.dot(f['p1'] - f['p0'], w.u) < 0; ph = q % 1. if ty == 0 else 0.; pan(kq, f['p0'], f['p1'] - f['p0'], -f['n'], [ph + 8 * ty + 16 * int(neg), pack_pw(p, hw), 15 + 16 * s.row, pack_sun(su, sk)])
