@@ -119,3 +119,87 @@ index cd210e8..131ba36 100644
  #else
  	if (alpha < alpha_scissor_threshold) {
  		discard;
+diff --git a/drivers/gles3/storage/texture_storage.cpp b/drivers/gles3/storage/texture_storage.cpp
+index 83f8e89..0b5cd7b 100644
+--- a/drivers/gles3/storage/texture_storage.cpp
++++ b/drivers/gles3/storage/texture_storage.cpp
+@@ -2832,7 +2832,12 @@ void TextureStorage::_clear_render_target(RenderTarget *rt) {
+ 
+ 	// Dispose of the cached fbo's and the allocated textures
+ 	for (KeyValue<uint32_t, RenderTarget::RTOverridden::FBOCacheEntry> &E : rt->overridden.fbo_cache) {
+-		glDeleteTextures(E.value.allocated_textures.size(), E.value.allocated_textures.ptr());
++		for (const GLuint &allocated : E.value.allocated_textures) {
++			// The textures in use right now are released further down.
++			if (allocated != rt->color && allocated != rt->depth) {
++				GLES3::Utilities::get_singleton()->texture_free_data(allocated);
++			}
++		}
+ 		// Don't delete the current FBO, we'll do that a couple lines down.
+ 		if (E.value.fbo != rt->fbo) {
+ 			glDeleteFramebuffers(1, &E.value.fbo);
+@@ -2943,6 +2948,41 @@ Point2i TextureStorage::render_target_get_position(RID p_render_target) const {
+ 	return rt->position;
+ }
+ 
++void TextureStorage::render_targets_forget_texture(RID p_texture) {
++	// p_texture (an image of an XR swapchain) is about to go away. Release the framebuffers that were cached for it,
++	// and the depth buffers that were allocated along with them. Otherwise they pile up each time the swapchain is recreated.
++	Texture *t = texture_owner.get_or_null(p_texture);
++	ERR_FAIL_NULL(t);
++
++	for (const RID &rid : render_target_owner.get_owned_list()) {
++		RenderTarget *rt = render_target_owner.get_or_null(rid);
++		if (rt == nullptr || rt->direct_to_screen || (rt != t->render_target && rt->texture != p_texture && rt->overridden.color != p_texture)) {
++			continue;
++		}
++
++		_clear_render_target(rt);
++		if (rt->texture == p_texture) {
++			// render_target_set_override() made this its own texture: give it an empty one again.
++			Texture empty;
++			empty.active = true;
++			empty.render_target = rt;
++			empty.is_render_target = true;
++			rt->texture = texture_owner.make_rid(empty);
++			t = texture_owner.get_or_null(p_texture);
++		}
++		if (rt->texture.is_valid()) {
++			LocalVector<RID> proxies(t->proxies);
++			for (const RID &proxy : proxies) {
++				texture_proxy_update(proxy, rt->texture);
++			}
++			t = texture_owner.get_or_null(p_texture);
++		}
++	}
++
++	t->render_target = nullptr;
++	t->is_render_target = false;
++}
++
+ void TextureStorage::render_target_set_size(RID p_render_target, int p_width, int p_height, uint32_t p_view_count) {
+ 	RenderTarget *rt = render_target_owner.get_or_null(p_render_target);
+ 	ERR_FAIL_NULL(rt);
+diff --git a/drivers/gles3/storage/texture_storage.h b/drivers/gles3/storage/texture_storage.h
+index 2f98843..1fee218 100644
+--- a/drivers/gles3/storage/texture_storage.h
++++ b/drivers/gles3/storage/texture_storage.h
+@@ -736,6 +736,7 @@ public:
+ 	virtual RID render_target_get_vrs_texture(RID p_render_target) const override { return RID(); }
+ 
+ 	virtual void render_target_set_override(RID p_render_target, RID p_color_texture, RID p_depth_texture, RID p_velocity_texture, RID p_velocity_depth_texture) override;
++	void render_targets_forget_texture(RID p_texture);
+ 	virtual RID render_target_get_override_color(RID p_render_target) const override;
+ 	virtual RID render_target_get_override_depth(RID p_render_target) const override;
+ 	virtual RID render_target_get_override_velocity(RID p_render_target) const override;
+diff --git a/modules/openxr/extensions/platform/openxr_opengl_extension.cpp b/modules/openxr/extensions/platform/openxr_opengl_extension.cpp
+index 27eb512..c173efe 100644
+--- a/modules/openxr/extensions/platform/openxr_opengl_extension.cpp
++++ b/modules/openxr/extensions/platform/openxr_opengl_extension.cpp
+@@ -317,6 +317,7 @@ void OpenXROpenGLExtension::cleanup_swapchain_graphics_data(void **p_swapchain_g
+ 	SwapchainGraphicsData *data = (SwapchainGraphicsData *)*p_swapchain_graphics_data;
+ 
+ 	for (const RID &texture_rid : data->texture_rids) {
++		texture_storage->render_targets_forget_texture(texture_rid);
+ 		texture_storage->texture_free(texture_rid);
+ 	}
+ 	data->texture_rids.clear();

@@ -6,7 +6,7 @@ from common import *
 import bpy, mathutils, mats, trees
 from PIL import Image
 E = f'{WORK}/export'; TX = f'{WORK}/tex'; G = np.array([[1, 0, 0, 0], [0, 0, -1, 0], [0, 1, 0, 0], [0, 0, 0, 1.]]); PAL = np.array(mats.PALETTE + [(1, 1, 1)] * 256)[:256]; M_ = {}; N_ = 1024; CLEAR = False          # CLEAR: 비치는 유리(건물 안을 볼 때)
-TMP = f'{CACHE}/blend'
+TMP = f'{CACHE}/blend'; CARC = [tuple(float(v) for v in q.split(',')) for q in __import__('re').findall(r'vec3\(([^)]+)\)', next(l for l in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../godot/shaders/oprop.gdshaderinc')) if 'CARC[12]' in l).split('=', 1)[1])]          # 앱과 같은 차 색
 def rd(f):
     b = open(f, 'rb').read(); n = int.from_bytes(b[:4], 'little'); h = json.loads(b[4:4 + n]); o = 4 + n; g = lambda k, d, w: np.frombuffer(b, d, count=h['arrays'][k][1] // 4, offset=o + h['arrays'][k][0]).reshape(-1, w); P = g('pos', '<f4', 3); return np.stack([P[:, 0], -P[:, 2], P[:, 1]], 1), g('uv', '<f4', 2), g('col', '<f4', 4), g('idx', '<i4', 3)[:, ::-1]
 def img(nm, data=False):
@@ -15,8 +15,14 @@ def img(nm, data=False):
     if nm in bpy.data.images: return bpy.data.images[nm]
     if not os.path.exists(p): os.makedirs(TMP, exist_ok=True); im = Image.open(f'{TX}/{nm}.png').convert('RGB'); s = min(1, (N_ if not data else N_ // 2) / max(im.size)); im.resize((round(im.width * s), round(im.height * s)), Image.LANCZOS).save(p, quality=84)
     i = bpy.data.images.load(p); i.name = nm; i.colorspace_settings.name = 'Non-Color' if data else 'sRGB'; i.pack(); return i
+def paint():
+    """차 도장: 색은 물체마다(Object Color)"""
+    if 'paint' not in M_:
+        m = bpy.data.materials.new('차 도장'); m.use_nodes = True; t = m.node_tree; b = next(q for q in t.nodes if q.type == 'BSDF_PRINCIPLED'); o = t.nodes.new('ShaderNodeObjectInfo'); t.links.new(o.outputs['Color'], b.inputs['Base Color']); b.inputs['Roughness'].default_value = .32; b.inputs['Metallic'].default_value = .25; b.inputs['Coat Weight'].default_value = .7; b.inputs['Coat Roughness'].default_value = .06; M_['paint'] = m
+    return M_['paint']
 def mat(st, i):
     """질감 재질: 색 x 팔레트, 요철(R,G), 거칠기(B)"""
+    if st == 'interior' and i == 254: return paint()
     k = f'bay_{i:03d}' if st == 'bay' else f'{"dec" if CLEAR else "odec"}_{i - 100:02d}' if st == 'interior' and 100 <= i < 255 else f'{st}_{i:02d}'
     if k in M_: return M_[k]
     nm = mats.SETS[st][i][0] if st in mats.SETS and i < len(mats.SETS[st]) else k; m = bpy.data.materials.new(f'{st} {nm}'); m.use_nodes = True; t = m.node_tree; n = t.nodes; L = t.links; b = next(q for q in n if q.type == 'BSDF_PRINCIPLED'); M_[k] = m
@@ -54,6 +60,7 @@ def inmesh(nm, P, U, C, F, row, H=None):
 def mesh(nm, P, U, C, F, st, leaf=False, tint=None):
     P = np.asarray(P, 'f4'); F = np.asarray(F, np.int32); q = np.round(C * 255).astype(int); fa = q[F]; ly = fa[:, 0, 0]
     if not leaf and st in ('ground', 'facade'): ly = np.where((C[F][:, :, 2].mean(1) > .5) & (ly != 255), fa[:, 0, 1], ly)
+    if not leaf and st == 'interior': ly = np.where(fa[:, 0, 3] == 220, 254, ly)
     ids, mi = np.unique(ly, return_inverse=True); me = bpy.data.meshes.new(nm); me.vertices.add(len(P)); me.vertices.foreach_set('co', P.ravel()); me.loops.add(F.size); me.loops.foreach_set('vertex_index', F.ravel()); me.polygons.add(len(F)); me.polygons.foreach_set('loop_start', np.arange(0, F.size, 3, dtype=np.int32)); me.polygons.foreach_set('material_index', mi.astype(np.int32).ravel())
     if st == 'interior' and not leaf: z = np.array([mats.SIZE['interior'].get(x[0], 1.) for x in mats.SETS['interior']] + [1.] * 300); U = U / z[np.clip(q[:, 0], 0, 299)][:, None]      # 소품 UV 는 미터
     u = me.uv_layers.new(name='UV'); u.data.foreach_set('uv', np.asarray(U, 'f4')[F].ravel())
@@ -81,8 +88,13 @@ def build():
     c = coll('동네'); [put(mesh(os.path.basename(f)[:-4], *rd(f), 'bay' if os.path.basename(f)[1] == 'l' else 'facade'), c) for f in sorted(glob.glob(f'{E}/fac/t*.bin'))]
     c = coll('소품'); PJ = json.load(open(f'{E}/oprop/place.json')); PD = np.fromfile(f'{E}/oprop/place.dat', '<f4').reshape(-1, 16)
     for nm, (a, n) in PJ.items():
-        me = mesh('소품 ' + nm, *rd(f'{E}/oprop/{nm}.bin'), 'interior')
-        for M in mats4(PD[int(a):int(a) + int(n)]): put(me, c, M)
+        D = rd(f'{E}/oprop/{nm}.bin'); R = PD[int(a):int(a) + int(n)]; W = mats4(R)
+        if nm in ('totem', 'plate'):                               # 건물 이름: 인스턴스마다 이름표 칸이 다르다
+            P, U, C, F = D; k = np.round(C[:, 1] * 255) == 7
+            for M, i in zip(W, np.round(R[:, 14]).astype(int)): u, q = U.copy(), C.copy(); j = i % 22; q[k, 0] = (100 + i // 22) / 255.; u[k] = np.c_[(j % 2 + np.clip(U[k, 0], .003, .997)) * .5, 1 - (j // 2 + 1 - np.clip(U[k, 1], .01, .99)) / 11.]; put(mesh(f'소품 {nm} {i}', P, u, q, F, 'interior'), c, M)
+            continue
+        me = mesh('소품 ' + nm, *D, 'interior')
+        for M, r in zip(W, R): o = put(me, c, M); o.color = (*CARC[int(r[14] + .5) % 12], 1) if nm.startswith('car') else (1, 1, 1, 1)
     c = coll('나무'); T = np.load(f'{CACHE}/plants.npz')
     for t, sn in enumerate(trees.SN):
         k = np.nonzero(T['t'] == t)[0]
@@ -139,7 +151,7 @@ def cam(s, nm, p, yaw, pitch=0., lens=18):
 def mapshot(out):
     """앱 지도에 까는 항공사진: 위에서 똑바로 내려다본 직교 그림(1 m = 2 px)"""
     s = bpy.context.scene; d = bpy.data.cameras.new('지도'); d.type = 'ORTHO'; d.ortho_scale = X1 - X0; d.clip_end = 3000; o = bpy.data.objects.new('지도', d); s.collection.objects.link(o); o.location = ((X0 + X1) / 2, (Y0 + Y1) / 2, 900); s.camera = o
-    s.render.resolution_x, s.render.resolution_y = int(X1 - X0) * 2, int(Y1 - Y0) * 2; s.cycles.samples = 16; s.cycles.max_bounces = 3; s.render.filepath = out; s.render.image_settings.file_format = 'PNG'; s.view_settings.exposure = -.35; bpy.ops.render.render(write_still=True); print('지도 사진', out)
+    s.render.resolution_x, s.render.resolution_y = int(X1 - X0) * 2, int(Y1 - Y0) * 2; s.cycles.samples = 16; s.cycles.max_bounces = 3; s.render.filepath = out; s.render.image_settings.file_format = 'PNG'; s.view_settings.exposure = .45; s.render.film_transparent = True; bpy.ops.render.render(write_still=True); print('지도 사진', out)
 if __name__ == '__main__':
     if sys.argv[1:2] == ['map']: build(); mapshot(f'{E}/ui/map_photo.png'); sys.exit()          # blend.py map
     if sys.argv[1:2] == ['inside']:

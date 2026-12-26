@@ -15,7 +15,7 @@ GROUND = [
  ('grass_dry',    'grass_ground',          2.6, dict(tint=(.125,.128,.062), sat=.9, rough=(.85,1.))),
  ('forest',       'forest_leaves_02',      2.6, dict(tint=(.105,.078,.042), sat=.75, rough=(.85,1.))),
  ('dirt',         'park_dirt',             2.4, dict(tint=(.17,.125,.08), sat=.7, rough=(.85,1.))),
- ('turf',         'leafy_grass',           1.2, dict(tint=(.052,.105,.042), sat=.35, con=.6, rough=(.75,.95))),
+ ('turf',         'leafy_grass',           1.2, dict(tint=(.063,.101,.036), sat=.35, con=.6, rough=(.75,.95))),
  ('track',        'rubberized_track',      2.0, dict(tint=(.26,.062,.04), rough=(.75,.95))),
  ('concrete',     'granular_concrete',     2.0, dict(tint=(.33,.32,.30), sat=.7, rough=(.7,.95))),
  ('stonewall',    'japanese_stone_wall',   2.6, dict(tint=(.27,.26,.24), sat=.9, rough=(.7,.95))),

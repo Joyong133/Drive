@@ -24,6 +24,7 @@ def ok(P, kinds=None, frac=.985):
 def rect(x, y, a, hx, hy, ox=0., oy=0.): c, s = np.cos(a), np.sin(a); return Polygon([(x + c * u - s * v, y + s * u + c * v) for u, v in ((ox - hx, oy - hy), (ox + hx, oy - hy), (ox + hx, oy + hy), (ox - hx, oy + hy))])
 face = lambda f: float(np.arctan2(f[0], -f[1]))                 # 앞(-y)이 f 를 보는 회전
 PLC = {}
+WALLS = L['wings'].buffer(1.7); shapely.prepare(WALLS)
 def put(nm, x, y, a, half=None, kinds=None, z=None, c2=0., tilt=False, force=False, sc=1., pad=.05, off=(0., 0.), frac=.985):
     """half: 바닥 반크기(차지 검사). tilt: 바닥 기울기를 따름(차)"""
     if half is not None:
@@ -44,7 +45,8 @@ class Drape:
         g = pickle.load(open(f'{CACHE}/ground.pkl', 'rb')); P, l = [], []
         for d in g['ch'].values(): P.append(d['pos'][d['idx']]); l.append(np.round(d['col'][d['idx'][:, 0], 0] * 255).astype(int))
         T = np.concatenate(P); s.l = np.concatenate(l); n = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]); k = n[:, 2] > 1e-5; T, n, s.l = T[k], n[k], s.l[k]; s.n = n / np.linalg.norm(n, axis=1)[:, None]; s.p = T[:, 0]; s.g = shapely.polygons(T[:, :, :2]); s.t = STRtree(s.g); s.Q = []
-    def add(s, q, col, uv=None, lay=ROADL): s.Q.append((np.asarray(q, float), col, uv, lay))
+    def add(s, q, col, uv=None, lay=ROADL):
+        if uv is None or not WALLS.intersects(Polygon(q)): s.Q.append((np.asarray(q, float), col, uv, lay))          # 글자·화살표가 벽에 걸리면 통째로 뺀다
     def build(s):
         S = shapely.polygons([shapely.linearrings(q) for q, *_ in s.Q]); a, b = s.t.query(S, predicate='intersects'); ls = [set(x[3]) for x in s.Q]; k = np.array([s.l[j] in ls[i] for i, j in zip(a, b)]); a, b = a[k], b[k]; X = shapely.intersection(S[a], s.g[b]); X = X; mb = {}; cnt = 0
         for i, j, g in zip(a, b, X):
@@ -83,11 +85,12 @@ def marks(dr):
                 for i in range(13):
                     for j in range(2): c = e + d * s * (.45 + j * .3) + p * (-1.95 + i * .3); dr.add([c - (d + p) * .148, c + (d - p) * .148, c + (d + p) * .148, c - (d - p) * .148], DC(3), cellm(512, 768, 768, 1024), PAVL)
     cut = unary_union(J + [LineString([a, b]).buffer(5.2, cap_style=2) for a, b, *_ in XW])
+    tight = L['wings'].buffer(2.4)
     for i, (g, c, sc, w, f, n) in enumerate(segs):
         if w < 5.5: continue
         m = g.difference(cut); inn = C.buffer(6).contains(g.interpolate(.5, normalized=True))
         if w > 9: [strip(dr, o, .12, YE) for s in (-1, 1) for o in [g.parallel_offset(.14, 'left' if s > 0 else 'right').difference(cut)]]; [strip(dr, g.parallel_offset(w / 2 - .45, s).difference(cut), .14, WH) for s in ('left', 'right')]
-        else: strip(dr, m, .13, YE, dash=None if inn else 3.)
+        else: strip(dr, unary_union([q for q in lines(m.difference(tight)) if q.length > 5]), .13, YE, dash=None if inn else 3.)          # 벽에 바짝 붙은 좁은 길에는 가운데선이 없다(현관 계단으로 들어가지 않게)
         if w > 11: [strip(dr, g.parallel_offset(w / 4, s).difference(cut), .12, WH, dash=3.) for s in ('left', 'right')]
         for l in lines(m):                                    # 맨홀, 과속방지턱, 방향 화살표
             for s in np.arange(rs.uniform(6, 20), l.length - 3, 31.):
@@ -140,11 +143,14 @@ def fields(dr):
     for g, p in L['pitch']:
         c, u, v, Lu, Lv = obb(g); A = g.area; au = float(np.arctan2(u[1], u[0]))
         if A > 10000:
-            a, b = min(52.5, Lu / 2 - 4), min(34, Lv / 2 - 4); q = lambda x, y: c + u * x + v * y; ln([q(-a, -b), q(a, -b), q(a, b), q(-a, b), q(-a, -b)]); ln([q(0, -b), q(0, b)]); ln(arc(c, u, v, 9.15, 0, 2 * np.pi, 41))
+            a, b = min(52.5, Lu / 2 - 4), min(34, Lv / 2 - 2.5); q = lambda x, y: c + u * x + v * y; ln([q(-a, -b), q(a, -b), q(a, b), q(-a, b), q(-a, -b)]); ln([q(0, -b), q(0, b)]); ln(arc(c, u, v, 9.15, 0, 2 * np.pi, 41))
             for s in (-1, 1):
                 for w2, d2 in ((20.15, 16.5), (9.16, 5.5)): ln([q(s * a, -w2), q(s * (a - d2), -w2), q(s * (a - d2), w2), q(s * a, w2)])
                 ln(arc(q(s * (a - 11), 0), -u * s, v, 9.15, -.925, .925, 14)); x, y = q(s * a, 0); f = face(-u * s); put('goal', x, y, f, (3.7, 1.0), force=True, off=(0, .9)); put('goaln', x, y, f)
-            for k in range(8): strip(dr, g.buffer(.6 + k * 1.22).boundary.intersection(R['track'].buffer(-.2)), .05, WH, 4., None, TF)
+            import stad as ST; F = L['stadf']
+            for k in range(ST.NL + 1): strip(dr, ST.oval(F, ST.RI + .06 + k * (ST.LANE - .02)).boundary, .05, WH, 2., None, TF)
+            ln([ST.at(F, -ST.HS, ST.RI), ST.at(F, -ST.HS, ST.RO)], WH, .10); [ln([ST.at(F, sa * (ST.HS - 6), sb * ST.RI), ST.at(F, sa * (ST.HS - 6), sb * ST.RO)], YE, .06) for sa in (-1, 1) for sb in (-1, 1)]          # 결승선, 이어달리기 구간
+            z = pickle.load(open(f'{CACHE}/ground.pkl', 'rb'))['stand']['z']; put('stroof', *ST.at(F, 0, ST.VB), face(-F[2]), z=z); put('sboard', *ST.at(F, ST.HS + ST.RO + 7.5, -14), face(-F[1]), (4.3, .4), force=True)
             for sx in (-1, 1):
                 for sy in (-1, 1): x, y = q(sx * (Lu / 2 + 5), sy * (Lv / 2 + 12)); put('floodl', x, y, face(c - np.array([x, y])), (.5, .5))
         elif A > 3000:

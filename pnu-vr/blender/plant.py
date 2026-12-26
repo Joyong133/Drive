@@ -65,6 +65,9 @@ def clear():
     L = layout.get(); infill_ = __import__('infill'); infill_.wild(L); R = L['regions']; z = np.load(f'{CACHE}/plants.npz'); t, P, s, a = z['t'].copy(), z['p'].copy(), z['s'].copy(), z['a'].copy(); J = json.load(open(f'{WORK}/export/tree/tree.json'))['info']; n0 = len(t); keep = np.ones(n0, bool); bs = pickle.load(open(f'{CACHE}/bld.pkl', 'rb'))
     foot = [(g, w) for g, c, sc, w, fl, n in L['segs'] if c not in layout.CAR and c != 'steps' and sc != 'crosswalk']; FL = [q for g, _ in foot for q in lines(g)]; FW = [w for g, w in foot for _ in lines(g)]; tr = STRtree(FL); allw = unary_union([g for g, c, sc, w, fl, n in L['segs']]); shapely.prepare(allw)
     ok = prep(unary_union([R[k] for k in ('walk', 'pave', 'apron', 'grass2', 'grass', 'block', 'forest')]).difference(R['road'].buffer(.45)).difference(unary_union([b.poly for b in bs.values()] + [g for g, p in load('building') if g.intersects(L['D'])]).buffer(1.6)).difference(unary_union([ln.buffer(w / 2 + .8) for ln, w in L['steps']])))
+    if L.get('stadf'):                                      # 대운동장 관람석 뒤 나무 줄(이미 있으면 그대로)
+        import stad as ST; q = np.array([ST.at(L['stadf'], *v) for v in ST.trees()]); d = min(np.hypot(*(P[:, :2] - v).T).min() for v in q)
+        if d > 3: r = np.random.RandomState(5); k = np.array([SN.index(n) for n in ('zelkova1', 'zelkova2', 'cherry2')])[r.randint(0, 3, len(q))]; t = np.r_[t, k]; P = np.r_[P, np.c_[q, 0 * q[:, 0]]]; s = np.r_[s, r.uniform(.8, 1.02, len(q))]; a = np.r_[a, r.uniform(0, 6.28, len(q))]; n0 = len(t); keep = np.ones(n0, bool); print('대운동장 나무', len(q))
     small = np.array([k.startswith(('hedge', 'shrub')) for k in SN])[t]; mv = rm = sw = 0
     for i in np.nonzero(~small)[0]:
         x, y = P[i, :2]; q = shapely.Point(x, y); j = tr.query(q, predicate='dwithin', distance=1.05)

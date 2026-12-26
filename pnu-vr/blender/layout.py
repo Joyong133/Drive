@@ -1,7 +1,7 @@
 """캠퍼스 바닥을 재질별 2D 구획으로 분할한다 (실측 도로/보도/녹지/건물)."""
 from common import *
 from terrain import road_width, usable, height, under
-import pickle
+import pickle, stad as ST
 CAMPUS = None
 def campus():
     global CAMPUS
@@ -61,6 +61,9 @@ def build():
     P = unary_union([g for g, _ in pitch]) if pitch else Polygon()
     stad = unary_union([g for g, p in lu if p.get('class') == 'stadium' and g.intersects(D)])
     plaza = unary_union([g for g, p in lu if p.get('class') == 'pedestrian' and g.intersects(D)])
+    big = next((g for g, _ in pitch if g.area > 10000 and stad.intersects(g)), None); SF = None; inn = trk = spav = sgr = Polygon()          # 대운동장: 잔디 도형 = 트랙 바깥선
+    if big is not None: SF = ST.frame(big); inn, trk, spav, sgr = ST.regions(SF, stad); pitch = [(inn if g is big else g, p) for g, p in pitch]; P = unary_union([g for g, _ in pitch])
+    wall = unary_union([g for i, (g, p) in enumerate(load('building')) if i in BT]).buffer(1.6, join_style=2); R = clean(R.difference(R.intersection(wall).buffer(-.3).buffer(.3, join_style=2)).buffer(-.4).buffer(.4, join_style=2))          # 찻길이 건물 벽에 바로 붙은 곳: 벽을 따라 보도 한 줄
     S = unary_union([g.buffer(w / 2, cap_style=2) for g, w in steps])
     W = clean(close(unary_union(walk + [plaza]), .8))
     PT = clean(unary_union(path))
@@ -80,14 +83,14 @@ def build():
     take('road', R)
     take('water', water)
     take('walk', W)
-    take('track', stad)
+    take('track', trk if SF else stad)
     take('path', PT)
     # 건물 둘레 4 m 는 보도블록 마당, 나머지는 녹지/숲
     apron = unary_union([g for g, p in bl if g.intersects(C)]).buffer(4.2, join_style=2).buffer(1.5).buffer(-1.5)
     G = grass.union(parkg)
-    take('forest', forest.difference(apron.buffer(-2.5)).difference(grass.buffer(-.1)))
-    take('grass', G.difference(apron.buffer(-3.0)))
-    take('apron', apron.intersection(C))
+    take('forest', forest.difference(apron.buffer(-2.5)).difference(grass.buffer(-.1)).difference(stad if SF else Polygon()))
+    take('grass', G.difference(apron.buffer(-3.0)).difference(spav).union(sgr))
+    take('apron', apron.intersection(C).union(spav))
     rest = A
     # 도로와 도로 사이 좁은 자투리는 포장, 넓은 곳은 잔디/숲
     core = rest.buffer(-2.2).buffer(2.4).intersection(rest)
@@ -96,7 +99,7 @@ def build():
     take('block', outC)                    # 캠퍼스 밖 도시 블록(콘크리트 마당)
     take('pave', A)
     info = dict(D=D, C=C, regions=out, cross=cross, bridge=bridge, steps=steps, slots=slots, pitch=pitch, stream=stream, park=park, tun=tun, ramps=rp,
-                segs=[(g, p['class'], p.get('subclass'), road_width(p), sorted(flags(p)), name(p)) for g, p in segs if not under(g, p)], stad=stad)
+                segs=[(g, p['class'], p.get('subclass'), road_width(p), sorted(flags(p)), name(p)) for g, p in segs if not under(g, p)], stad=stad, stadf=SF)
     pickle.dump(info, open(f'{CACHE}/layout.pkl', 'wb')); return info
 def get(): return pickle.load(open(f'{CACHE}/layout.pkl', 'rb'))
 COL = dict(steps='#c0f', ramp='#222', pitch='#3a7', road='#555', water='#38f', walk='#c9b48a', track='#b54', path='#a86', forest='#274', grass='#7b5', apron='#cbb', grass2='#9c6', block='#ddd', pave='#bba')

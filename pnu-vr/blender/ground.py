@@ -473,7 +473,20 @@ def underpass(L, met):
     F = unary_union([U.buffer(-.30, join_style=2)] + [LineString([c - d * 1.5, c + d * 1.7]).buffer(RW - .30, cap_style=2) for c, d, _ in port]); f = triangle.triangulate(dict(vertices=np.array(F.simplify(.02).exterior.coords)[:-1], segments=np.array([(i, (i + 1) % (len(F.simplify(.02).exterior.coords) - 1)) for i in range(len(F.simplify(.02).exterior.coords) - 1)])), 'pq20a4Q'); v = f['vertices']; zf = zt(v)
     for (c, d, z), P in zip(port, L['ramps']): k = (v - c) @ d > 0; k &= np.hypot(*(v - c).T) < 6; n = len(P); s = np.arange(n, dtype=float); e = np.clip(1 - (s - .5) / (n - 2.5), 0, 1); e = np.convolve(np.pad(e, 3, 'edge'), np.ones(7) / 7, 'valid'); zf[k] = np.interp((v[k] - c) @ d, s, height(*P.T) - RD * e)
     print('지하차도', len(port), '입구', [round(float(z), 1) for *_, z in port], '갈림길', round(zj, 1), '삼각형', mb.tris, tn.tris, '덮인 흙 최소', round(float((height(*lamp.T) - zt(lamp) - TH).min()), 2)); return dict(pos=np.c_[v, zf], idx=f['triangles'], port=[(c.tolist(), d.tolist(), float(z)) for c, d, z in port], rails=rails, walls=[tuple(map(float, q)) for q in wl], posts=[tuple(map(float, q)) for q in posts], lines=[(np.array(l.coords)[:, :2].tolist(), a, b) for l, a, b in lines_])
+def stands(L, met):
+    """대운동장 관람석: 콘크리트 단, 색칠한 앉는 줄, 통로 계단, 맨 위 통로와 난간. 지붕은 소품(stroof)"""
+    if not L.get('stadf'): return
+    import stad as S; c, u, v = L['stadf']; mb = met.setdefault('ramps', MB()); mx = met.setdefault('rampx', MB()); M = np.eye(4); M[:2, 0] = u; M[:2, 1] = v; M[:2, 3] = c; CO = col('concrete'); us = 1 / 2.4; SE = (G['concrete'] / 255., G['concrete'] / 255., 0, PNAME['bluegrey'] / 255.); YE = (G['concrete'] / 255., G['concrete'] / 255., 0, PNAME['yellow'] / 255.)
+    h = height(*np.array([S.at(L['stadf'], a, b) for a in np.linspace(-S.SL, S.SL, 17) for b in np.linspace(S.V0 - .5, S.VB, 4)]).T); zb = float(h.max()) + OFF['apron']; lo = float(h.min()) - .5; top = zb + S.ROWS * S.RS
+    for i in range(S.ROWS):
+        b, z0, z1 = S.V0 + i * S.TR, zb + i * S.RS, zb + (i + 1) * S.RS; e = S.VB if i == S.ROWS - 1 else b + S.TR
+        mb.box((-S.SL, b, lo if i == 0 else z0 - .01), (S.SL, e, z1), CO, 'xXYz', us, M=M); [mb.box((-S.SL, b, lo), (S.SL, e, z1), CO, 'yYzZ' + ('X' if s else 'x'), us, M=M) for s in (0, 1)]
+        for a0, a1 in zip((-S.SL + .3, *[a + .75 for a in S.AISLE]), (*[a - .75 for a in S.AISLE], S.SL - .3)): mb.box((a0, b + .06, z1), (a1, b + .42, z1 + .035), SE, 'z', us, M=M)          # 앉는 줄
+        for a in S.AISLE: mb.box((a - .6, b - .42, z0 - (.3 if i == 0 else 0)), (a + .6, b, z0 + S.RS / 2), CO, 'zY', us, M=M); [mb.box((a - .6, b - .42 * k - .001, z - .03), (a + .6, b - .42 * k + .05, z + .003), YE, 'zY', us, M=M) for k, z in ((1, z0 + S.RS / 2), (0, z1))]          # 통로: 반 단씩, 노란 코
+    mb.box((-S.SL, S.V0, lo), (S.SL, S.VB, top), CO, 'xXyzZ', us, M=M); Q = lambda a, b, z: xf(M, np.array([[a, b, z]]))[0]
+    for s in (-1, 1): x = s * (S.SL - .1); rail(mx, [Q(x, S.V0 + .1, zb + S.RS), Q(x, S.V0 + (S.ROWS - 1) * S.TR + .1, top), Q(x, S.VB - .12, top)], 1.05)
+    rail(mx, [Q(-S.SL + .1, S.VB - .12, top), Q(S.SL - .1, S.VB - .12, top)], 1.05, post=2.); L['stand'] = dict(z=top, zb=zb); print('관람석 높이', round(zb, 2), '->', round(top, 2))
 if __name__ == '__main__':
-    import time; t = time.time(); L, ch, _ = build(); met = {}; st = stairs(ch, L, met); br = bridges(L, met); un = underpass(L, met)
+    import time; t = time.time(); L, ch, _ = build(); met = {}; st = stairs(ch, L, met); br = bridges(L, met); un = underpass(L, met); stands(L, met)
     print('chunks', len(ch), 'tris', sum(m.tris for m in ch.values()), {k: m.tris for k, m in met.items()}, 'stairs', len(st), [(b['name'], len(b['pts'])) for b in br], round(time.time() - t, 1), 's')
-    pickle.dump(dict(ch={k: weld(m.arrays()) for k, m in ch.items()}, met={k: weld(m.arrays()) for k, m in met.items()}, stairs=st, bridges=br, under=un, far=L['far']), open(f'{CACHE}/ground.pkl', 'wb'))
+    pickle.dump(dict(ch={k: weld(m.arrays()) for k, m in ch.items()}, met={k: weld(m.arrays()) for k, m in met.items()}, stairs=st, bridges=br, under=un, far=L['far'], stand=L.get('stand')), open(f'{CACHE}/ground.pkl', 'wb'))

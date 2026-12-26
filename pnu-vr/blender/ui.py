@@ -16,7 +16,8 @@ def draw():
         for p in polys(g): q.polygon(pt(p.exterior.coords), fill=255); [q.polygon(pt(r.coords), fill=0) for r in p.interiors]
         (to or im).paste(c, (0, 0), m)
     f = f'{O}/map_photo.png'; photo = os.path.exists(f)
-    if photo: im = Image.open(f).convert('RGB').resize((W * S, H * S), Image.LANCZOS); d = ImageDraw.Draw(im)
+    if photo:                                                      # 캠퍼스 밖은 남색, 나무 그늘은 조금 밝게
+        p = Image.open(f).convert('RGBA').resize((W * S, H * S), Image.LANCZOS); a = np.asarray(p, 'f4') / 255; k = a[..., 3:]; c = np.clip(a[..., :3] / np.maximum(k, .02), 0, 1) ** .82 * [1.04, 1.03, .97]; c = np.clip(c + (c - c.mean(2, keepdims=True)) * .12, 0, 1); im = Image.fromarray(((c * k + np.array([.10, .14, .20]) * (1 - k)) * 255 + .5).astype('u1')); d = ImageDraw.Draw(im)
     else:
         for k, c in (('forest', (52, 84, 58)), ('grass', (84, 122, 74)), ('grass2', (84, 122, 74)), ('apron', (118, 122, 116)), ('block', (92, 98, 98)), ('pave', (150, 146, 136)), ('water', (58, 104, 132)), ('track', (158, 82, 62)), ('pitch', (70, 120, 72)), ('walk', (160, 156, 146)), ('path', (150, 138, 116)), ('steps', (172, 166, 152)), ('road', (104, 108, 114))):
             if k in R: fill(R[k], c)

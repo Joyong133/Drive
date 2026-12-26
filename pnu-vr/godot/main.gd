@@ -1,7 +1,7 @@
 extends Node3D
 ## 시작: XR 켜기 -> 불러오기 화면 -> 월드 조립(짧은 단계로) -> 셰이더 예열 -> 정문에서 시작
 const World = preload("res://scripts/world.gd"); const Walk = preload("res://scripts/walk.gd"); const Stream = preload("res://scripts/stream.gd"); const Sfx = preload("res://scripts/sfx.gd"); const Player = preload("res://scripts/player.gd")
-var W; var w; var S; var sfx; var P; var xr; var live := false; var ready_done := false; var o0: XROrigin3D; var c0: XRCamera3D; var L: Node3D; var bar: MeshInstance3D; var env0: WorldEnvironment; var msg: Label3D; var ql := 1.; var lv := 0; var rs := 1.; var n := 0; var slow := 0; var hold := 6.; signal booted
+var W; var w; var S; var sfx; var P; var xr; var live := false; var ready_done := false; var o0: XROrigin3D; var c0: XRCamera3D; var L: Node3D; var bar: MeshInstance3D; var env0: WorldEnvironment; var msg: Label3D; var ql := 1.; var lv := 0; var rs := 1.; var n := 0; var slow := 0; var hold := 6.; var back := 40.; signal booted
 func _ready():
 	xr = XRServer.find_interface("OpenXR"); live = xr != null and xr.is_initialized(); Engine.physics_ticks_per_second = 10; loading()
 	if live: get_viewport().use_xr = true; DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED); xr.session_begun.connect(begun)
@@ -50,7 +50,7 @@ func _process(dt: float):
 		if live and c0 and is_instance_valid(L): var f := -c0.global_basis.z; f.y = 0.; f = f.normalized() if f.length() > .3 else Vector3.FORWARD; var to := c0.global_position + f * 2.4; L.position = L.position.lerp(to, 1. - exp(-dt * 3.)); L.look_at(L.position * 2. - Vector3(c0.global_position.x, L.position.y, c0.global_position.z))
 		return
 	dt = minf(dt, .06); P.tick(dt); S.look = P.fwd2(); S.tick(P.cam.global_position, dt); sfx.mix(1. if w.mode != w.OUT else .8 if w.low else 0., dt); quality(dt)
-const LV := [[1., 1.], [.85, 1.], [.7, .9], [.55, .8], [.45, .72]]      # [보이는 거리, 화면 해상도 배율]
+const LV := [[1., 1.], [.85, 1.], [.7, .9], [.55, .8], [.45, .7]]       # [보이는 거리, 화면 해상도 배율]
 func quality(dt: float):                          # 자동: 프레임이 자꾸 밀리면 한 단계씩 낮추고, 오래 괜찮으면 되돌린다. 높음: 해상도를 더 올린다
 	var r := 1.2 if P.opt.q == 1 else .8; ql = 1. if P.opt.q == 1 else .55
 	if P.opt.q == 0:
@@ -58,8 +58,8 @@ func quality(dt: float):                          # 자동: 프레임이 자꾸 
 			n += 1; hold -= dt
 			if dt > .0205: slow += 1
 			if n >= 144:
-				if slow > 20 and lv < LV.size() - 1 and hold <= 0.: lv += 1; hold = 4.
-				elif slow < 2 and lv > 0 and hold < -40.: lv -= 1; hold = 4.
+				if slow > 20 and lv < LV.size() - 1 and hold <= 0.: lv += 1; hold = 4.; back = minf(back * 1.6, 600.)      # 되돌렸다가 또 밀리면 점점 더 오래 기다린다
+				elif slow < 2 and lv > 0 and hold < -back: lv -= 1; hold = 4.
 				n = 0; slow = 0
 		ql = LV[lv][0]; r = LV[lv][1]
 	if live and absf(r - rs) > .01: rs = r; xr.render_target_size_multiplier = r
