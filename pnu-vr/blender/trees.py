@@ -19,7 +19,7 @@ LEAF = dict(   # 이름: (모양, 잎 길이(텍스처 폭 대비), 색들(선�
  cherry=('ovate', .068, [C(.075,.155,.030), C(.10,.19,.038), C(.055,.125,.026), C(.16,.21,.05)], C(.10,.06,.045), 'twig', 560),
  ginkgo=('ginkgo', .062, [C(.125,.215,.035), C(.16,.25,.045), C(.10,.18,.03)], C(.20,.15,.10), 'spur', 560),
  zelkova=('zelkova', .056, [C(.060,.135,.028), C(.085,.17,.034), C(.045,.105,.024)], C(.13,.09,.065), 'twig', 760),
- pine=('needle', .16, [C(.035,.075,.026), C(.05,.10,.030), C(.028,.062,.024)], C(.16,.085,.05), 'tuft', 34),
+ pine=('needle', .105, [C(.045,.095,.032), C(.062,.12,.036), C(.034,.074,.028)], C(.060,.050,.030), 'tuft', 30),
  cedar=('needle', .055, [C(.045,.088,.052), C(.06,.11,.062), C(.035,.072,.044)], C(.13,.09,.07), 'spray', 260),
  meta=('narrow', .070, [C(.075,.165,.040), C(.10,.20,.048), C(.06,.135,.034)], C(.16,.09,.06), 'feather', 26),
  maple=('palm', .078, [C(.10,.17,.034), C(.075,.14,.030), C(.15,.19,.04)], C(.13,.08,.06), 'twig', 420),
@@ -27,6 +27,8 @@ LEAF = dict(   # 이름: (모양, 잎 길이(텍스처 폭 대비), 색들(선�
  bamboo=('bamboo', .15, [C(.085,.165,.034), C(.12,.20,.042), C(.065,.13,.03)], C(.13,.19,.05), 'twig', 260),
  mapler=('palm', .078, [C(.22,.035,.022), C(.30,.05,.026), C(.15,.028,.02)], C(.12,.06,.05), 'twig', 420))
 LN = list(LEAF)
+def nat(c): r, g, b = c; return C(.58 * r + .26 * g, .82 * g, b + .06 * g)     # 실측 잎 반사율에 맞춘 채도
+LEAF = {k: (v[0], v[1] * (.84 if v[4] in ('twig', 'spur') else 1), [nat(c) if k != 'mapler' else c * .85 for c in v[2]], v[3], v[4], int(v[5] * (1.45 if v[4] in ('twig', 'spur') else 1))) for k, v in LEAF.items()}
 def paint(nm, N=512, SS=4, seed=0):
     sh, ln, cols, tw, mode, cnt = LEAF[nm]; r = np.random.RandomState(seed + 17 * LN.index(nm)); M = N * SS; A = np.zeros((M, M, 3), 'f4'); al = np.zeros((M, M), 'u1'); items = []
     P = lambda p: (np.array([p[0] * M, (1 - p[1]) * M]) * 16).astype(int)
@@ -47,17 +49,25 @@ def paint(nm, N=512, SS=4, seed=0):
             a, b, a2, z, lv = segs[r.choice(len(segs), p=W)]; p = a + (b - a) * r.rand(); s = r.choice([-1, 1]); leaf(p, a2 + s * r.uniform(.4, 1.5) + r.normal(0, .3), ln * r.uniform(.7, 1.25), z + r.normal(0, .5))
         if mode == 'dense':
             for k in range(cnt): a = r.rand() * 2 * np.pi; q = np.sqrt(r.rand()) * .44; leaf(C(.5 + np.cos(a) * q, .5 + np.sin(a) * q), r.rand() * 6.3, ln * r.uniform(.7, 1.3), r.normal(0, 1))
-    elif mode == 'tuft':                                      # 소나무: 가지 끝 바늘 다발
-        for k in range(cnt):
-            a = r.uniform(-1.25, 1.25); q = r.uniform(.12, .74); p = C(.5 + np.sin(a) * q * .62, .06 + np.cos(a) * q); z = r.normal(0, .6); twig(C(.5, .03) + (p - C(.5, .03)) * .35, p, .005, z - .3)
-            for j in range(95): t = r.uniform(0, 1); leaf(p - C(np.sin(a), np.cos(a)) * .07 * t, a + r.normal(0, .95), ln * r.uniform(.6, 1.1), z + r.normal(0, .2), sq=.022)
-    elif mode == 'spray':                                     # 개잎갈나무: 늘어진 잔가지
-        for k in range(24):
-            y = .05 + .035 * k; s = 1 if k % 2 else -1; L = .47 * (1 - (k / 26) ** 1.6) + .05; z = r.normal(0, .5); a = C(.5, y); 
-            twig(C(.5, y - .04), C(.5, y + .02), .008, -.5); m = 12; q = a; an = s * 1.25
+    elif mode == 'tuft':                                      # 소나무: 갈라진 가지 끝마다 바늘 다발, 다발 사이는 비움
+        T_ = []
+        for k in range(400):
+            a = r.uniform(-1.15, 1.15); q = r.uniform(.20, .80) ** .8; p = C(.5 + np.sin(a) * q * .60, .05 + np.cos(a) * q * .98)
+            if .07 < p[0] < .93 and p[1] < .90 and all(np.hypot(*(p - o)) > .118 for o, _ in T_): T_.append((p, a))
+            if len(T_) >= cnt: break
+        for p, a in T_:
+            z = r.normal(0, .6) + (p[1] - .5) * .8; b = r.uniform(.72, 1.28); m = C(.5, .03) + (p - C(.5, .03)) * .45 + r.normal(0, .02, 2); twig(C(.5, .0), m, .007, z - 1.2); twig(m, p, .0045, z - .5)
+            for j in range(74): t = r.uniform(-.25, 1); an = a + r.normal(0, .62) + (r.choice([-1, 1]) * .35); items.append((z + r.normal(0, .25), 'f', p - C(np.sin(a), np.cos(a)) * .055 * t, an, ln * r.uniform(.55, 1.05) * (1 - .25 * abs(an - a)), .022, cols[r.randint(len(cols))] * b * r.uniform(.75, 1.3), 0))
+    elif mode == 'spray':                                     # 개잎갈나무: 가지 양옆으로 늘어진 잔가지, 사이는 비움
+        for k in range(15):
+            y = .06 + .056 * k; s = 1 if k % 2 else -1; L = .46 * (1 - (k / 16.5) ** 1.5) + .06; z = r.normal(0, .5); b = r.uniform(.75, 1.25); a = C(.5, y)
+            twig(C(.5, y - .06), C(.5, y + .03), .008, -.5); m = 11; q = a; an = s * r.uniform(1.05, 1.35)
             for i in range(m):
-                e = q + C(np.sin(an), np.cos(an)) * L / m; an += s * .045; twig(q, e, .003, z - .1)
-                for j in range(26): leaf(q + (e - q) * r.rand(), an + r.choice([-1, 1]) * r.uniform(.3, 1.4), ln * r.uniform(.6, 1.1), z + r.normal(0, .2), sq=.05)
+                e = q + C(np.sin(an), np.cos(an)) * L / m; an += s * r.uniform(.03, .10); twig(q, e, .003, z - .1)
+                if i > 1 and r.rand() < .75:                      # 곁가지
+                    a2 = an + r.choice([-1, 1]) * r.uniform(.5, .9); l2 = L * r.uniform(.10, .20); e2 = e + C(np.sin(a2), np.cos(a2)) * l2; twig(e, e2, .002, z)
+                    for j in range(26): t = r.rand(); items.append((z + r.normal(0, .2), 'f', e + (e2 - e) * t, a2 + r.choice([-1, 1]) * r.uniform(.35, 1.2), ln * r.uniform(.55, .95), .05, cols[r.randint(len(cols))] * b * r.uniform(.8, 1.35), 0))
+                for j in range(20): items.append((z + r.normal(0, .2), 'f', q + (e - q) * r.rand(), an + r.choice([-1, 1]) * r.uniform(.35, 1.3), ln * r.uniform(.6, 1.), .05, cols[r.randint(len(cols))] * b * r.uniform(.8, 1.25), 0))
                 q = e
     elif mode == 'feather':                                   # 메타세쿼이아: 깃꼴
         for k in range(cnt):
@@ -71,7 +81,10 @@ def paint(nm, N=512, SS=4, seed=0):
         dk = .50 + .55 * np.clip((it[0] - lo) / (hi - lo + 1e-6), 0, 1)
         if it[1] == 'l': _, _, a, b, w, c = it; cv2.line(A, P(a), P(b), (c * dk).tolist(), max(1, int(w * M)), cv2.LINE_8, 4); cv2.line(al, P(a), P(b), 255, max(1, int(w * M)), cv2.LINE_8, 4); continue
         _, _, p, an, L, sq, c, fl = it; d = C(np.sin(an), np.cos(an)); n = C(d[1], -d[0]); c = c * dk
-        if sh == 'needle': e = p + d * L; w = max(1, int(M * .0024)); cv2.line(A, P(p), P(e), c.tolist(), w, cv2.LINE_8, 4); cv2.line(al, P(p), P(e), 255, w, cv2.LINE_8, 4); continue
+        if sh == 'needle':                                     # 밑동은 어둡고 끝은 밝게
+            w = max(1, int(M * .0024)); g = [p + d * L * k for k in (0, .4, 1.)]
+            for k, f in ((0, .62), (1, 1.12)): cv2.line(A, P(g[k]), P(g[k + 1]), (c * f).tolist(), w, cv2.LINE_8, 4); cv2.line(al, P(g[k]), P(g[k + 1]), 255, w, cv2.LINE_8, 4)
+            continue
         if sh == 'palm':
             for q, l2 in ((0, 1.), (.62, .86), (-.62, .86), (1.25, .55), (-1.25, .55)):
                 d2 = C(np.sin(an + q), np.cos(an + q)); n2 = C(d2[1], -d2[0]) * sq ** .5; t = np.array([0, .3, .55, .8, 1.]); w = np.array([.03, .10, .11, .05, 0]); b = p + d * L * .15
@@ -87,7 +100,7 @@ def paint(nm, N=512, SS=4, seed=0):
     fillc = col.copy(); w = (aa > .02).astype('f4'); acc = fillc * w; ws = w.copy()
     for s in (2, 4, 8, 16, 32, 64): g = cv2.GaussianBlur(acc, (0, 0), s); gw = cv2.GaussianBlur(ws, (0, 0), s)[..., None] if ws.ndim == 2 or ws.shape[2] == 1 else cv2.GaussianBlur(ws, (0, 0), s); f = g / np.maximum(gw, 1e-5); m = (w < .5) & (gw > 1e-3); fillc = np.where(m, f, fillc); w = np.where(m, 1, w)
     return np.clip(np.sqrt(np.clip(fillc, 0, 1)), 0, 1), aa[..., 0]
-def mips(rgb, a, path, thr=.5):
+def mips(rgb, a, path, thr=.35):
     """알파 덮는 넓이를 유지하는 밉맵 체인(RGBA8 연속)"""
     N = a.shape[0]; cov = (a > thr).mean(); out = []; 
     while N >= 1:

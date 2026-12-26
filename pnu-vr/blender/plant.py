@@ -1,6 +1,6 @@
 """나무 심기: 구획별 수종/간격, 가로수, 생울타리. 출력 cache/plants.npz (종류, x, y, z, 방향, 크기)"""
 from common import *
-import layout, terrain, pickle, trees
+import layout, terrain, pickle, trees, zlib, landmark, os
 from shapely.strtree import STRtree
 from shapely.prepared import prep
 SN = trees.SN
@@ -19,7 +19,7 @@ def main():
     B = unary_union([g for g, p in load('building') if g.intersects(L['D'])] + [b.poly for b in bs.values()]); keep = [B.buffer(3.0)]
     for b in bs.values():                                   # 출입구 앞은 비움
         for e in b.doors: f = e['f']; m = (f['p0'] + f['p1']) / 2; keep.append(LineString([m, m + f['n'] * (14 if e['main'] else 7)]).buffer(4.5 if e['main'] else 2.5))
-    keep += [g.buffer(w / 2 + 1.0) for g, w in L['steps']] + [g.buffer(w / 2 + 1.5) for g, p, w in L['bridge']]; K = unary_union(keep); T = []
+    keep += [g.buffer(w / 2 + 1.0) for g, w in L['steps']] + [g.buffer(w / 2 + 1.5) for g, p, w in L['bridge']]; keep += landmark.clear(); K = unary_union(keep); T = []
     def add(P, names, w, s0=.85, s1=1.15, seed=0.):
         if not len(P): return
         w = np.array(w, float); w /= w.sum(); cw = np.cumsum(w); q = noise(P[:, 0], P[:, 1], seed); q = np.argsort(np.argsort(q)) / max(1, len(q) - 1); q = np.clip(q * .7 + r.rand(len(P)) * .3, 0, .9999)
@@ -33,7 +33,7 @@ def main():
     P0 = np.array([t[1:3] for t in T]); tr = STRtree(shapely.points(P0)); okr = prep(unary_union([R[k] for k in ('walk', 'pave', 'apron', 'grass2', 'grass', 'block')]).difference(K).difference(R['road'].buffer(.7))); S = []
     for g, c, sc, w, f, n in L['segs']:
         if c not in layout.CAR or g.length < 14: continue
-        sp = 'cherry1' if (hash(n or '') + int(g.length)) % 3 else 'ginkgo1'
+        sp = 'cherry1' if (zlib.crc32((n or '').encode()) + int(g.length)) % 3 else 'ginkgo1'
         for sd in (-1, 1):
             o = g.parallel_offset(w / 2 + 1.15, 'left' if sd > 0 else 'right')
             for l in lines(o):
@@ -52,6 +52,8 @@ def main():
             if K.contains(q) or edge.distance(q) > 1.3: continue
             H.append((SN.index('hedge1'), q.x, q.y, 1.02, np.arctan2(a.y - b2.y, a.x - b2.x)))
     SH = np.concatenate([poisson(g, 3.6, r) for g in polys(R['grass2'].difference(K).buffer(-.9)) if g.area > 10]); SH = SH[noise(SH[:, 0], SH[:, 1], 9.) > .55]; H += [(SN.index('shrub1'), x, y, r.uniform(.8, 1.5), r.uniform(0, 6.28)) for x, y in SH]
-    A = np.array([(t, x, y, s, r.uniform(0, 6.283)) for t, x, y, s in T] + H); off = np.where(np.isin(A[:, 0], [SN.index('hedge1'), SN.index('shrub1')]), .12, .02); z = terrain.height(A[:, 1], A[:, 2]) + off
+    A = np.array([(t, x, y, s, r.uniform(0, 6.283)) for t, x, y, s in T] + H); off = np.where(np.isin(A[:, 0], [SN.index('hedge1'), SN.index('shrub1')]), .12, .02); z = terrain.height(A[:, 1], A[:, 2])
+    if os.path.exists(f'{CACHE}/gridz.npz'): import gridz; h = gridz.hz(A[:, 1], A[:, 2]); z = np.where(np.abs(h - z) < 4, np.minimum(h, z + .3), z)      # 현관 앞에서 낮춘 바닥 따라가기
+    z = z + off
     np.savez(f'{CACHE}/plants.npz', t=A[:, 0].astype(int), p=np.c_[A[:, 1:3], z], s=A[:, 3], a=A[:, 4]); from collections import Counter; print(nt, 'trees', len(H), 'shrubs', {SN[int(k)]: v for k, v in Counter(A[:, 0]).items()})
 if __name__ == '__main__': main()

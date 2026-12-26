@@ -10,8 +10,8 @@ void vertex() {
 }
 void fragment() {
 	vec3 vd = wp - CAMERA_POSITION_WORLD; float dist = length(vd); vd /= dist; vec4 c = texture(leaf, vec3(UV.x, 1.0 - UV.y, la)); vec3 a = c.rgb * c.rgb; vec3 N = normalize(wn);
-	float hu = fract(ic.w * 7.31); a *= mix(vec3(0.86, 0.95, 0.9), vec3(1.22, 1.08, 0.95), hu); float nl = dot(N, SUN); float sun = ic.x * smoothstep(0.25, 0.85, ao);
-	float tr = pow(max(dot(vd, SUN), 0.0), 3.0) * 0.75 + 0.18; vec3 L = SKYL * (0.55 + 0.45 * N.y) * ao * ic.y * 1.25 + SUNL * sun * (max(nl * 0.8 + 0.2, 0.0) * 0.85); vec3 col = a * L + a * vec3(1.35, 1.5, 0.55) * SUNL * sun * tr * 0.55;
+	float hu = fract(ic.w * 7.31); a *= mix(vec3(0.84, 0.93, 0.92), vec3(1.14, 1.05, 0.96), hu); float nl = dot(N, SUN); float sun = ic.x * smoothstep(0.25, 0.85, ao);
+	float tr = pow(max(dot(vd, SUN), 0.0), 3.0) * 0.75 + 0.18; vec3 L = SKYL * (0.55 + 0.45 * N.y) * ao * ic.y * 1.25 + SUNL * sun * (max(nl * 0.8 + 0.2, 0.0) * 0.85); vec3 col = a * L + a * vec3(1.20, 1.30, 0.55) * SUNL * sun * tr * 0.44;
 	vec3 h = normalize(SUN - vd); col += vec3(0.05) * SUNL * sun * pow(max(dot(N, h), 0.0), 12.0) + env(reflect(vd, N), 0.6) * 0.025 * ao * ic.y;
 	ALBEDO = tonemap(haze(col, vd, dist)); ALPHA = c.a; ALPHA_SCISSOR_THRESHOLD = 0.35; ALPHA_ANTIALIASING_EDGE = 0.25; ALPHA_TEXTURE_COORDINATE = UV * 512.0;
 }

@@ -62,6 +62,28 @@ def totem():
 def plate(): g = G(); g.b((-1.5, -.06, 0), (1.5, 0, .60), 'metal', 'dgrey', 'Y'); g.q((-1.49, -.0605), (1.49, -.0605), .035, .565, d(ONAME, 7)); return g
 def parasol(): g = G(); g.lathe([(.25, 0), (.25, .06), (.03, .08), (.025, 2.45)], 'metal', 'silver', 8); g.lathe([(.55, .70), (.55, .73), (0, .735)], 'plastic', 'white', 20); n = 8; t = np.linspace(0, 2 * PI, n + 1); R = 1.35; [(g.add([(0, 0, 2.55), (R * math.cos(a), R * math.sin(a), 2.12), (R * math.cos(b), R * math.sin(b), 2.12)], (0, 0, 1), [(0, 0), (1, 0), (1, 1)], [(0, 1, 2)], c('fabric', 'seatblue' if i % 2 else 'white')), g.add([(0, 0, 2.54), (R * math.cos(b), R * math.sin(b), 2.11), (R * math.cos(a), R * math.sin(a), 2.11)], (0, 0, -1), [(0, 0), (1, 0), (1, 1)], [(0, 1, 2)], c('fabric', 'seatblue' if i % 2 else 'white'))) for i, (a, b) in enumerate(zip(t[:-1], t[1:]))]; [g.merge(chair_s('white'), T(.95 * math.cos(a), .95 * math.sin(a), 0) @ Rz(a + PI / 2)) for a in (0, PI / 2, PI, 3 * PI / 2)]; return g
 def pbox_(): g = G(); g.rb((-.45, -.25, .08), (.45, .25, 1.35), .02, 'metal', 'putty'); g.b((-.5, -.3, 0), (.5, .3, .10), 'concrete_in', 'grey'); g.b((-.005, -.253, .15), (.005, -.25, 1.3), 'metal', 'dgrey'); g.b((-.12, -.262, .7), (-.08, -.25, .85), 'metal', 'dgrey'); return g
+# ---------------------------------------------------------------- 운동장
+def net(g, a, b, z0, z1, sag=0.):
+    """그물 면(반투명 재질 f=8). UV = 미터"""
+    a, b = np.array(a, float), np.array(b, float); L = np.hypot(*(b - a)); n = np.array([(b - a)[1], -(b - a)[0], 0]) / L; q = [(*a, z0), (*b, z0), (*b, z1), (*a, z1)]; g.add(q, n, [(0, 0), (L, 0), (L, z1 - z0), (0, z1 - z0)], [(0, 1, 2), (0, 2, 3)], c('metal', 'silver', 8)); return g
+def goal(w=7.32, h=2.44, dp=1.8): g = G(); [g.y((s * w / 2, 0, 0), (s * w / 2, 0, h), .06, 'plastic', 'white', 10) for s in (-1, 1)]; g.y((-w / 2, 0, h), (w / 2, 0, h), .06, 'plastic', 'white', 10); [g.pipe([(s * w / 2, 0, h), (s * w / 2, dp * .4, h), (s * w / 2, dp, .03), (s * w / 2, 0, .03)], .025, 'plastic', 'white', 5) for s in (-1, 1)]; g.y((-w / 2, dp, .03), (w / 2, dp, .03), .025, 'plastic', 'white', 5); return g
+def goaln(w=7.32, h=2.44, dp=1.8):
+    g = G(); C = c('plastic', 'white', 9); add = lambda q, n, u, v: g.add(q, n, [(0, 0), (u, 0), (u, v), (0, v)], [(0, 1, 2), (0, 2, 3)], C); l = math.hypot(dp * .6, h)
+    add([(-w / 2, dp, .03), (w / 2, dp, .03), (w / 2, dp * .4, h), (-w / 2, dp * .4, h)], (0, .97, .25), w, l); add([(-w / 2, 0, h), (w / 2, 0, h), (w / 2, dp * .4, h), (-w / 2, dp * .4, h)], (0, 0, 1), w, dp * .4)
+    for s in (-1, 1): g.add([(s * w / 2, 0, 0), (s * w / 2, dp, 0), (s * w / 2, dp * .4, h), (s * w / 2, 0, h)], (s, 0, 0), [(0, 0), (dp, 0), (dp * .4, h), (0, h)], [(0, 1, 2), (0, 2, 3)], C)
+    return g
+def tnet(): g = G(); [g.y((s * 6.4, 0, 0), (s * 6.4, 0, 1.07), .045, 'metal', 'dgreen', 10) for s in (-1, 1)]; g.b((-6.4, -.012, .98), (6.4, .012, 1.05), 'plastic', 'white'); return g
+def tnetn(): g = G(); g.add([(-6.4, 0, .02), (6.4, 0, .02), (6.4, 0, .99), (-6.4, 0, .99)], (0, -1, 0), [(0, 0), (12.8, 0), (12.8, .97), (0, .97)], [(0, 1, 2), (0, 2, 3)], c('plastic', 'black', 9)); return g
+def hoopo():
+    g = G(); g.merge(hoop(), T(0, 0, 0)); g.pipe([(0, 1.75, 0), (0, 1.75, 2.7), (0, 1.2, 3.4), (0, .06, 3.4)], .085, 'metal', 'pipe_b', 10); g.b((-.25, 1.5, 0), (.25, 2.0, .03), 'metal', 'dgrey'); g.rb((-.14, 1.60, .02), (.14, 1.90, 1.8), .05, 'fabric', 'pipe_b'); return g
+def fencep(w=3.0, h=3.2): g = G(); g.y((-w / 2, 0, -.6), (-w / 2, 0, h), .030, 'metal', 'dgreen', 7); [g.y((-w / 2, 0, z), (w / 2, 0, z), .018, 'metal', 'dgreen', 5, None, False) for z in (.08, h - .04)]; return g
+def fencen(w=3.0, h=3.2): return net(G(), (-w / 2, 0), (w / 2, 0), .06, h - .04)
+def floodl():
+    g = G(); g.lathe([(.35, 0), (.35, .3), (.20, .32), (.17, 4), (.10, 17.6)], 'metal', 'silver', 12); g.b((-1.7, -.12, 17.4), (1.7, .12, 17.55), 'metal', 'dgrey'); g.b((-1.7, -.12, 18.4), (1.7, .12, 18.55), 'metal', 'dgrey')
+    for i in range(4):
+        for z in (17.0, 18.0): x = -1.35 + i * .9; g.rb((x - .32, -.42, z), (x + .32, -.12, z + .58), .04, 'metal', 'dgrey'); g.b((x - .28, -.43, z + .04), (x + .28, -.42, z + .54), 'plastic', 'lampw', 'Y')
+    return g
+def umps(): g = G(); [g.y((sx * .35, sy * .45, 0), (sx * .25, sy * .25, 1.75), .022, 'metal', 'dgreen', 6) for sx in (-1, 1) for sy in (-1, 1)]; g.rb((-.28, -.28, 1.72), (.28, .28, 1.78), .02, 'plastic', 'dgreen'); g.rb((-.28, .22, 1.78), (.28, .28, 2.3), .02, 'plastic', 'dgreen'); [g.y((-.33, -.40 + .03 * i, .3 + .32 * i), (.33, -.40 + .03 * i, .3 + .32 * i), .016, 'metal', 'dgreen', 5) for i in range(5)]; return g
 # ---------------------------------------------------------------- 자동차
 def car(kind='sedan', lod=0):
     """앞 = -y. 차체는 단면을 길이 방향으로 이어 만든다."""
@@ -121,8 +143,58 @@ def bus():
     for s in (-1, 1): g.rb((s * .75 - .16, -L / 2 - .03, .62), (s * .75 + .16, -L / 2 + .05, .82), .03, 'plastic', 'white'); g.rb((s * .85 - .10, L / 2 - .05, .7), (s * .85 + .10, L / 2 + .03, 1.1), .03, 'plastic', 'red')
     return g
 ODEC = {'totem': 1}
-OP = dict(lampA=lampA, lampB=lampB, benchw=benchw, benchs=benchs, bins=bins, bollard=bollard, oboard=oboard, bikeb=lambda: bike('blue'), biker=lambda: bike('red'), bikew=lambda: bike('offwhite'), kick=kick, kicky=lambda: kick('yellow'), hydr=hydr, mirr=mirr, s30=lambda: tsign(0), snop=lambda: tsign(1), scross=lambda: tsign(3, False), spark=lambda: tsign(4, False), ssmoke=lambda: tsign(9, False), scctv=lambda: tsign(10, False), guide0=lambda: guide(0), guide1=lambda: guide(1), guide2=lambda: guide(2), guide3=lambda: guide(3), **{f'ban{k}': (lambda k=k: bannerp(k)) for k in range(8)}, busstop=busstop, flag0=lambda: flagp(0), flag1=lambda: flagp(1), flag2=lambda: flagp(2), totem=totem, plate=plate, parasol=parasol, pbox=pbox_, vend=lambda: vending(0), car0=lambda: car('sedan'), car1=lambda: car('suv'), car2=lambda: car('mini'), car3=lambda: car('van'), bus=bus)
+# ---------------------------------------------------------------- 상징물(하나씩만 놓는다). 글자판 = 이름판 5번째 장(ONAME + 4)
+OGATE = 4
+def gcell(x0, y0, x1, y1): return (x0 / 1024 + .001, 1 - y1 / 1024 + .001, x1 / 1024 - .001, 1 - y0 / 1024 - .001)
+def arch():
+    """무지개문: 폭 15.8 m, 높이 12.3 m 의 흰 콘크리트 아치, 가운데 종"""
+    g = G(); n = 56; t = np.linspace(0, PI, n + 1); X, Z = 7.9 * np.cos(t), 12.3 * np.sin(t) ** .93; P = np.stack([X, Z], 1); d = np.gradient(P, axis=0); d /= np.linalg.norm(d, axis=1)[:, None]; N = np.stack([d[:, 1], -d[:, 0]], 1); th = .62 + .62 * np.abs(np.cos(t)) ** 2; I = P - N * th[:, None]; I[0, 1] = I[-1, 1] = -.5; P[0, 1] = P[-1, 1] = -.5; dp = .48 + .30 * np.abs(np.cos(t)) ** 1.5; s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]; C = c('wall', 'white')
+    def sheet(A, B, ya, yb, NN):
+        V = np.concatenate([np.c_[A[:, 0], ya, A[:, 1]], np.c_[B[:, 0], yb, B[:, 1]]]); i = np.arange(n); F = np.concatenate([np.stack([i, i + 1, i + n + 2], 1), np.stack([i, i + n + 2, i + n + 1], 1)]); q = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]]); k = (q * NN[F[:, 0]]).sum(1) < 0; F[k] = F[k][:, ::-1]; g.add(V, np.r_[NN, NN], np.r_[np.c_[s, 0 * s], np.c_[s, 0 * s + 1.2]], F, C)
+    o = np.zeros(n + 1); sheet(P, I, -dp, -dp, np.tile([0, -1., 0], (n + 1, 1))); sheet(P, I, dp, dp, np.tile([0, 1., 0], (n + 1, 1))); sheet(P, P, -dp, dp, np.c_[N[:, 0], o, N[:, 1]]); sheet(I, I, -dp, dp, -np.c_[N[:, 0], o, N[:, 1]])
+    [g.rb((x - .95, -1.05, -.5), (x + .95, 1.05, .32), .05, 'concrete_in', 'white') for x in (-7.25, 7.25)]
+    zc = 12.3 - .62; g.y((0, 0, zc), (0, 0, zc - .75), .035, 'metal', 'dgrey', 8); g.b((-.32, -.05, zc - .80), (.32, .05, zc - .72), 'metal', 'dgrey'); g.lathe([(.05, 0), (.17, -.03), (.235, -.14), (.26, -.38), (.31, -.60), (.40, -.74), (.41, -.80), (.36, -.80), (.27, -.60), (0, -.30)], 'metal', 'brass', 22, (0, 0, zc - .80)); g.y((0, 0, zc - 1.3), (0, 0, zc - 1.72), .02, 'metal', 'dgrey', 6); g.lathe([(0, 0), (.06, .03), (.07, .09), (0, .14)], 'metal', 'dgrey', 10, (0, 0, zc - 1.80)); return g
+def ghouse():
+    """옛 수위실: 처마가 나온 작은 흰 건물"""
+    g = G(); w, dp, h = 1.9, 1.5, 2.65; g.b((-w - .25, -dp - .25, -.6), (w + .25, dp + .25, .15), 'concrete_in', 'grey')
+    for x0, x1, y0, y1, holes in ((-w, w, -dp, -dp + .16, [(-1.4, 1.4)]), (-w, w, dp - .16, dp, [(-1.2, .2)])):
+        a, b = holes[0]; [g.b((p, y0, .15), (q, y1, h), 'wall', 'white') for p, q in ((x0, a), (b, x1))]; g.b((a, y0, .15), (b, y1, 1.0), 'wall', 'white'); g.b((a, y0, 2.2), (b, y1, h), 'wall', 'white'); g.b((a, (y0 + y1) / 2 - .01, 1.0), (b, (y0 + y1) / 2 + .01, 2.2), 'plastic', 'black', 'xXzZ', f=5); [g.b((q - .025, y0 + .03, 1.0), (q + .025, y1 - .03, 2.2), 'metal', 'offwhite') for q in np.linspace(a, b, 4)]
+    g.b((-w, -dp + .16, .15), (-w + .16, dp - .16, h), 'wall', 'white'); g.b((w - .16, -dp + .16, .15), (w, -.5, h), 'wall', 'white'); g.b((w - .16, .45, .15), (w, dp - .16, h), 'wall', 'white'); g.b((w - .16, -.5, 2.15), (w, .45, h), 'wall', 'white'); g.b((w - .11, -.5, .15), (w - .06, .45, 2.15), 'veneer', 'dgreen'); g.rb((-w - .6, -dp - .6, h), (w + .6, dp + .6, h + .22), .05, 'wall', 'white'); g.b((-w - .45, -dp - .45, h + .22), (w + .45, dp + .45, h + .28), 'concrete_in', 'dark'); return g
+def clockt():
+    """정문 시계탑(2026 복원): 십자 평면, 높이 13 m, 네 면 시계, 기부자 이름을 새긴 벽"""
+    g = G(); [g.b((-2.9 + i * .38, -2.9 + i * .38, -.6 if i == 0 else i * .15), (2.9 - i * .38, 2.9 - i * .38, (i + 1) * .15), 'marble', 'silver', 'z') for i in range(3)]; z0 = .45; H = 13.0
+    for a in range(4):
+        M = Rz(a * PI / 2); g.b((-.32, -1.75, z0), (.32, -.30, H - (0. if a % 2 == 0 else .55)), 'concrete_in', 'white', 'zY', M=M); g.b((-.18, -1.78, z0 + .2), (.18, -1.745, H - 1.), 'metal', 'dgrey', 'Y', M=M)
+        g2 = G(); g2.b((-.96, -1.34, 9.35), (.96, -.30, 11.45), 'concrete_in', 'offwhite', 'Y'); g2.b((-1.02, -1.40, 9.25), (1.02, -.30, 9.40), 'metal', 'dgrey', 'Y'); g2.b((-1.02, -1.40, 11.40), (1.02, -.30, 11.55), 'metal', 'dgrey', 'Y'); g2.b((-.34, -1.95, 9.55), (.34, -1.70, 9.6), 'metal', 'dgrey')
+        t = np.linspace(0, 2 * PI, 33); u0, v0, u1, v1 = gcell(0, 256, 256, 512); r = .92; yy = -1.80; g2.y((0, -1.55, 10.4), (0, yy + .01, 10.4), r + .07, 'metal', 'dgrey', 32); C = np.c_[r * np.cos(t), 0 * t + yy, 10.4 + r * np.sin(t)]; U = np.c_[(u0 + u1) / 2 + (u1 - u0) * .485 * np.cos(t), (v0 + v1) / 2 + (v1 - v0) * .485 * np.sin(t)]; i = np.arange(32); g2.add(np.r_[[(0, yy, 10.4)], C], (0, -1, 0), np.r_[[((u0 + u1) / 2, (v0 + v1) / 2)], U], np.stack([0 * i, i + 1, i + 2], 1), d(ONAME + OGATE)); g.merge(g2, M)
+    g.b((-.62, -.62, z0), (.62, .62, H - .9), 'concrete_in', 'grey', 'z')
+    for a in range(4): M = Rz(a * PI / 2 + PI / 4); g2 = G(); g2.b((-.52, -1.32, z0), (.52, -1.02, 3.1), 'marble', 'silver', 'z'); g2.q((-.50, -1.322), (.50, -1.322), z0 + .25, 3.0, d(ONAME + OGATE), uv=gcell(100, 512, 330, 1023)); g.merge(g2, M)
+    return g
+def gatep():
+    """정문: 길 양옆의 높은 문주와 글자를 새긴 낮은 돌벽. 앞(-y) = 시내 쪽, 길은 y 방향, 폭 11 m"""
+    g = G()
+    for s in (-1, 1):
+        x = lambda a, b: (min(s * a, s * b), max(s * a, s * b)); a, b = x(6.4, 7.5); g.b((a, -1.7, -.8), (b, 1.7, 7.6 if s < 0 else 6.4), 'metal', 'rust', 'z'); g.b((a - .02, -1.72, 0), (b + .02, 1.72, .12), 'concrete_in', 'dark'); a, b = x(6.36, 6.40); g.b((a, -.9, 1.0), (b, .9, 5.6), 'plastic', 'lampw', '', f=2) if False else None
+        a, b = x(8.1, 16.6); g.b((a, -.45, -.9), (b, .45, 2.05), 'marble', 'char', 'z'); g.b((a - .05, -.5, 2.05), (b + .05, .5, 2.13), 'marble', 'dgrey'); m = s * 12.35; [g.q((m - q * -3.6, q * .4525), (m - q * 3.6, q * .4525), .18, 1.98, d(ONAME + OGATE), uv=gcell(0, 0, 1024, 256)) for q in (-1, 1)]; [g.b((s * 8.3 + s * i * 1.35 - .3, -.95, -.2), (s * 8.3 + s * i * 1.35 + .3, -.62, .32), 'concrete_in', 'grey') for i in range(0)]
+    return g
+def hplate(): g = G(); [g.y((s * .62, 0, 0), (s * .62, .0, .85), .03, 'metal', 'dgrey', 7) for s in (-1, 1)]; M = T(0, 0, .85) @ Rx(-.55); g2 = G(); g2.b((-.78, -.02, 0), (.78, .02, 1.0), 'metal', 'dgrey', 'y'); g2.q((-.76, -.0205), (.76, -.0205), .02, .98, d(ONAME + OGATE), uv=gcell(256, 256, 640, 512)); g.merge(g2, M); return g
+def nsign(): g = G(); g.rb((-2.1, -.28, -.4), (2.1, .28, 1.35), .10, 'marble', 'grey'); g.q((-1.75, -.2815), (1.75, -.2815), .12, 1.22, d(ONAME + OGATE), uv=gcell(640, 384, 1024, 512)); return g
+NETS = dict(goaln=goaln, sgoaln=lambda: goaln(3., 2., 1.1), tnetn=tnetn, fencen=fencen)      # 반투명 그물(따로 그린다)
+OP = dict(arch=arch, ghouse=ghouse, clockt=clockt, gatep=gatep, hplate=hplate, nsign=nsign, goal=goal, sgoal=lambda: goal(3., 2., 1.1), tnet=tnet, hoopo=hoopo, fencep=fencep, floodl=floodl, umps=umps, lampA=lampA, lampB=lampB, benchw=benchw, benchs=benchs, bins=bins, bollard=bollard, oboard=oboard, bikeb=lambda: bike('blue'), biker=lambda: bike('red'), bikew=lambda: bike('offwhite'), kick=kick, kicky=lambda: kick('yellow'), hydr=hydr, mirr=mirr, s30=lambda: tsign(0), snop=lambda: tsign(1), scross=lambda: tsign(3, False), spark=lambda: tsign(4, False), ssmoke=lambda: tsign(9, False), scctv=lambda: tsign(10, False), guide0=lambda: guide(0), guide1=lambda: guide(1), guide2=lambda: guide(2), guide3=lambda: guide(3), **{f'ban{k}': (lambda k=k: bannerp(k)) for k in range(8)}, busstop=busstop, flag0=lambda: flagp(0), flag1=lambda: flagp(1), flag2=lambda: flagp(2), totem=totem, plate=plate, parasol=parasol, pbox=pbox_, vend=lambda: vending(0), car0=lambda: car('sedan'), car1=lambda: car('suv'), car2=lambda: car('mini'), car3=lambda: car('van'), bus=bus)
 OL = dict(car0=lambda: car('sedan', 1), car1=lambda: car('suv', 1), car2=lambda: car('mini', 1), car3=lambda: car('van', 1))
+def bake(names, spp=24):
+    """하늘(반구 1) + 바닥 반사 .3 에 대한 정점 밝기 -> uv2.x, 상자 크기는 json"""
+    import roombake as rb, bpy
+    o = f'{WORK}/export/oprop'; os.makedirs(o, exist_ok=True); A = {**OP, **{k + '_1': f for k, f in OL.items()}, **NETS}
+    for nm in names or A:
+        a = weld(A[nm]().arrays()); f = np.round(a['col'][:, 1] * 255).astype(int)[a['idx'][:, 0]]; v = np.ones(len(a['pos']), 'f4')
+        if nm not in NETS:
+            sc = rb.reset(spp, 3); w = sc.world; n = w.node_tree; n.nodes.clear(); q = n.nodes.new('ShaderNodeOutputWorld'); b = n.nodes.new('ShaderNodeBackground'); b.inputs['Color'].default_value = (1, 1, 1, 1); n.links.new(b.outputs[0], q.inputs[0]); X = dict(s=None, sc=sc); m = rb.mkmat('a'); X['m'] = m; d_, u = rb.sub(a, f != 2) if (f != 2).any() else (a, np.arange(len(a['pos']))); X['fur'] = rb.mesh('fur', d_, np.full((len(d_['pos']), 3), .4), m, nrm=True); rb.proxy(X, d_)
+            rb.mesh('floor', dict(pos=np.array([(-40, -40, -.004), (40, -40, -.004), (40, 40, -.004), (-40, 40, -.004)], float), idx=np.array([(0, 1, 2), (0, 2, 3)])), np.full((4, 3), .30), m); v[u] = np.clip(rb.bakepx(X), 0, 1.2)
+        a['uv2'] = np.c_[v, 0 * v]; a['cus'] = 0 * a['cus']; save(f'{o}/{nm}.bin', a, {}); q = a['pos']; print('oprop', nm, len(q), len(a['idx']), v.mean().round(2), flush=True); open(f'{o}/{nm}.txt', 'w').write(json.dumps([*q.min(0).tolist(), *q.max(0).tolist()]))
 if __name__ == '__main__':
-    for k, f in OP.items(): a = f(); print(k, a.tris, end=' | ')
-    for k, f in OL.items(): print(k, 'lod1', f().tris, end=' | ')
+    import sys
+    if len(sys.argv) > 1 and sys.argv[1] == 'names': print(*OP, *[k + '_1' for k in OL], *NETS)
+    elif len(sys.argv) > 1: bake(sys.argv[2:])
+    else:
+        for k, f in OP.items(): a = f(); print(k, a.tris, end=' | ')

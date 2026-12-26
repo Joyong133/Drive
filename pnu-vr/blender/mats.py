@@ -4,18 +4,18 @@ from common import *
 # name: src, size(m), dict(opts)
 #  tint: 최종 평균 선형 알베도(None=원본 유지)  sat: 채도 배율  con: 대비 배율  rough:(min,max)  metal
 GROUND = [
- ('asphalt',      'asphalt_02',            3.2, dict(tint=(.085,.087,.09), sat=.4, con=.8, rough=(.78,1.))),
+ ('asphalt',      'asphalt_02',            3.2, dict(tint=(.088,.088,.088), sat=.4, con=.75, floor=.86, rough=(.78,1.))),
  ('asphalt_new',  'clean_asphalt',         2.6, dict(tint=(.075,.077,.08), sat=.6, rough=(.72,.95))),
  ('paver_i',      'concrete_pavers',       2.0, dict(tint=(.27,.255,.235), sat=.7, rough=(.7,.95))),
  ('paver_grey',   'brick_pavement_03',     2.4, dict(tint=(.25,.245,.235), sat=.8, rough=(.7,.95))),
  ('paver_sq',     'concrete_pavement_02',  2.4, dict(tint=(.34,.32,.30), sat=.8, rough=(.6,.9))),
  ('paver_red',    'herringbone_brick',     1.8, dict(tint=(.24,.115,.08), sat=.9, rough=(.7,.95))),
  ('granite',      'granite_tile_04',       2.4, dict(tint=(.36,.345,.325), sat=.6, rough=(.45,.8))),
- ('grass',        'leafy_grass',           2.2, dict(tint=(.085,.135,.035), sat=1.35, con=1.1, rough=(.8,1.))),
- ('grass_dry',    'grass_ground',          2.6, dict(tint=(.13,.135,.055), sat=1.1, rough=(.85,1.))),
+ ('grass',        'leafy_grass',           2.2, dict(tint=(.088,.116,.043), sat=.72, con=1.0, rough=(.8,1.))),
+ ('grass_dry',    'grass_ground',          2.6, dict(tint=(.125,.128,.062), sat=.9, rough=(.85,1.))),
  ('forest',       'forest_leaves_02',      2.6, dict(tint=(.105,.078,.042), sat=.75, rough=(.85,1.))),
  ('dirt',         'park_dirt',             2.4, dict(tint=(.17,.125,.08), sat=.7, rough=(.85,1.))),
- ('turf',         'leafy_grass',           1.2, dict(tint=(.045,.15,.04), sat=.35, con=.55, rough=(.75,.95))),
+ ('turf',         'leafy_grass',           1.2, dict(tint=(.052,.105,.042), sat=.35, con=.6, rough=(.75,.95))),
  ('track',        'rubberized_track',      2.0, dict(tint=(.26,.062,.04), rough=(.75,.95))),
  ('concrete',     'granular_concrete',     2.0, dict(tint=(.33,.32,.30), sat=.7, rough=(.7,.95))),
  ('stonewall',    'japanese_stone_wall',   2.6, dict(tint=(.27,.26,.24), sat=.9, rough=(.7,.95))),

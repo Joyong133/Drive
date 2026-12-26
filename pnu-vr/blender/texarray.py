@@ -32,6 +32,7 @@ def layer(st, i, n, src_res='2k'):
         # 큰 얼룩을 눌러 반복 무늬를 줄임
         L = A.mean(2); lo = gaussian_filter(L, n / 7, mode='wrap'); A = A * ((L.mean() / (lo + 1e-4)) ** .7)[..., None]
         if ao is not None: A = A * (.45 + .55 * ao[..., None])
+        if 'floor' in o: L = A.mean(2); lo = gaussian_filter(L, n / 24, mode='wrap'); k = np.maximum(1, o['floor'] * lo / (L + 1e-4)); A = A * k[..., None]; w = np.clip((gaussian_filter(k, 2, mode='wrap') - 1) * 4, 0, 1)[..., None]; N = N * (1 - w) + np.array([0, 0, 1.]) * w     # 반복되는 금 지우기
     m = A.reshape(-1, 3).mean(0); g = A.mean(2, keepdims=True)
     A = g + (A - g) * o.get('sat', 1.); q = A.reshape(-1, 3).mean(0) + 1e-5; t = np.array(o.get('tint', m)); A = t * (A / q * o.get('con', 1.) + 1 - o.get('con', 1.)); A = A * (t / (np.clip(A, 0, 1).reshape(-1, 3).mean(0) + 1e-5))
     A = np.clip(A, .0015, .98); lo, hi = o.get('rough', (.5, .9)); a, b = np.percentile(R, [3, 97]); R = lo + (hi - lo) * np.clip((R - a) / (b - a + 1e-4), 0, 1) if b - a > .01 else np.full((n, n), (lo + hi) / 2, 'f4')

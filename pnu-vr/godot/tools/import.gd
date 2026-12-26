@@ -19,6 +19,7 @@ func _init():
 		"pal": pal()
 		"lm": lmpages()
 		"inter": inter()
+		"oplace": oplace()
 		"noise": save(noise(), "res://gen/tex/noise.res")
 	print("import ", a, " ", Time.get_ticks_msec() - t, " ms"); quit()
 func astc(im: Image, q8 := true) -> Image:
@@ -93,6 +94,11 @@ func inter():
 	var M: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("%s/export/int/int.json" % W)); var J: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("%s/export/int/inter.json" % W)); var d := DataRes.new()
 	for b in J.values(): for f in b.floors.values(): f.seg = PackedFloat32Array(f.seg)
 	d.d = {mod = M, bld = J, dat = FileAccess.get_file_as_bytes("%s/export/int/inter.dat" % W).to_float32_array()}; save(d, "res://gen/inter.res")
+func oplace():        # 야외 소품: {이름: [시작, 개수]}, 20 float 행, 상자
+	var o := "%s/export/oprop/" % W; var J: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(o + "place.json")); var f := FileAccess.get_file_as_bytes(o + "place.dat").to_float32_array(); var b := PackedFloat32Array(); var x := {}
+	for i in f.size() / 16: b.append_array(f.slice(i * 16, i * 16 + 12)); b.append_array([1., 1., 1., 1.]); b.append_array(f.slice(i * 16 + 12, i * 16 + 16))
+	for n in J: x[n] = JSON.parse_string(FileAccess.get_file_as_string(o + n + ".txt"))
+	var d := DataRes.new(); d.d = {idx = J, buf = b, box = x}; save(d, "res://gen/oplace.res"); print("oplace ", J.size(), " ", b.size() / 20)
 func noise() -> Texture:
 	var im := Image.load_from_file("%s/export/noise.png" % W); im.convert(Image.FORMAT_RG8); im.generate_mipmaps(); return ImageTexture.create_from_image(im)
 

@@ -6,10 +6,10 @@ from meshlib import *
 from mats import IDX, SIZE, PNAME
 from shapely.strtree import STRtree
 G = IDX['ground']; GS = SIZE['ground']; CH = 96.0
-OFF = dict(road=0, steps=0, water=-.45, walk=.13, apron=.13, pave=.13, grass=.15, grass2=.15, forest=.15, path=.11, pitch=.13, track=.13, block=.10, bridge=0)
-MAT = dict(road='asphalt', walk='paver_grey', apron='paver_sq', pave='paver_sq', grass='grass', grass2='grass', forest='forest', path='dirt', pitch='turf', track='track', block='concrete', steps='concrete', water='rubble')
+OFF = dict(road=0, steps=0, water=-.45, walk=.13, apron=.13, pave=.13, grass=.15, grass2=.15, forest=.15, path=.11, pitch=.13, track=.13, block=.10, bridge=0, pad=.13)
+MAT = dict(road='asphalt', walk='paver_grey', apron='paver_sq', pave='paver_sq', grass='grass', grass2='grass', forest='forest', path='dirt', pitch='turf', track='track', block='concrete', steps='concrete', water='rubble', pad='granite')
 MIX = dict(grass='grass_dry', grass2='forest', forest='dirt', road='asphalt_new', walk='paver_grey', apron='paver_sq', path='dirt')
-AREA = dict(road=14., walk=7., apron=9., pave=6., grass=9., grass2=9., forest=16., path=5., pitch=40., track=30., block=24., steps=3., water=6.)
+AREA = dict(road=14., walk=7., apron=9., pave=6., grass=9., grass2=9., forest=16., path=5., pitch=40., track=30., block=24., steps=3., water=6., pad=2.5)
 def col(a, b=None, w=0., t=0): return (G[a] / 255., G[b or a] / 255., w, t / 255.)
 def snoise(x, y, seed=0):
     """값 노이즈(0..1)"""
@@ -66,7 +66,8 @@ def triang(faces):
     print('pslg', len(P), len(seg))
     # 긴 변 잘라 지형을 따르게
     t = triangle.triangulate(dict(vertices=P, segments=np.array(sorted(seg)), regions=reg), 'pq6aAQ')
-    return t['vertices'], t['triangles'], t['triangle_attributes'][:, 0].astype(int) - 1
+    A = t['triangle_attributes'][:, 0].astype(int) - 1; k = A >= 0          # 건물 안쪽(씨앗 없는 구역)은 버린다
+    return t['vertices'], t['triangles'][k], A[k]
 def lowered(L):
     """횡단보도·차량 진입부에서 연석을 낮추는 계수(0=낮음 1=보통)"""
     c = unary_union([g.buffer(w / 2) for g, w in L['cross']]) if L['cross'] else Polygon()
@@ -78,15 +79,38 @@ def ang(f):
     r = f.minimum_rotated_rectangle
     if r.geom_type != 'Polygon': return 0.
     c = np.array(r.exterior.coords); e = np.diff(c, axis=0); k = np.argmax(np.hypot(e[:, 0], e[:, 1])); return float(np.arctan2(e[k, 1], e[k, 0]))
+def doors():
+    """바깥문: [x, y, 바깥 방향 nx ny, 칸 폭, 문턱 높이, 정문인가, 건물, 층]"""
+    import halls; o = []
+    for b in halls.bld().values():
+        for e in b.doors:
+            f = e['f']
+            if f.get('kd', {}).get(e['k']) is None: continue
+            p = (f['p0'] + f['p1']) / 2; o.append((float(p[0]), float(p[1]), float(f['n'][0]), float(f['n'][1]), float(f['w_']), float(b.z0 + e['k'] * b.H), bool(e['main']), int(b.id), int(e['k'])))
+    return o
+def rectp(x, y, nx, ny, a0, a1, d0, d1):
+    """문 앞 사각형: 옆으로 a0..a1, 바깥으로 d0..d1"""
+    u = np.array([ny, -nx]); n = np.array([nx, ny]); p = np.array([x, y]); return Polygon([p + u * a0 + n * d0, p + u * a1 + n * d0, p + u * a1 + n * d1, p + u * a0 + n * d1])
+def pads(L):
+    """문 앞 마당 자리와, 땅이 문턱보다 높으면 깎아 내리는 상한 함수"""
+    D = doors(); R = L['regions']; g = [rectp(x, y, nx, ny, -w / 2 - .3, w / 2 + .3, -.05, 2.2) for x, y, nx, ny, w, *_ in D]; from_ = __import__('landmark').plaza(); g = g + from_; ban = unary_union([R[k] for k in ('road', 'steps', 'water', 'pitch', 'track') if k in R] + [L['wings']]); pd = clean_(unary_union(g).intersection(L['D']).difference(ban))
+    def cap(V):
+        c = np.full(len(V), 1e9); q = shapely.points(V)
+        for i, (x, y, nx, ny, w, z, *_) in enumerate(D):
+            k = np.abs(V[:, 0] - x) + np.abs(V[:, 1] - y) < 14; k[k] = (V[k] - [x, y]) @ [nx, ny] > -.3
+            if k.any(): c[k] = np.minimum(c[k], z - .035 + (lambda d: .16 * d + .10 * d * d)(shapely.distance(g[i], q[k])))
+        return c
+    return pd, cap
+def clean_(g): return unary_union([p for p in polys(shapely.make_valid(g)) if p.area > .3])
 def wingcut(L):
     """실제로 세운 건물 윤곽만 바닥에서 도려내고, 지도 윤곽과의 차이(필로티, 통로, 오목한 곳)는 마당으로 채운다"""
     import halls; bs = halls.bld(); R = L['regions']; W = unary_union([b.poly for b in bs.values()]).buffer(-.04, join_style=2); F = unary_union([b.foot for b in bs.values()]).buffer(.05, join_style=2); D = L['D']
     for k in R: R[k] = shapely.make_valid(R[k].difference(W))
     fill = shapely.make_valid(F.intersection(D).difference(W).difference(unary_union([R[k] for k in R]))); fill = unary_union([p for p in polys(fill) if p.area > .4]); R['apron'] = unary_union([*polys(R['apron']), *polys(fill)]); print('마당으로 채운 넓이', round(fill.area), '도려낸 넓이', round(W.area)); L['wings'] = W
 def build(extra=None, pilotis=None):
-    L = layout.get(); wingcut(L); faces, holes = partition(L, extra); V, T, A = triang(faces); low = lowered(L)
+    L = layout.get(); wingcut(L); pd, cap = pads(L); faces, holes = partition(L, {**(extra or {}), 'pad': pd}); V, T, A = triang(faces); low = lowered(L)
     kind = np.array([k for _, k in faces]); print('faces', len(faces), 'tris', len(T), 'verts', len(V))
-    H = height(V[:, 0], V[:, 1]); N, SL = normal(V[:, 0], V[:, 1]); lf = low(V[:, 0], V[:, 1])
+    H0 = height(V[:, 0], V[:, 1]); H = np.minimum(H0, cap(V) - OFF['pad']); print('문 앞에서 깎은 정점', int((H < H0 - .01).sum()), '최대', round(float((H0 - H).max()), 2)); N, SL = normal(V[:, 0], V[:, 1]); lf = low(V[:, 0], V[:, 1])
     ch = {}
     C = V[T].mean(1); key = np.floor(C / CH).astype(int)
     Z = lambda k, vi: H[vi] + (OFF[k] * (lf[vi] if OFF[k] > 0 else 1))
@@ -166,7 +190,7 @@ def curbs(ch, faces, V, T, A, H, lf, kind):
     k = kind[A]; E = {}
     for t, a in zip(T, range(len(T))):
         for i in range(3): E[(t[i], t[(i + 1) % 3])] = a
-    hi = {'walk', 'apron', 'pave', 'grass', 'grass2', 'forest', 'block', 'pitch', 'track'}; gr = {'grass', 'grass2', 'forest'}; pv = {'walk', 'apron', 'pave', 'track', 'pitch'}
+    hi = {'pad', 'walk', 'apron', 'pave', 'grass', 'grass2', 'forest', 'block', 'pitch', 'track'}; gr = {'grass', 'grass2', 'forest'}; pv = {'pad', 'walk', 'apron', 'pave', 'track', 'pitch'}
     e1, e2, seen = [], [], 0
     for (a, b), t in E.items():
         o = E.get((b, a))

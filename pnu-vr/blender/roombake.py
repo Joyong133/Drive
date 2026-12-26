@@ -83,6 +83,8 @@ def setup(nm, spp, bounces=6):
     import bpy
     s = build(nm); sc = reset(spp, bounces); X = dict(s=s, sc=sc); m = mkmat('a'); X['m'] = m; sh = s.sh.arrays(); bk = getattr(s, 'bk', G0()).arrays(); fr = s.fr.arrays(); fu = weld(s.fu.arrays())
     # 껍데기 + 창 벽을 합쳐 차트 배치
+    if hasattr(s, 'wch'):                         # 벽 0, 3 은 법선이 바깥을 보므로 뒤집어서 굽는다
+        bk = {q: v.copy() for q, v in bk.items()}; k = np.isin(np.round(bk['cus'][:, 2]).astype(int), [s.wch[0], s.wch[3]]); bk['nrm'][k] *= -1; f = k[bk['idx'][:, 0]]; bk['idx'][f] = bk['idx'][f][:, ::-1]
     d = cat2(sh, bk); nb = len(sh['idx']); X['nb'] = nb; ch = d['cus'][:, 2].astype(int); R, (w, h) = packcharts(s.charts); uv = np.zeros((len(ch), 2))
     for i, (x, y, cw, chh, q) in enumerate(R): k = ch == i; uv[k] = np.c_[x + d['uv2'][k, 0] * q[0], y + d['uv2'][k, 1] * q[1]]
     X.update(d=d, uv=uv, wh=(w, h), R=R, fu=fu, fr=fr); X['alb'] = albedo(d); X['falb'] = albedo(fu)
@@ -216,6 +218,19 @@ def refu(names, spp=int(os.environ.get('SPP', 48))):
             if k == 'win' and not s.back and not getattr(s, 'win', None): z['f_win'] = np.zeros(len(X['fu_v']), 'f4'); continue
             show(X, l, q); z['f_' + k] = bakepx(X)
         z['fu_v'] = X['fu_v']; z['nfu'] = len(X['fu']['pos']); np.savez_compressed(f, **z); print(nm, 'fu', len(z['f_lamp']), round(time.time() - t, 1), 's', flush=True)
+def rewall(names, spp=int(os.environ.get('SPP', 48))):
+    """벽 차트 0, 3 만 다시 굽기(나머지 조각은 그대로)"""
+    for nm in names:
+        t = time.time(); f = f'{RB}/{nm}.npz'; z = dict(np.load(f)); s = build(nm)
+        if not hasattr(s, 'wch'): continue
+        X = setup(nm, spp); lamps(X); skywin(X); w, h = X['wh']; assert (w, h) == tuple(int(v) for v in z['wh']), nm; ch = X['d']['cus'][:, 2].astype(int); sel = np.isin(ch[X['d']['idx'][:, 0]], [s.wch[0], s.wch[3]]); import bpy
+        bpy.data.objects.remove(X['shell']); a, u = sub(X['d'], ~sel); mesh('rest', a, X['alb'][u], X['m']); a, u = sub(X['d'], sel); X['shell'] = mesh('wsel', a, X['alb'][u], X['m'], (X['uv'] / [w, h])[u])
+        for k, (l, q) in dict(lamp=(1, 0.), win=(0, 1.)).items():
+            if k == 'win' and not s.back and not getattr(s, 'win', None): continue
+            show(X, l, q); b = bakeimg(X, w, h); m = b > -.5; c = clean(b); r = z['s_' + k].copy()
+            for i in (s.wch[0], s.wch[3]): x, y, cw, chh = [int(v) for v in X['R'][i][:4]]; x0, y0, x1, y1 = max(0, x - 1), max(0, y - 1), min(w, x + cw + 1), min(h, y + chh + 1); r[y0:y1, x0:x1] = c[y0:y1, x0:x1]
+            z['s_' + k] = r
+        np.savez_compressed(f, **z); print(nm, 'wall', round(float(z['s_lamp'].mean()), 3), round(time.time() - t, 1), 's', flush=True)
 # ---------------------------------------------------------------- 묶기
 PG = 1024; HUNG = ('truss', 'hb', 'pend', 'crane')
 def pack():
@@ -269,4 +284,5 @@ if __name__ == '__main__':
     if a[0] == 'bake': bake(a[1:] or allnames())
     if a[0] == 'props': props(a[1:], int(os.environ.get('SPP', 96)))
     if a[0] == 'refu': refu(a[1:])
+    if a[0] == 'rewall': rewall(a[1:])
     if a[0] == 'pack': pack()
