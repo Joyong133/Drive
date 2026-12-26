@@ -80,8 +80,8 @@ func faraway():                                    # 캠퍼스 밖: 산, 부산 
 var bld := {}; var kit := {}; var m0: ShaderMaterial; var m1: ShaderMaterial; var ms: ShaderMaterial; var near := {}
 func flat_lm(c: Color) -> Texture: var i := Image.create(4, 4, false, Image.FORMAT_RGBA8); i.fill(c); return ImageTexture.create_from_image(i)
 func buildings():
-	var lm = T("fac_lm"); if lm == null: lm = flat_lm(Color(.48, .51, .58, 1))
-	var p := {rm = "room_a", noise = "noise", env_tex = "env", lm = lm, ta = "facade_a", tn = "facade_n"}; m0 = mat("fac0", p); ms = mat("facs", p); p.erase("ta"); p.erase("tn"); p.ba = "bay_a"; p.bn = "bay_n"; m1 = mat("fac1", p)
+	var lm = T("fac_l"); var lc = T("fac_c"); if lm == null: lm = flat_lm(Color(.51, .51, .51, 1)); lc = flat_lm(Color(.46, .5, .64, 1))
+	var p := {rm = "room_a", noise = "noise", env_tex = "env", lm = lm, lc = lc, ta = "facade_a", tn = "facade_n"}; m0 = mat("fac0", p); ms = mat("facs", p); p.erase("ta"); p.erase("tn"); p.ba = "bay_a"; p.bn = "bay_n"; m1 = mat("fac1", p)
 	bld = load("res://gen/bld.res").d
 	for f in files("fac"):
 		var n: String = f.get_file().get_basename(); var i := inst(load(f), ms if n.begins_with("s_") or n.begins_with("ts_") else m1)

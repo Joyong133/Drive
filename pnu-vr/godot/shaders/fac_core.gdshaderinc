@@ -1,6 +1,7 @@
 // 외벽 공통: 유리(반사 + 창 너머 방 + 블라인드), 벽 얼룩
 uniform sampler2DArray rm : filter_linear_mipmap, repeat_disable;     // 창 너머 방 그림
-uniform sampler2D lm : filter_linear, repeat_disable;
+uniform sampler2D lm : filter_linear, repeat_disable;                // 밝기 제곱근 + 햇빛(A)
+uniform sampler2D lc : filter_linear, repeat_disable;                // 빛의 색 / 밝기 / 2 (4분의 1 크기)
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
 const vec2 LMS = vec2(4096.0, 3072.0);
 const vec3 TINT[5] = { vec3(.80, .86, .84), vec3(.52, .74, .66), vec3(.42, .58, .74), vec3(.50, .41, .33), vec3(.30, .33, .37) };
@@ -8,7 +9,7 @@ const vec3 TINT[5] = { vec3(.80, .86, .84), vec3(.52, .74, .66), vec3(.42, .58, 
 const int RL[56] = { 13, 13, 13, 13, 1, 4, 5, 5, 0, 2, 3, 3, 6, 6, 7, 7, 8, 8, 8, 8, 9, 9, 9, 9, 10, 10, 10, 10, 11, 15, 15, 15, 12, 12, 12, 12, 15, 15, 15, 15, 15, 15, 15, 15, 16, 16, 16, 16, 17, 17, 17, 17, 18, 18, 18, 18 };
 const float RD[19] = { 5.1, 5.1, 5.1, 6.5, 5.1, 5.1, 5.1, 6.5, 2.3, 5.1, 5.1, 4.9, 6.3, 5.1, 6.5, 6.5, 6.5, 5.7, 5.1 };
 float h11(float x) { return fract(sin(x * 12.9898) * 43758.5453); }
-vec4 lmap(vec2 uv) { vec4 l = textureLod(lm, uv, 0.0); return vec4(l.rgb * l.rgb * 1.5, l.a); }
+vec4 lmap(vec2 uv) { vec4 l = textureLod(lm, uv, 0.0); return vec4(textureLod(lc, uv, 0.0).rgb * (l.g * l.g * 3.0), l.a); }
 // n: 벽 법선, v: 카메라->표면, bp: 칸 안 위치(0..1), size: 칸 크기 m, code: 방 그림 + 16*칸번호 + 64*(칸수-1)
 vec3 glass(vec3 n, vec3 v, vec2 bp, vec2 size, int code, int tint, float sd, vec3 ind, float sun, bool far) {
 	bool sp = tint >= 16; vec3 tc = TINT[tint & 15]; float nv = clamp(dot(n, -v), 0.0, 1.0);

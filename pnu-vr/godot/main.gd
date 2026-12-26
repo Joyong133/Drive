@@ -1,7 +1,7 @@
 extends Node3D
 ## 시작: XR 켜기 -> 불러오기 화면 -> 월드 조립(짧은 단계로) -> 셰이더 예열 -> 정문에서 시작
 const World = preload("res://scripts/world.gd"); const Walk = preload("res://scripts/walk.gd"); const Stream = preload("res://scripts/stream.gd"); const Sfx = preload("res://scripts/sfx.gd"); const Player = preload("res://scripts/player.gd")
-var W; var w; var S; var sfx; var P; var xr; var live := false; var ready_done := false; var o0: XROrigin3D; var c0: XRCamera3D; var L: Node3D; var bar: MeshInstance3D; var env0: WorldEnvironment; var msg: Label3D; var ql := 1.; var n := 0; var slow := 0; var hold := 0.; signal booted
+var W; var w; var S; var sfx; var P; var xr; var live := false; var ready_done := false; var o0: XROrigin3D; var c0: XRCamera3D; var L: Node3D; var bar: MeshInstance3D; var env0: WorldEnvironment; var msg: Label3D; var ql := 1.; var lv := 0; var rs := 1.; var n := 0; var slow := 0; var hold := 6.; signal booted
 func _ready():
 	xr = XRServer.find_interface("OpenXR"); live = xr != null and xr.is_initialized(); Engine.physics_ticks_per_second = 10; loading()
 	if live: get_viewport().use_xr = true; DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED); xr.session_begun.connect(begun)
@@ -31,7 +31,7 @@ func prog(v: float, s := ""):
 func warm():                                      # 셰이더를 미리 한 번씩 그려 둔다(걷다가 멈칫하지 않게)
 	var A := []; A.resize(Mesh.ARRAY_MAX); A[Mesh.ARRAY_VERTEX] = PackedVector3Array([Vector3.ZERO, Vector3(.002, 0, 0), Vector3(0, .002, 0)]); A[Mesh.ARRAY_NORMAL] = PackedVector3Array([Vector3.BACK, Vector3.BACK, Vector3.BACK]); A[Mesh.ARRAY_TEX_UV] = PackedVector2Array([Vector2.ZERO, Vector2.ONE, Vector2.ONE]); A[Mesh.ARRAY_TEX_UV2] = A[Mesh.ARRAY_TEX_UV]; A[Mesh.ARRAY_COLOR] = PackedColorArray([Color.WHITE, Color.WHITE, Color.WHITE]); A[Mesh.ARRAY_CUSTOM0] = PackedFloat32Array([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]); A[Mesh.ARRAY_INDEX] = PackedInt32Array([0, 1, 2, 0, 2, 1]); var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, A, [], {}, Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
 	# [재질, 1 = 메시 / 2 = 묶음(MultiMesh) / 3 = 둘 다]: 실제로 쓰는 짝만 만든다. 처음 실행 때 하나에 수백 ms 가 걸리고, 다음부터는 저장된 것을 쓴다
-	var I: Dictionary = W.inner.mt; var M: Array = [[W.ground_mat, 1], [W.m0, 2], [W.m1, 1], [W.ms, 1], [W.props.mo, 2], [W.props.mn, 2], [W.trees.mt.l, 2], [W.trees.mt.b, 2], [W.trees.mt.i, 2], [I.inner, 2], [I.front, 2], [I.panel, 2], [I.corr, 1], [I.prop, 2], [I.leaf, 2], [I.pane, 2], [I.dark, 3]]; var N := []; var c := 0
+	var I: Dictionary = W.inner.mt; var M: Array = [[W.ground_mat, 1], [W.m0, 2], [W.m1, 1], [W.ms, 1], [W.props.mo, 2], [W.props.mn, 2], [W.trees.mt.l, 2], [W.trees.mt.b, 2], [W.trees.mt.i, 2], [I.inner, 2], [I.front, 2], [I.panel, 2], [I.corr, 1], [I.prop, 2], [I.leaf, 2], [I.pane, 2], [I.dark, 3]]; var N := []; var c := 0; var seen := "user://warm_" + str(ProjectSettings.get_setting("application/config/version")); var hint := "그래픽을 준비하고 있어요  %d / %d" if FileAccess.file_exists(seen) else "처음 한 번만 오래 걸려요. 그래픽 준비  %d / %d"
 	for m1 in W.fm: M.append([m1, 1])
 	if W.props.marks.size(): M.append([W.props.marks[0].material_override, 1])
 	for i in M.size():
@@ -41,24 +41,28 @@ func warm():                                      # 셰이더를 미리 한 번�
 			if k: var u := MultiMesh.new(); u.transform_format = MultiMesh.TRANSFORM_3D; u.use_colors = true; u.use_custom_data = true; u.mesh = m; u.instance_count = 1; u.set_instance_transform(0, Transform3D.IDENTITY); u.set_instance_color(0, Color.WHITE); u.set_instance_custom_data(0, Color(0, 0, 0, 0)); g = MultiMeshInstance3D.new(); g.multimesh = u
 			else: g = MeshInstance3D.new(); g.mesh = m
 			g.material_override = M[i][0]; g.custom_aabb = AABB(Vector3(-1, -1, -1), Vector3(2, 2, 2)); L.add_child(g); g.position = Vector3(-.5 + i * .04, -.42 - k * .01, .01); N.append(g)
-		prog(.42 + .55 * float(i + 1) / M.size(), "그래픽을 준비하고 있어요  %d / %d" % [i + 1, M.size()]); await get_tree().process_frame
+		prog(.42 + .55 * float(i + 1) / M.size(), hint % [i + 1, M.size()]); await get_tree().process_frame
 	for i in 3: await get_tree().process_frame
 	for g in N: g.queue_free()
+	FileAccess.open(seen, FileAccess.WRITE)
 func _process(dt: float):
 	if not ready_done:
 		if live and c0 and is_instance_valid(L): var f := -c0.global_basis.z; f.y = 0.; f = f.normalized() if f.length() > .3 else Vector3.FORWARD; var to := c0.global_position + f * 2.4; L.position = L.position.lerp(to, 1. - exp(-dt * 3.)); L.look_at(L.position * 2. - Vector3(c0.global_position.x, L.position.y, c0.global_position.z))
 		return
 	dt = minf(dt, .06); P.tick(dt); S.look = P.fwd2(); S.tick(P.cam.global_position, dt); sfx.mix(1. if w.mode != w.OUT else .8 if w.low else 0., dt); quality(dt)
-func quality(dt: float):                          # 프레임이 자꾸 밀리면 보이는 거리를 줄인다
-	if P.opt.q == 1: ql = 1.
-	elif P.opt.q == 2: ql = .55
-	elif live and not P.busy:
-		n += 1; hold -= dt
-		if dt > .0205: slow += 1
-		if n >= 144:
-			if slow > 20 and ql > .45 and hold <= 0.: ql -= .15; hold = 4.
-			elif slow < 2 and ql < 1. and hold < -40.: ql += .1; hold = 4.
-			n = 0; slow = 0
+const LV := [[1., 1.], [.85, 1.], [.7, .9], [.55, .8], [.45, .72]]      # [보이는 거리, 화면 해상도 배율]
+func quality(dt: float):                          # 자동: 프레임이 자꾸 밀리면 한 단계씩 낮추고, 오래 괜찮으면 되돌린다. 높음: 해상도를 더 올린다
+	var r := 1.2 if P.opt.q == 1 else .8; ql = 1. if P.opt.q == 1 else .55
+	if P.opt.q == 0:
+		if live and not P.busy:
+			n += 1; hold -= dt
+			if dt > .0205: slow += 1
+			if n >= 144:
+				if slow > 20 and lv < LV.size() - 1 and hold <= 0.: lv += 1; hold = 4.
+				elif slow < 2 and lv > 0 and hold < -40.: lv -= 1; hold = 4.
+				n = 0; slow = 0
+		ql = LV[lv][0]; r = LV[lv][1]
+	if live and absf(r - rs) > .01: rs = r; xr.render_target_size_multiplier = r
 	S.q = ql
 func _notification(what):
 	if what == NOTIFICATION_APPLICATION_PAUSED and sfx: AudioServer.set_bus_mute(0, true)

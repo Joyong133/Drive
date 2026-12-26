@@ -30,6 +30,7 @@ $P inter.py                                                       # pack 이 exp
 $P leaf.py; $P nav.py; $P sfx.py; $P ui.py; $P lod.py             # lod.py 는 항상 맨 끝
 $P -c "import lmpack; lmpack.expo()"                               # 눈 적응용 밝기 격자(export/nav/ex.raw)
 $P blend.py campus.blend                                          # 블렌더로 열어 볼 파일(선택)
+$P blend.py inside 31 library.blend                               # 건물 하나를 안까지(선택). 번호는 export/fac/bld.json 의 열쇠
 cd ../godot; tools/import_all.sh
 cd ..; tools/build_meshopt.sh; tools/build_engine.sh android; tools/setup_android.sh; tools/build_apk.sh
 ```
@@ -47,7 +48,7 @@ cd ..; tools/build_meshopt.sh; tools/build_engine.sh android; tools/setup_androi
 - 실내: 방 모듈마다 라이트맵, 가구는 정점 밝기, 복도와 문은 셰이더에서 등 간격으로 계산.
 - 계단(`stair1*`)은 위아래 층 모듈과 관통하는 창을 실제로 쌓아 놓고 굽는다(`roombake.stack`). `pack` 이 층 경계의 남은 차이를 1.2 m 에 걸쳐 맞춘다(`stitch`).
 - 가구에 가려 까맣게 구워진 벽 조각은 `roombake.unhide` 가 가까운 보이는 조각 밝기로 메운다(방을 늘여 쓰는 건물에서 물건 옆으로 삐져나오지 않게).
-- 바닥 라이트맵은 둘로 나눠 담는다: `ground_l`(밝기 제곱근 + 햇빛, ASTC 8x8)과 `ground_c`(빛의 색 / 밝기 / 2, 절반 크기, ASTC 4x4).
+- 바닥과 외벽 라이트맵은 둘로 나눠 담는다(`lmpack.split`): `ground_l`, `fac_l`(밝기 제곱근 + 햇빛, ASTC 8x8)과 `ground_c`, `fac_c`(빛의 색 / 밝기 / 2, 4분의 1 크기, ASTC 4x4). 외벽만 해도 8 MB 가 준다.
 - 노출: 실내 1.7, 지하차도 1.35. 야외는 `lmpack.expo()` 가 만든 4 m 격자 밝기에 맞춰 서 있는 곳과 바라보는 쪽 6·12·22 m 앞을 보고 적응한다(`stream.gd` 의 `eye()`).
 - 지하차도 터널 메시는 빛을 UV2.x 에 정점마다 담는다(0 이면 바닥 라이트맵을 쓴다).
 - Compatibility 렌더러는 ALBEDO 를 sRGB 로 다룬다. `tone.gdshaderinc` 의 `tonemap()` 이 마지막에 변환한다.

@@ -40,5 +40,5 @@ def fac():
         bid, wi, (x, y), o, u, v, L, Wd, z = r[:9]; dn = r[9] if len(r) > 9 else 2.; w, h = int(np.ceil(L * dn)) + 2, int(np.ceil(Wd * dn)) + 2; x0, y0, x1, y1 = [int(round(t * K)) for t in (x, y, x + w, y + h)]; gx, gy = np.meshgrid(((np.arange(x0, x1) + .5) / K - x - 1) / dn, ((np.arange(y0, y1) + .5) / K - y - 1) / dn); P = np.asarray(o) + gx[..., None] * u + gy[..., None] * v; cx = (P[..., 0] - X0) / (X1 - X0) * rw - .5; cy = (Y1 - P[..., 1]) / (Y1 - Y0) * rh - .5
         for k in range(3): ind[y0:y1, x0:x1, k] = map_coordinates(ri[..., k], [cy, cx], order=1, mode='nearest')
         sun[y0:y1, x0:x1] = map_coordinates(rs, [cy, cx], order=1, mode='nearest'); m[y0:y1, x0:x1] = True
-    ind = fill(ind, m, (1.5, 3)); sun = fill(sun[..., None], m, (1.5, 3))[..., 0]; Image.fromarray((enc(ind, sun)[:, :] * 255 + .5).astype('u1')).save(f'{EXP}/fac_lm.png'); print('fac', W, H, 'sun', sun[m].mean().round(3), 'ind', ind[m].mean(0).round(3))
+    ind = fill(ind, m, (1.5, 3)); sun = fill(sun[..., None], m, (1.5, 3))[..., 0]; Image.fromarray((enc(ind, sun)[:, :] * 255 + .5).astype('u1')).save(f'{EXP}/fac_lm.png'); split('fac'); print('fac', W, H, 'sun', sun[m].mean().round(3), 'ind', ind[m].mean(0).round(3))
 if __name__ == '__main__': [globals()[a]() for a in sys.argv[1:]]
