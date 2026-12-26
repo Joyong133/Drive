@@ -3,6 +3,16 @@
 부산대학교 부산캠퍼스를 통째로 걸어 다니는 VR 앱입니다. 헤드셋 단독으로 실행되고, 인터넷이나 PC가 없어도 됩니다.
 건물 100동 모두 문을 열고 들어가서 모든 층의 복도, 강의실, 연구실, 도서관, 기숙사, 화장실, 계단, 엘리베이터를 돌아볼 수 있습니다.
 
+PC에서 앱을 돌려 찍은 화면입니다(보정 없음). 헤드셋에서는 해상도와 화질 단계에 따라 조금 다르게 보입니다.
+
+| | |
+| --- | --- |
+| ![정문](docs/preview/gate.jpg) | ![무지개문](docs/preview/arch.jpg) |
+| ![넉넉한터 시계탑](docs/preview/plaza.jpg) | ![대운동장](docs/preview/stadium.jpg) |
+| ![새벽벌도서관](docs/preview/library.jpg) | ![열람실](docs/preview/reading.jpg) |
+| ![중앙도서관 서가](docs/preview/stacks.jpg) | ![강의실](docs/preview/lecture.jpg) |
+| ![실험실](docs/preview/lab.jpg) | ![기숙사](docs/preview/dorm.jpg) |
+
 ## 설치
 
 1. 휴대폰 **Meta Horizon** 앱 → 헤드셋 설정 → **개발자 모드** 켜기 (Meta 개발자 계정 인증이 한 번 필요합니다)
@@ -12,7 +22,9 @@
    - 명령창에서 `adb install -r PNU-VR.apk`
 4. 헤드셋의 앱 목록에서 **알 수 없는 출처** → **부산대 VR 캠퍼스** 실행
 
+이 폴더의 [`PNU-VR.apk`](PNU-VR.apk)가 설치 파일입니다.
 예전 버전이 깔려 있으면 그대로 덮어써도 됩니다. 처음 실행할 때만 그래픽을 준비하느라 로딩이 깁니다.
+0.1 시험판에는 컨트롤러가 보이지 않는 문제가 있었고 1.1.0에서 고쳤습니다.
 
 ## 조작
 

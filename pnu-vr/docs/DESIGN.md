@@ -86,6 +86,9 @@ cd ..; tools/build_meshopt.sh; tools/build_engine.sh android; tools/setup_androi
 ## 앱
 - `main.gd` 시작과 로딩(셰이더를 화면 한 장에 하나씩 준비). 새 재질을 만들면 `warm()` 목록에 넣어야 한다.
 - `walk.gd` 걷기(야외 높이 격자, 실내 층·계단, 엘리베이터), `player.gd` 손과 조작, `stream.gd` 거리별 켜고 끄기·자동문·승강기·노출, `interior.gd` 실내, `world.gd` 야외.
+- 컨트롤러 자세 이름: 엔진이 동작 이름 `grip_pose`, `aim_pose` 를 트래커에서는 `grip`, `aim` 으로 바꿔 부른다. `XRController3D.pose` 에는 `grip`, `aim` 을 써야 잡힌다.
+- 조작 표 `openxr_action_map.tres` 는 `tools/actionmap.py` 가 만든다. 앱이 쓰는 동작 9개만 넣는다. 헤드셋이 모르는 경로가 하나라도 있으면 그 컨트롤러의 표 전체가 거절당할 수 있다.
+- 메뉴 판은 깊이 검사 없이 투명 차례에 그린다. 손과 레이저(`ctl.gdshader`)도 투명 차례에 더 늦게 그려야 판 앞에 보인다.
 - 프레임이 늦어지면 `quality()` 가 다섯 단계로 보이는 거리와 화면 해상도를 낮춘다. 여유가 생기면 다시 올리는데, 내릴 때마다 다시 올리기까지의 시간이 길어져서 오르내림이 반복되지 않는다.
 - 해상도를 바꾸면 헤드셋 화면 버퍼를 새로 만든다. 원래 엔진은 이때 옛 깊이 버퍼를 놓아 주지 않아 바꿀 때마다 100 MB 넘게 샌다. `tools/engine.patch` 의 `render_targets_forget_texture` 가 막는다.
 
@@ -96,3 +99,5 @@ cd ..; tools/build_meshopt.sh; tools/build_engine.sh android; tools/setup_androi
 - `godot/tools/sim.gd`: 헤드셋 없이 진짜 앱을 돌려 걷고, 누르고, 사진을 찍는다.
 - `godot/tools/boottest.gd`: 로딩 단계별 시간. `blender/qa.py`: 벽 틈 검사(동시에 두 개 돌리지 말 것).
 - `godot/tools/xrtest.gd`: 가짜 헤드셋(Monado `monado-service`, `SIMULATED_ENABLE=1`)에서 진짜 앱을 XR 모드로 돌려 두 눈 화면을 찍는다.
+  `REMOTE=1 tools/dev/xrtest.sh "rin;btn r a .3;aimpx 1450 178;trig r .3;state"` 처럼 쓰면 Monado 의 remote 드라이버로 버튼, 스틱, 겨누기, 머리 움직임까지 진짜 입력으로 넣는다.
+- APK 확인: `unzip PNU-VR.apk 'assets/*'` 로 꺼낸 폴더를 `godot --path assets` 로 돌리면 빠진 파일이 없는지 볼 수 있다.
