@@ -1,6 +1,6 @@
 """먼 거리용 단순 메시(LOD). export/**.bin 의 삼각형 목록만 줄여서 같은 파일에 덧붙인다(정점은 그대로 함께 쓴다).
 엔진은 key / (거리 x 화각) 이 1픽셀보다 작아지면 그 단계를 고른다. key 는 눈에 띄는 오차(m)로 보면 된다.
-사용: lod.py [무리...]   무리 = ground prop furn room oprop fac porch"""
+사용: lod.py [무리...]   무리 = ground porch prop room oprop fac town"""
 from common import *
 import sys, glob, struct, ctypes
 from multiprocessing import Pool
@@ -11,7 +11,7 @@ def simplify(I, P, at, prot, target, err, opt):
     D = np.zeros(len(I), np.uint32); W = np.ones(at.shape[1], 'f4'); q = lambda a: a.ctypes.data; n = F_(q(D), q(I), len(I), q(P), len(P), 12, q(at), at.shape[1] * 4, q(W), at.shape[1], q(prot), target, err, opt, None); return D[:n].reshape(-1, 3).astype('<i4')
 E = f'{WORK}/export'
 # 무리: (파일, [(허용 오차 m, 단계 열쇠 m, 목표 비율)], 법선 가중치, 색 섞임 가중치, 빛 가중치)
-SET = dict(ground=('ground/g_*', [(.05, .10, .12), (.16, .30, .05)], .04, .25, 0.), porch=('ground/m_*', [(.03, .06, .15), (.12, .22, .05)], .03, 0., 0.), prop=('int/p_*', [(.012, .016, .15), (.035, .05, .05)], .010, 0., .02), room=('int/m_*', [(.015, .022, .15), (.045, .07, .05)], .012, 0., .02),
+SET = dict(ground=('ground/g_*', [(.05, .10, .12), (.16, .30, .05)], .04, .25, 0.), porch=('ground/[pb]_*', [(.03, .06, .15), (.12, .22, .05)], .03, 0., 0.), prop=('int/p_*', [(.012, .016, .15), (.035, .05, .05)], .010, 0., .02), room=('int/m_*', [(.015, .022, .15), (.045, .07, .05)], .012, 0., .02),
            oprop=('oprop/*', [(.02, .035, .15), (.06, .11, .05)], .015, 0., 0.), fac=('fac/s_*', [(.05, .09, .15), (.15, .28, .05)], .04, 0., .03), town=('fac/t*', [(.08, .15, .15), (.25, .45, .05)], .05, 0., .03))
 def read(f):
     b = open(f, 'rb').read(); n = int.from_bytes(b[:4], 'little'); h = json.loads(b[4:4 + n].decode()); o = 4 + n; w = dict(pos=3, nrm=3, uv=2, uv2=2, col=4, cus=4); A = {}

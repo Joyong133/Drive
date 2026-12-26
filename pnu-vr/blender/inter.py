@@ -187,9 +187,16 @@ class Asm:
             if lev == 0 and room is None:
                 for g0, g1, dl, kd_, me in s.op.get((wi, sd), []):
                     if kd_ == 'gate': off = t0 if sd > 1 else 0.; a, c = max(0., g0 - off), min(A, g1 - off); iv.append((a, c)) if c - a > .3 else None; q = [P(a) + nn[sd] * .35, P(c) + nn[sd] * .35, P(c) - nn[sd] * .5, P(a) - nn[sd] * .5]; free.append(Polygon(q)) if c - a > .3 else None; s.jamb(P(a), P(c), nn[sd], sd); s.portal(P(a), P(c), nn[sd], 0., dl + .02) if me and dl > .012 else None
+            if room is not None and w.bands[band][0] == 'hall':
+                zf, Hz = zz - s.z, ceilh(H); d = -nn[sd]; hs = s.hsky(wi, k - lev); u_ = lambda x, y: ((ch[0] + (x - org) * ch[2]) / 1024., (ch[1] + min(y + lev * H, J['H']) * ch[3]) / 1024.); g = np.linspace(0, A, max(1, round(A / 8.)) + 1)
+                for x0, x1 in zip(g[:-1], g[1:]):
+                    q0, q1 = P(x0) + d * .012, P(x1) + d * .012; s.cm.face([(*q0, zf + Hz - .03), (*q1, zf + Hz - .03), (*q1, zf + H + .02), (*q0, zf + H + .02)], cc('wall', 'f_wall', 0, row), (*d, 0), [(x0, Hz), (x1, Hz), (x1, H), (x0, H)]); Q = s.cm.P[-1]; s.cm.L[-1][:] = [u_(float(np.dot(v[:2] - P(0.), P(1.) - P(0.))), v[2] - zf) for v in Q]; s.cm.K[-1][:] = (J['page'], hs, 0, 3)
             cur = 0.
             for a, c in sorted(iv) + [(A, A)]:
                 if a - cur > .12:
+                    if room is not None:
+                        for xa, sg in ((cur, -1), (a, 1)):
+                            if .01 < xa < A - .01: p_ = P(xa); e = (P(1.) - P(0.)) * sg; zf = zz - s.z; s.cm.face([(*p_, zf), (*(p_ - nn[sd] * .298), zf), (*(p_ - nn[sd] * .298), zf + ceilh(H)), (*p_, zf + ceilh(H))], cc('wall', 'f_wall', 4, s.row), (*e, 0), K=(.05, 4., ceilh(H), 2)); s.cm.L[-1][:] = (0, 1.)
                     n = max(1, round((a - cur) / 4.)); g = np.linspace(cur, a, n + 1)
                     for q in range(n): p0, p1 = (P(g[q + 1]), P(g[q])) if neg else (P(g[q]), P(g[q + 1])); a0 = g[q + 1] if neg else g[q]; pan('blank', p0, p1 - p0, -nn[sd], lmcu(ch, a0 * kk - org, neg, lev * H if not nominal else 0, 0., 0., row, int(nominal), J['page']), zz)
                 cur = max(cur, c)

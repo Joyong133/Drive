@@ -62,8 +62,11 @@ class Room:
             cur = x0
             for cx, w, *_ in sorted(s.doors + s.opens): s.fu_strip((cur, y0), (cx - w / 2 - .05, y0), .09, 0); cur = cx + w / 2 + .05
             s.fu_strip((cur, y0), (x1, y0), .09, 0)
-        for cx, w, h, *_ in s.doors + s.opens:            # 문틀 안쪽 벽 두께
-            pass
+        for cx, w, h, *_ in [] if frontwall else s.opens:   # 넓은 개구부의 위·옆: 방 쪽을 보는 벽(앞벽 조각에는 복도 쪽 면뿐이다)
+            a, b = cx - w / 2, cx + w / 2; xs = np.linspace(a, b, max(2, round(w / 1.4) + 1)); F = [(p, q, 0, h) for p, q in ((x0, a), (b, x1))] + ([(p, q, h, H) for p, q in ((x0, a), *zip(xs[:-1], xs[1:]), (b, x1))] if h < H - .01 else []); g = G()
+            for p, q, z0, z1 in F:
+                if q - p > .004: g.face([(p, y0, z0), (q, y0, z0), (q, y0, z1), (p, y0, z1)], c(wl, wall), (0, 1, 0))
+            d0 = g.arrays(); P = d0['pos']; n_ = len(P); d0['cus'] = np.c_[np.where(np.minimum(abs(P[:, 0] - a), abs(P[:, 0] - b)) < 1e-6, cx, P[:, 0]), np.full(n_, y0), np.full(n_, -1), np.zeros(n_)]; s.fu.merge(d0)
     def fu_strip(s, a, b, h, side):
         """걸레받이"""
         a, b = np.array(a, float), np.array(b, float); 

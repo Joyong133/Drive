@@ -11,7 +11,7 @@ func g3(p: Vector2, z: float) -> Vector3: return Vector3(p.x, z, -p.y)
 func tick(head: Vector3, dt: float):
 	var p2: Vector2 = w.p; var pos := g3(p2, w.foot); var ins: bool = w.mode != w.OUT
 	doors(p2, dt); lift(p2, dt); t_b -= dt; t_f -= dt
-	if t_b <= 0.: t_b = .2; buildings(head, ins)
+	if t_b <= 0.: t_b = .2; buildings(head, ins); W.groundlod(head, .6 + .4 * q)
 	if t_f <= 0.: t_f = .12; floors(p2, pos, ins)
 	W.trees.want(head, (.55 if ins else 1.) * q)
 	if W.props: W.props.want(head, (.6 if ins else 1.) * q)
@@ -25,7 +25,7 @@ func drain(ms: float):
 		elif W.queue.size(): W.queue.pop_front().call()
 		else: return
 func settle(head: Vector3):                       # 순간이동 직후: 한꺼번에
-	var ins: bool = w.mode != w.OUT; nt = 0.; buildings(head, w.mode != w.OUT, true); floors(w.p, g3(w.p, w.foot), w.mode != w.OUT, true); W.trees.update(head, true, (.55 if ins else 1.) * q); W.props.update(head, true, (.6 if ins else 1.) * q)
+	var ins: bool = w.mode != w.OUT; nt = 0.; buildings(head, w.mode != w.OUT, true); W.groundlod(head, .6 + .4 * q); floors(w.p, g3(w.p, w.foot), w.mode != w.OUT, true); W.trees.update(head, true, (.55 if ins else 1.) * q); W.props.update(head, true, (.6 if ins else 1.) * q)
 	while I.queue.size(): I.queue.pop_front().call()
 	while W.queue.size(): W.queue.pop_front().call()
 	for F in I.fl.values(): I.refresh(F, g3(w.p, w.foot))

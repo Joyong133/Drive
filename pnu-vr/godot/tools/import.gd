@@ -71,7 +71,9 @@ func mesh_from(p: String) -> ArrayMesh:
 	var m := ArrayMesh.new()
 	if A[Mesh.ARRAY_INDEX].size() == 0: return m
 	var sf: Array = h.meta.get("surfaces", [])
-	if sf.is_empty(): m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, A, [], {}, fl | Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES)
+	var lods := {}; var ks: Array = h.meta.get("lods", [])
+	for i in ks.size(): lods[float(ks[i])] = g.call("lod%d" % i).to_int32_array()
+	if sf.is_empty(): m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, A, [], lods, fl | Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES)
 	else:
 		var I: PackedInt32Array = A[Mesh.ARRAY_INDEX]
 		for s in sf: A[Mesh.ARRAY_INDEX] = I.slice(int(s[1]), int(s[1]) + int(s[2])); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, A, [], {}, fl | Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES); m.surface_set_name(m.get_surface_count() - 1, s[0])

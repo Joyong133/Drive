@@ -64,11 +64,20 @@ func hall_on(F: Dictionary, i: int):
 	var h = F.R.halls[i]; var n := Node3D.new(); F.n.add_child(n); F.halls[i] = n; var J: Dictionary = mod[h.m]; var bb := box_of(h.q, F.z - 1., F.z + float(J.H) + 1.)
 	for g in h.g: group(g, bb, n)
 	var X := v3(h.X, 0.); var Z := -v3(h.Y, 0.); var O := v3(h.O, h.O[2]); var G := {}
+	var cs := 11.                                # 가구는 11 m 칸으로 묶는다: 등 뒤 칸은 안 그리고, 먼 칸은 간단한 메시로
 	for p in J.get("pl", []):
-		if not G.has(p[0]): G[p[0]] = PackedFloat32Array()
+		var key := "%s|%d|%d" % [p[0], floori(float(p[1]) / cs), floori(float(p[2]) / cs)]
+		if not G.has(key): G[key] = PackedFloat32Array()
 		var a := deg_to_rad(p[3]); var c := cos(a) * float(p[5]); var s := sin(a) * float(p[5]); var bx := X * c - Z * s; var bz := X * s + Z * c; var o := O + X * float(p[1]) - Z * float(p[2]) + Vector3(0, p[4], 0)
-		G[p[0]].append_array([bx.x, 0., bz.x, o.x, 0., float(p[5]), 0., o.y, bx.z, 0., bz.z, o.z, 1., 1., 1., 1., float(p[6]), float(p[7]) * float(h.sky), F.row, 0.])
-	for q in G: mmi(mesh("p_" + q), mt.prop, G[q], bb, n)
+		G[key].append_array([bx.x, 0., bz.x, o.x, 0., float(p[5]), 0., o.y, bx.z, 0., bz.z, o.z, 1., 1., 1., 1., float(p[6]), float(p[7]) * float(h.sky), F.row, 0.])
+	for q in G:
+		var m := mesh("p_" + q.get_slice("|", 0))
+		if m: mmi(m, mt.prop, G[q], bbox(m, G[q]), n)
+func bbox(m: Mesh, b: PackedFloat32Array) -> AABB:   # 실제로 놓인 것들만 감싸는 상자
+	var a := m.get_aabb(); var r := AABB()
+	for i in range(0, b.size(), 20):
+		var t := Transform3D(Basis(Vector3(b[i], b[i + 4], b[i + 8]), Vector3(b[i + 1], b[i + 5], b[i + 9]), Vector3(b[i + 2], b[i + 6], b[i + 10])), Vector3(b[i + 3], b[i + 7], b[i + 11])) * a; r = t if i == 0 else r.merge(t)
+	return r
 func hall_off(F: Dictionary, i: int): F.halls[i].queue_free(); F.halls.erase(i)
 # ---------------------------------------------------------------- 문
 func doors(F: Dictionary):
@@ -144,16 +153,17 @@ func room_at(F: Dictionary, p: Vector2) -> int:
 		if inside_quad(F.R.rooms[i].q, p): return i
 	return -1
 func refresh(F: Dictionary, p: Vector3, all := false):       # 층 F 에서 보일 방/큰 공간 고르기
-	var q := Vector2(p.x, -p.z); var here := room_at(F, q) if absf(p.y - F.z - 1.) < F.H * .8 else -1
+	var q := Vector2(p.x, -p.z); var here := room_at(F, q) if absf(p.y - F.z - 1.) < F.H * .8 else -1; var same: bool = absf(p.y - F.z) < F.H * .8          # 다른 층의 방·큰 공간은 안 보인다(높은 홀만 예외)
 	for i in F.R.rooms.size():
-		var r = F.R.rooms[i]; var J: Dictionary = mod[r.m]; var c := (Vector2(r.q[0][0], r.q[0][1]) + Vector2(r.q[2][0], r.q[2][1])) * .5; var d := c.distance_to(q); var on: bool = i == here or (int(J.vis) == 1 and d < R_VIS) or (all and d < R_ROOM)
+		var r = F.R.rooms[i]; var J: Dictionary = mod[r.m]; var c := (Vector2(r.q[0][0], r.q[0][1]) + Vector2(r.q[2][0], r.q[2][1])) * .5; var d := c.distance_to(q); var on: bool = i == here or (same and int(J.vis) == 1 and d < R_VIS) or (all and d < R_ROOM)
 		if not on:
 			for D in F.doors:
 				if D.ty < 3 and D.room == int(r.num) and (D.t > .001 or D.get("pre", false)) and inside_quad(r.q, Vector2(D.c.x + D.iy.x * .5, -(D.c.z + D.iy.z * .5))): on = true; break
 		if on: room_on(F, i)
 		elif F.rooms.has(i): room_off(F, i)
 	for i in F.R.halls.size():
-		hall_on(F, i)
+		if same or float(mod[F.R.halls[i].m].H) > F.H + .6: hall_on(F, i)
+		elif F.halls.has(i): hall_off(F, i)
 func locate(p: Vector3) -> Array:          # 블렌더식 위치 -> [건물, 층]
 	for b in bld:
 		var B: Dictionary = info[b]

@@ -79,18 +79,20 @@ void fragment() {
 		else {
 			vec3 v = -vd; float nv = max(dot(n, v), 0.0); vec3 f0 = mix(vec3(0.04), a, metal); vec2 e = envbrdf(rough, nv); vec3 r = reflect(vd, n); vec3 avg = ind * mix(0.75, 0.45 + 0.75 * smoothstep(-0.6, 0.9, r.y), 0.6);
 #ifdef INNER
-			if (N.y > 0.9 && rough < 0.6 && r.y > 0.02 && f == 0) { // 바닥에 비친 등과 창
-				float D = float(int(ia.z + 0.5) & 127) / 8.0; float t = (ib.y * 2.7 - lp.y) / r.y; vec3 rl = vec3(dot(r, ex) / ib.x, r.y, -dot(r, ez) / ib.z); float tw = rl.z > 0.001 ? (D - 0.2 - lp.z) / rl.z : 1e3; float b = 0.04 + rough * rough * min(t, tw) * 0.55;
+			float gl = smoothstep(0.64, 0.40, rough); if (N.y > 0.9 && gl > 0.0 && r.y > 0.02 && f == 0 && ia.z > 0.5) { // 바닥에 비친 등과 창(칸 배열을 아는 방만)
+				vec3 av0 = avg;				float D = float(int(ia.z + 0.5) & 127) / 8.0; float t = (ib.y * 2.7 - lp.y) / r.y; vec3 rl = vec3(dot(r, ex) / ib.x, r.y, -dot(r, ez) / ib.z); float tw = rl.z > 0.001 ? (D - 0.2 - lp.z) / rl.z : 1e3; float b = 0.04 + rough * rough * min(t, tw) * 0.55;
 				if (tw < t) { vec2 q = vec2(mod(lp.x + rl.x * tw, 4.0), lp.y + rl.y * tw); avg = mix(avg, WINC * (1.9 * sky), hole(q, vec4(0.4, 3.6, 0.9, 2.7), b)); }
 				else { vec2 q = vec2(lp.x + rl.x * t, lp.z + rl.z * t); float m = max(boxblur(vec2(mod(q.x, 4.0) - 2.0, q.y - D * 0.28), vec2(0.6, 0.15), b), boxblur(vec2(mod(q.x, 4.0) - 2.0, q.y - D * 0.72), vec2(0.6, 0.15), b)); avg += LAMPC * (5.0 * lampon * m * min(1.0, 0.15 / b)); }
+				avg = mix(av0, avg, gl);
 			}
 #endif
 #ifdef CORR
-			if (N.y > 0.9 && rough < 0.6 && r.y > 0.01 && ib.w > 3.5) { // 복도 바닥 반사
-				float ln = mod(ib.w - 4.0, 256.0); float fl = floor((ib.w - 4.0) / 256.0); float p = ib.y; float s0 = UV.x; vec2 ds = vec2(dFdx(s0), dFdy(s0)); vec3 dx = dFdx(wp), dy = dFdy(wp); vec2 tt = vec2(dFdx(lu.y), dFdy(lu.y)); float dt = dx.x * dy.z - dx.z * dy.x; vec2 rs = vec2((dy.z * r.x - dy.x * r.z), (-dx.z * r.x + dx.x * r.z)) / (abs(dt) < 1e-12 ? 1e-12 : dt); float vs = dot(ds, rs), vt = dot(tt, rs); 
+			float gl = smoothstep(0.64, 0.40, rough); if (N.y > 0.9 && gl > 0.0 && r.y > 0.01 && ib.w > 3.5) { // 복도 바닥 반사
+				vec3 av0 = avg;				float ln = mod(ib.w - 4.0, 256.0); float fl = floor((ib.w - 4.0) / 256.0); float p = ib.y; float s0 = UV.x; vec2 ds = vec2(dFdx(s0), dFdy(s0)); vec3 dx = dFdx(wp), dy = dFdy(wp); vec2 tt = vec2(dFdx(lu.y), dFdy(lu.y)); float dt = dx.x * dy.z - dx.z * dy.x; vec2 rs = vec2((dy.z * r.x - dy.x * r.z), (-dx.z * r.x + dx.x * r.z)) / (abs(dt) < 1e-12 ? 1e-12 : dt); float vs = dot(ds, rs), vt = dot(tt, rs); 
 				float t = (ib.z - lp.y) / r.y; float hw = 1.25; float tw = abs(vt) > 1e-3 ? (hw * sign(vt) - lu.y) / vt : 1e3; float te = vs > 0.0 ? (ln - s0) / vs : -s0 / min(vs, -1e-4); float b = 0.03 + rough * rough * min(min(t, tw), te) * 0.45;
 				if (t < tw && t < te) { vec2 q = vec2((fract((s0 + vs * t) / p) - 0.5) * p, lu.y + vt * t); avg += LAMPC * (5.0 * boxblur(q, vec2(0.6, 0.15), b) * min(1.0, 0.15 / b)); }
 				else if (te < tw) { bool w = vs > 0.0 ? fl > 1.5 : mod(fl, 2.0) > 0.5; if (w) avg = mix(avg, WINC * 2.2, hole(vec2(lu.y + vt * te, lp.y + r.y * te), vec4(-0.85, 0.85, 0.85, 2.7), b)); }
+				avg = mix(av0, avg, gl);
 			}
 #endif
 			vec3 sp = (f0 * e.x + e.y) * avg * 1.1; c = a * (1.0 - metal) * (ind + dsun) + sp + f0 * dsun * sunspec(n, v, max(rough, 0.25)) * 0.8;

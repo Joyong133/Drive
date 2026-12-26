@@ -12,7 +12,7 @@ index 2b251da..441dea0 100644
  		err = fac->open_internal(p_path, FileAccess::WRITE);
  	} else {
 diff --git a/drivers/gles3/rasterizer_scene_gles3.cpp b/drivers/gles3/rasterizer_scene_gles3.cpp
-index bf41012..f05f6a2 100644
+index bf41012..db091a4 100644
 --- a/drivers/gles3/rasterizer_scene_gles3.cpp
 +++ b/drivers/gles3/rasterizer_scene_gles3.cpp
 @@ -3468,6 +3468,7 @@ void RasterizerSceneGLES3::_render_list_template(RenderListParameters *p_params,
@@ -23,7 +23,18 @@ index bf41012..f05f6a2 100644
  
  			RSE::PrimitiveType primitive = surf->primitive;
  			if (shader->uses_point_size) {
-@@ -4026,6 +4027,8 @@ void RasterizerSceneGLES3::_render_list_template(RenderListParameters *p_params,
+@@ -3680,6 +3681,10 @@ void RasterizerSceneGLES3::_render_list_template(RenderListParameters *p_params,
+ 				}
+ 			}
+ 
++			if (shader->unshaded) {
++				spec_constants &= ~SceneShaderGLES3::USE_RADIANCE_MAP; // PNU-VR: no effect when unshaded, avoids building the same shader twice.
++			}
++
+ 			if (prev_shader != shader || prev_variant != instance_variant || spec_constants != prev_spec_constants) {
+ 				bool success = material_storage->shaders.scene_shader.version_bind_shader(shader->version, instance_variant, spec_constants);
+ 				if (!success) {
+@@ -4026,6 +4031,8 @@ void RasterizerSceneGLES3::_render_list_template(RenderListParameters *p_params,
  	if (should_request_redraw) {
  		RenderingServerDefault::redraw_request();
  	}
@@ -32,6 +43,15 @@ index bf41012..f05f6a2 100644
  }
  
  void RasterizerSceneGLES3::render_material(const Transform3D &p_cam_transform, const Projection &p_cam_projection, bool p_cam_orthogonal, const PagedArray<RenderGeometryInstance *> &p_instances, RID p_framebuffer, const Rect2i &p_region) {
+@@ -4615,7 +4622,7 @@ RasterizerSceneGLES3::RasterizerSceneGLES3() {
+ 		}
+ 		material_storage->shaders.scene_shader.initialize(global_defines);
+ 		scene_globals.shader_default_version = material_storage->shaders.scene_shader.version_create();
+-		material_storage->shaders.scene_shader.version_bind_shader(scene_globals.shader_default_version, SceneShaderGLES3::MODE_COLOR);
++		// PNU-VR: the default (fully lit) scene shader is never drawn, so it is not compiled at start-up.
+ 	}
+ 
+ 	{
 diff --git a/drivers/gles3/rasterizer_scene_gles3.h b/drivers/gles3/rasterizer_scene_gles3.h
 index bfe558d..868a1e5 100644
 --- a/drivers/gles3/rasterizer_scene_gles3.h
@@ -59,6 +79,28 @@ index bfe558d..868a1e5 100644
 +
  			glDisable(GL_BLEND);
  			current_blend_enabled = false;
+ 
+diff --git a/drivers/gles3/shader_gles3.cpp b/drivers/gles3/shader_gles3.cpp
+index 4fe333e..9039460 100644
+--- a/drivers/gles3/shader_gles3.cpp
++++ b/drivers/gles3/shader_gles3.cpp
+@@ -706,15 +706,11 @@ void ShaderGLES3::_initialize_version(Version *p_version) {
+ 	if (use_cache && _load_from_cache(p_version)) {
+ 		return;
+ 	}
++	// PNU-VR: do not build every variant with the default (heaviest) specialization up front. Only what is really
++	// drawn is compiled, in _version_bind_shader(). This removes most of the first-launch shader compile time.
+ 	p_version->variants.reserve(variant_count);
+ 	for (int i = 0; i < variant_count; i++) {
+ 		p_version->variants.push_back(AHashMap<uint64_t, Version::Specialization>());
+-		Version::Specialization spec;
+-		_compile_specialization(spec, i, p_version, specialization_default_mask);
+-		p_version->variants[i].insert(specialization_default_mask, spec);
+-	}
+-	if (use_cache) {
+-		_save_to_cache(p_version);
+ 	}
+ }
  
 diff --git a/drivers/gles3/shaders/scene.glsl b/drivers/gles3/shaders/scene.glsl
 index cd210e8..131ba36 100644

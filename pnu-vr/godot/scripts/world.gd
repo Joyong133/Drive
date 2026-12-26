@@ -50,7 +50,25 @@ func ground():
 	var m := mat("ground", {ta = "ground_a", tn = "ground_n", noise = "noise", env_tex = "env"}); var l = T("ground_lm")
 	if l == null: var i := Image.create(4, 4, false, Image.FORMAT_RGBA8); i.fill(Color(.55, .58, .67, 1)); l = ImageTexture.create_from_image(i)
 	m.set_shader_parameter("lm", l); ground_mat = m
-	for f in files("ground"): inst(load(f), m)
+	for f in files("ground"):                      # g_ 가까운 조각(96 m)  f_ 먼 바닥(192 m, 턱 없음)  p_ 현관·계단  b_ 다리(늘 보임)
+		var i := inst(load(f), m); var q: PackedStringArray = f.get_file().get_basename().split("_")
+		if q[0] == "b": continue
+		var c := Vector2i(int(q[1]), int(q[2])); if q[0] == "g": c = Vector2i(floori(c.x / 2.), floori(c.y / 2.))
+		if not gr.has(c): gr[c] = {g = [], f = [], p = [], r = Rect2(c.x * 192., -(c.y + 1) * 192., 192., 192.)}
+		gr[c][q[0]].append(i)
+	groundlod(Vector3(1e6, 0, 0))
+var gr := {}
+func groundlod(p: Vector3, q := 1.):               # 가까운 묶음만 자세한 바닥으로
+	var v := Vector2(p.x, p.z)
+	for c in gr:
+		var G: Dictionary = gr[c]; var d := v.clamp(G.r.position, G.r.end).distance_to(v); var on: bool = d < (58. if G.get("on", false) else 50.) * q; var pon: bool = d < (135. if G.get("pon", false) else 120.) * q
+		if not G.has("on") or on != G.on:
+			G.on = on
+			for i in G.g: i.visible = on
+			for i in G.f: i.visible = not on
+		if not G.has("pon") or pon != G.pon:
+			G.pon = pon
+			for i in G.p: i.visible = pon
 
 var fm := []
 func faraway():                                    # 캠퍼스 밖: 산, 부산 시가지, 먼 나무
@@ -95,6 +113,6 @@ func lod0(b: Dictionary, on: bool, now := true):
 		else: queue.append(j)
 func preview_at(p: Vector3): 
 	for b in bld.values(): var c := p.clamp(b.aabb.position, b.aabb.end); lod0(b, c.distance_to(p) < 70.)
-	trees.update(p, true)
+	groundlod(p); trees.update(p, true)
 	if props: props.update(p, true)
 	var ins: bool = inner != null and inner.preview_at(p); RenderingServer.global_shader_parameter_set("g_exposure", 1.7 if ins else .64)
