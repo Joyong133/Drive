@@ -18,6 +18,8 @@ import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.Toast;
 
+import java.util.ArrayDeque;
+
 /**
  * 블루투스 마우스가 연결된 동안 터치스크린 이벤트를 받아서 버린다.
  * 마우스 이벤트는 가로채지 않으므로 평소대로 앱에 전달된다.
@@ -28,6 +30,7 @@ public class TouchBlockService extends AccessibilityService
         SharedPreferences.OnSharedPreferenceChangeListener {
 
     private static final String TAG = "TouchBlockService";
+    private static final long RECHECK_MS = 400;
 
     private final TouchInteractionController.Callback discardTouches =
             new TouchInteractionController.Callback() {
@@ -39,17 +42,17 @@ public class TouchBlockService extends AccessibilityService
     private boolean blocking;
     private boolean guarding;
     private long lastExitAt;
+    private long lastSettingsEventAt;
     private int exitStreak;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable updateLater = this::update;
-    private final Runnable recheck = () -> {
-        if (LockTimer.isLocked(this)) leaveIfTamperScreen();
-    };
+    private final Runnable checkScreen = this::leaveIfTamperScreen;
 
     @Override
     protected void onServiceConnected() {
         blocking = false;
         guarding = false;
+        setCacheEnabled(false); // 항상 현재 화면을 읽는다.
         if (inputManager == null) {
             inputManager = getSystemService(InputManager.class);
             inputManager.registerInputDeviceListener(this, null);
@@ -93,7 +96,7 @@ public class TouchBlockService extends AccessibilityService
         setServiceInfo(info);
         guarding = guard;
         Log.i(TAG, "guarding = " + guard);
-        if (guard) leaveIfTamperScreen();
+        if (guard) scheduleCheck(0);
     }
 
     private void updateBlocking() {
@@ -149,8 +152,15 @@ public class TouchBlockService extends AccessibilityService
         if (!LockTimer.isLocked(this)) {
             update();
         } else if (isSettingsPackage(event.getPackageName())) {
-            leaveIfTamperScreen();
+            lastSettingsEventAt = SystemClock.uptimeMillis();
+            scheduleCheck(50);
         }
+    }
+
+    /** 이벤트가 몰려와도 화면 확인은 한 번만 예약한다. */
+    private void scheduleCheck(long delayMs) {
+        if (handler.hasCallbacks(checkScreen)) return;
+        handler.postDelayed(checkScreen, delayMs);
     }
 
     /**
@@ -158,17 +168,19 @@ public class TouchBlockService extends AccessibilityService
      * 접근성 끄기, 강제 종료, 데이터 삭제, 기기 관리자 해제, 앱 삭제가 모두 해당한다.
      */
     private void leaveIfTamperScreen() {
-        AccessibilityNodeInfo root = getRootInActiveWindow();
-        if (root == null || !isSettingsPackage(root.getPackageName())) return;
-        if (root.findAccessibilityNodeInfosByText(getString(R.string.app_name)).isEmpty()) return;
-
+        if (!LockTimer.isLocked(this)) return;
         long now = SystemClock.uptimeMillis();
-        if (now - lastExitAt < 500) {
-            // 뒤로 가기가 반영되는 동안 중복 실행을 막되, 그대로 머물면 다시 확인한다.
-            handler.removeCallbacks(recheck);
-            handler.postDelayed(recheck, 500);
+        AccessibilityNodeInfo root = getRootInActiveWindow();
+        if (root == null) {
+            // 화면이 아직 준비되지 않았다.
+            if (now - lastSettingsEventAt < 5000) scheduleCheck(RECHECK_MS);
             return;
         }
+        if (!isSettingsPackage(root.getPackageName())) return;
+        // 목록이 늦게 채워지면 이벤트만으로는 놓치므로 설정 화면에 있는 동안 계속 확인한다.
+        scheduleCheck(RECHECK_MS);
+        if (!containsText(root, getString(R.string.app_name))) return;
+
         exitStreak = now - lastExitAt < 2000 ? exitStreak + 1 : 1;
         lastExitAt = now;
         boolean stuck = exitStreak > 3;
@@ -178,8 +190,31 @@ public class TouchBlockService extends AccessibilityService
             Toast.makeText(this, "잠금 타이머가 끝날 때까지 열 수 없습니다",
                     Toast.LENGTH_SHORT).show();
         }
-        handler.removeCallbacks(recheck);
-        handler.postDelayed(recheck, 600);
+    }
+
+    /**
+     * 화면 요소를 직접 훑는다. findAccessibilityNodeInfosByText는
+     * Compose로 만든 설정 화면(Android 14의 앱 정보 등)에서 아무것도 찾지 못한다.
+     */
+    private static boolean containsText(AccessibilityNodeInfo root, String text) {
+        ArrayDeque<AccessibilityNodeInfo> queue = new ArrayDeque<>();
+        queue.add(root);
+        for (int visited = 0; !queue.isEmpty() && visited < 1000; visited++) {
+            AccessibilityNodeInfo node = queue.poll();
+            if (contains(node.getText(), text)
+                    || contains(node.getContentDescription(), text)) {
+                return true;
+            }
+            for (int i = 0; i < node.getChildCount(); i++) {
+                AccessibilityNodeInfo child = node.getChild(i);
+                if (child != null) queue.add(child);
+            }
+        }
+        return false;
+    }
+
+    private static boolean contains(CharSequence value, String text) {
+        return value != null && value.toString().contains(text);
     }
 
     private static boolean isSettingsPackage(CharSequence packageName) {
