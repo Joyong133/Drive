@@ -77,3 +77,33 @@ def pal(nm, rgb):
 for n_, c_ in dict(white=(1.18,1.18,1.18), offwhite=(1.1,1.07,.98), ivory=(1.08,1.0,.82), cream=(1.05,.93,.7), beige=(.86,.72,.5), grey=(.6,.6,.6), dgrey=(.25,.25,.26), black=(.06,.06,.065),
     navy=(.06,.12,.32), pnublue=(.0,.13,.42), sky=(.42,.62,.85), green=(.12,.42,.2), dgreen=(.05,.2,.1), mint=(.55,.85,.7), red=(.75,.08,.06), maroon=(.32,.05,.06), orange=(1.1,.42,.08), yellow=(1.15,.8,.08),
     brown=(.35,.2,.1), wood=(.8,.5,.26), teal=(.08,.4,.42), purple=(.35,.18,.5), pink=(1.0,.6,.62), silver=(1.0,1.02,1.05), gold=(1.0,.72,.3), rust=(.5,.22,.1), warm=(1.05,.98,.88), cool=(.92,.97,1.05), dark=(.42,.42,.42)).items(): pal(n_, c_)
+
+# 실내 가구/설비용 추가 색
+for n_, c_ in dict(steel=(.95,.98,1.02), putty=(1.02,.97,.86), deskgrey=(1.0,1.0,.97), frame=(.42,.43,.45), seatblue=(.10,.20,.42), seatgreen=(.12,.32,.24), seatgrey=(.30,.31,.33), char=(.12,.12,.13), rubber=(.045,.045,.05), skin=(1.,.78,.6), oakl=(1.25,1.12,.95),
+    walnut=(.55,.40,.30), blackboard=(.035,.10,.065), screen=(.012,.013,.016), lampw=(1.6,1.6,1.6), exit=(.02,.55,.22), hydrant=(.80,.05,.04), blanket=(.42,.50,.66), sheet=(1.25,1.25,1.22), curtain=(1.05,1.0,.88), brass=(1.0,.70,.30), copper=(.9,.42,.24), bluegrey=(.36,.45,.55),
+    lime=(.55,.78,.12), aqua=(.25,.72,.78), leaf=(.10,.30,.06), leaf2=(.18,.40,.09), soil=(.12,.08,.05), pipe_g=(.10,.38,.24), pipe_y=(.95,.68,.10), pipe_b=(.12,.30,.62), pnugreen=(.0,.30,.20)).items(): pal(n_, c_)
+# 200번대: 건물 마감/방마다 달라지는 자리. pal.json 의 줄(row) = 마감 0..3 + 4*변형 0..3
+SLOT = dict(v_chair=200, v_fab=201, v_blanket=202, v_book=203, f_corr=210, f_room=211, f_dado=212, f_door=213, f_wall=214, f_base=215, f_lab=216, f_frame=217)
+PNAME.update(SLOT)
+# 자리: 줄별 (색, 재질 이름|None)
+def slotval(nm, fin, var):
+    if nm == 'v_chair': return [(.12,.20,.40), (.32,.33,.35), (.10,.30,.22), (.55,.20,.10)][var], None
+    if nm == 'v_fab': return [(.30,.33,.40), (.42,.36,.28), (.20,.26,.24), (.36,.20,.16)][var], None
+    if nm == 'v_blanket': return [(.42,.50,.66), (.75,.62,.55), (.40,.52,.42), (.62,.62,.66)][var], None
+    if nm == 'v_book': return [(1,1,1), (.9,.95,1.05), (1.05,.95,.85), (.95,1.02,.95)][var], None
+    if nm == 'f_corr': return [((1,1,1),'terrazzo'), ((1.05,1.03,1.0),'vinyl'), ((1,1,1),'granite_floor'), ((1.02,1.0,.95),'vinyl')][fin]
+    if nm == 'f_room': return [((1,.99,.96),'terrazzo') if var % 2 else ((1.08,1.02,.92),'vinyl'), ((1.1,1.08,1.04),'vinyl') if var % 2 else ((1.15,1.12,1.06),'laminate'), ((1,1,1),'laminate') if var % 2 else ((1.15,1.15,1.15),'carpet'), ((1.12,1.08,1.0),'laminate')][fin]
+    if nm == 'f_lab': return [((.92,.98,.94),'vinyl'), ((1.05,1.05,1.05),'tile_floor'), ((1.2,1.2,1.2),'tile_floor'), ((1,1,1),'vinyl')][fin]
+    if nm == 'f_dado': return [[(.62,.70,.62), (.78,.70,.55), (.56,.64,.72), (.70,.66,.60)][var], [(.96,.95,.92), (.86,.88,.90), (.96,.95,.92), (.90,.86,.78)][var], (1.0,1.0,1.0), (.88,.80,.66)][fin], None
+    if nm == 'f_door': return [([(.34,.44,.54), (.62,.60,.52), (.30,.42,.38), (.46,.44,.42)][var],'plastic'), ((1.0,.92,.8),'veneer'), ([(1.0,1.0,1.0), (1.2,1.15,1.1)][var % 2],'veneer_dark'), ((1.05,.96,.82),'veneer')][fin]
+    if nm == 'f_wall': return (1.02,1.01,.98), None
+    if nm == 'f_base': return [(.25,.24,.23), (.35,.35,.36), (.28,.28,.29), (.45,.36,.26)][fin], None
+    if nm == 'f_frame': return [(.55,.57,.58), (.35,.35,.36), (.16,.16,.17), (.62,.56,.46)][fin], None
+def paltable():
+    """16줄 x 256칸: r,g,b,재질번호+1(0=그대로)"""
+    T = []
+    for row in range(16):
+        L = [[*PALETTE[k], 0] if k < len(PALETTE) else [1, 1, 1, 0] for k in range(256)]
+        for nm, i in SLOT.items(): c, l = slotval(nm, row % 4, row // 4); L[i] = [*c, IDX['interior'][l] + 1 if l else 0]
+        T.append(L)
+    return T

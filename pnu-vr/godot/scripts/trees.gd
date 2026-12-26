@@ -13,11 +13,13 @@ func setup(w):
 		var c := Vector2i(floori(x / CELL), floori(z / CELL))
 		if not cells.has(c): cells[c] = PackedInt32Array()
 		cells[c].append(i)
-	var q := QuadMesh.new(); q.size = Vector2(1, 1); var am := ArrayMesh.new(); am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, [PackedVector3Array([Vector3(-.5, 0, 0), Vector3(.5, 0, 0), Vector3(.5, 1, 0), Vector3(-.5, 1, 0)]), PackedVector3Array([Vector3.UP, Vector3.UP, Vector3.UP, Vector3.UP]), null, null, PackedVector2Array([Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]), null, null, null, null, null, null, null, PackedInt32Array([0, 1, 2, 0, 2, 3])])
+	var am := ArrayMesh.new(); am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, [PackedVector3Array([Vector3(-.5, 0, 0), Vector3(.5, 0, 0), Vector3(.5, 1, 0), Vector3(-.5, 1, 0)]), PackedVector3Array([Vector3.UP, Vector3.UP, Vector3.UP, Vector3.UP]), null, null, PackedVector2Array([Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]), null, null, null, null, null, null, null, PackedInt32Array([0, 1, 2, 0, 2, 3])])
 	for c in cells: imp[c] = node(am, mt.i, AABB(Vector3(c.x * CELL - 8, 0, c.y * CELL - 8), Vector3(CELL + 16, 260, CELL + 16))); fill(imp[c], improws(cells[c], {}))
 func node(m: Mesh, mat: Material, bb: AABB) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.use_custom_data = true; mm.mesh = m; mm.custom_aabb = bb; var n := MultiMeshInstance3D.new(); n.multimesh = mm; n.material_override = mat; n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(n); return n
-func fill(n: MultiMeshInstance3D, b: PackedFloat32Array): n.multimesh.instance_count = b.size() / 20; n.visible = b.size() > 0; if b.size(): n.multimesh.buffer = b
+func fill(n: MultiMeshInstance3D, b: PackedFloat32Array): n.multimesh.instance_count = b.size() / 20; n.visible = b.size() > 0; set_buf(n, b)
+func set_buf(n: MultiMeshInstance3D, b: PackedFloat32Array):
+	if b.size(): n.multimesh.buffer = b
 func improws(L: PackedInt32Array, skip: Dictionary) -> PackedFloat32Array:
 	var o := PackedFloat32Array()
 	for i in L:
@@ -43,9 +45,14 @@ func update(p: Vector3, force := false):
 		if not G.has(key) and not sets.has(key): continue
 		if not sets.has(key):
 			var nm := "res://gen/tree/%s_%d" % [D.names[key >> 1], key & 1]; var a := []
-			for s in ["l", "b"]: var m: Mesh = load(nm + s + ".res"); if m.get_surface_count(): a.append(node(m, mt[s], bb))
+			for s in ["l", "b"]:
+				var m = load(nm + s + ".res") if ResourceLoader.exists(nm + s + ".res") else null
+				if m and m.get_surface_count(): a.append(node(m, mt[s], bb))
 			sets[key] = a
 		for q in sets[key]: q.multimesh.custom_aabb = bb; fill(q, G.get(key, PackedFloat32Array()))
 	for c in cells:
 		var r := Rect2(Vector2(c) * CELL, Vector2(CELL, CELL)); var q := Vector2(p.x, p.z).clamp(r.position, r.end).distance_to(Vector2(p.x, p.z)); var hot := q < R1
-		if hot or imp[c].has_meta("cut"): fill(imp[c], improws(cells[c], near)); if hot: imp[c].set_meta("cut", true); else: imp[c].remove_meta("cut")
+		if hot or imp[c].has_meta("cut"):
+			fill(imp[c], improws(cells[c], near))
+			if hot: imp[c].set_meta("cut", true)
+			else: imp[c].remove_meta("cut")
