@@ -1,6 +1,6 @@
 """캠퍼스 바닥을 재질별 2D 구획으로 분할한다 (실측 도로/보도/녹지/건물)."""
 from common import *
-from terrain import road_width, usable, height
+from terrain import road_width, usable, height, under
 import pickle
 CAMPUS = None
 def campus():
@@ -11,15 +11,33 @@ def fillet(g, r): return g.buffer(r, join_style=1, quad_segs=4).buffer(-2 * r, j
 def close(g, r): return g.buffer(r, quad_segs=4).buffer(-r, quad_segs=4)
 def clean(g, tol=.06): return shapely.make_valid(g.simplify(tol)).buffer(0)
 CAR = ('service', 'residential', 'unclassified', 'tertiary', 'secondary', 'primary', 'trunk', 'living_street', 'track')
+RW, RL, RD = 3.3, 26., 3.9                                    # 지하차도: 안쪽 폭의 반, 경사로 길이, 입구 깊이
+def ramps(tun, car, cross=()):
+    """지하로 들어가는 찻길 입구마다 (입구에서 바깥쪽으로 1 m 간격 점들)"""
+    out = []
+    for P in {tuple(np.round(c[:2], 1)) for g in tun for c in (g.coords[0], g.coords[-1])}:
+        cur = np.array(P); pts = [cur]; used = set(); d0 = None; n = 0.
+        while n < RL + 1:
+            c = []
+            for i, g in enumerate(car):
+                q = np.array(g.coords)[:, :2]
+                for r in (q, q[::-1]):
+                    if i not in used and np.hypot(*(r[0] - cur)) < .7: d = r[1] - r[0]; d = d / np.hypot(*d); c.append((0. if d0 is None else -float(d @ d0), i, r))
+            if not c: break
+            _, i, r = min(c, key=lambda v: v[0]); used.add(i); pts += list(r[1:]); d0 = r[-1] - r[-2]; d0 = d0 / np.hypot(*d0); cur = r[-1]; n += LineString(r).length
+        if n > 14:                                             # 횡단보도 앞에서 끝난다
+            l = LineString(pts); k = int(min(RL, l.length - 1., *[max(20., l.project(Point(q.coords[0])) - 3.4) for g, w in cross for q in [g.intersection(l)] if q.geom_type == 'Point'])); out.append(np.array([l.interpolate(s).coords[0][:2] for s in range(k + 1)]))
+    return out
 def build():
     C = campus(); D = C.buffer(48).intersection(box(X0 + 8, Y0 + 8, X1 - 8, Y1 - 8))   # 상세 구역
     segs = [(g, p) for g, p in load('segment') if usable(p) and g.intersects(D)]
     bl = [(g, p) for g, p in load('building') if g.intersects(D)]
     B = unary_union([g.buffer(.02) for g, p in bl])
-    road, walk, path, steps, cross, bridge = [], [], [], [], [], []
+    road, walk, path, steps, cross, bridge, tun = [], [], [], [], [], [], []
     for g, p in segs:
         f = flags(p); w = road_width(p)
         if 'is_bridge' in f: bridge.append((g, p, w)); continue
+        if under(g, p): tun.append(g); continue                 # 지하차도는 땅 위에 그리지 않는다
         if p['class'] == 'steps': steps.append((g, w)); continue
         if p.get('subclass') == 'crosswalk': cross.append((g, w)); continue
         (road if p['class'] in CAR else path if p['class'] == 'path' else walk).append(g.buffer(w / 2, cap_style=1 if p['class'] in CAR else 3, join_style=1, quad_segs=5))
@@ -40,12 +58,13 @@ def build():
     forest = unary_union([g for g, p in ld if p.get('class') in ('forest', 'scrub', 'wood') and g.intersects(D)] or [Polygon()])
     water = unary_union([g for g, p in load('water') if p.get('class') in ('pond', 'canal') and g.intersects(D)] or [Polygon()])
     stream = unary_union([g for g, p in load('water') if p.get('class') == 'stream' and g.intersects(D)] or [Polygon()])
-    A = D.difference(B); out = {}
+    A = D.difference(B); out = {}; car = [g for g, p in segs if p['class'] in CAR and not under(g, p) and 'is_bridge' not in flags(p)]; rp = ramps(tun, car, cross)
     def take(nm, g):
         nonlocal A
         g = clean(g.intersection(A), .03); g = unary_union([q for q in polys(g) if q.area > .25])
         out[nm] = g; A = A.difference(g)
     take('steps', S)
+    take('ramp', unary_union([LineString(r).buffer(RW + .35, cap_style=2, join_style=2) for r in rp] or [Polygon()]))
     take('pitch', P.difference(B))
     take('road', R)
     take('water', water)
@@ -65,11 +84,11 @@ def build():
     take('grass2', inC)
     take('block', outC)                    # 캠퍼스 밖 도시 블록(콘크리트 마당)
     take('pave', A)
-    info = dict(D=D, C=C, regions=out, cross=cross, bridge=bridge, steps=steps, slots=slots, pitch=pitch, stream=stream, park=park,
-                segs=[(g, p['class'], p.get('subclass'), road_width(p), sorted(flags(p)), name(p)) for g, p in segs], stad=stad)
+    info = dict(D=D, C=C, regions=out, cross=cross, bridge=bridge, steps=steps, slots=slots, pitch=pitch, stream=stream, park=park, tun=tun, ramps=rp,
+                segs=[(g, p['class'], p.get('subclass'), road_width(p), sorted(flags(p)), name(p)) for g, p in segs if not under(g, p)], stad=stad)
     pickle.dump(info, open(f'{CACHE}/layout.pkl', 'wb')); return info
 def get(): return pickle.load(open(f'{CACHE}/layout.pkl', 'rb'))
-COL = dict(steps='#c0f', pitch='#3a7', road='#555', water='#38f', walk='#c9b48a', track='#b54', path='#a86', forest='#274', grass='#7b5', apron='#cbb', grass2='#9c6', block='#ddd', pave='#bba')
+COL = dict(steps='#c0f', ramp='#222', pitch='#3a7', road='#555', water='#38f', walk='#c9b48a', track='#b54', path='#a86', forest='#274', grass='#7b5', apron='#cbb', grass2='#9c6', block='#ddd', pave='#bba')
 if __name__ == '__main__':
     import time; t = time.time(); L = build(); print(round(time.time() - t, 1), 's', {k: (len(polys(v)), round(v.area)) for k, v in L['regions'].items()})
     import matplotlib; matplotlib.use('Agg'); import matplotlib.pyplot as plt

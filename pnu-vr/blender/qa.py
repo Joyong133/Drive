@@ -39,6 +39,7 @@ def origins(b, J):
     for ks, R in J['floors'].items():
         k = int(ks); z = b.z0 + k * b.H + 1.55
         for wi, w in enumerate(b.wings):
+            if not w.here(k): continue                         # 필로티 통로로 비운 층
             for x in w.bands:
                 if x[0] == 'corr': L += [(*w.p(s, (x[1] + x[2]) / 2), z, f'corr') for s in np.arange(1.2, w.L - 1, 3.2)]
         for r in R['rooms']:

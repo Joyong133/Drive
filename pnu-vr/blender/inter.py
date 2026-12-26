@@ -32,14 +32,14 @@ def pack_pw(p, hw): return round(np.clip((p - 3.2) / 1.6, 0, 1) * 63) + 64 * rou
 def endwin(b, w, x, k):
     """복도 띠 양 끝에 창이 있는가"""
     r = []
-    for e in (0, 1): r.append((e, x[1]) not in w.endopen and any(f['w'] == b.wings.index(w) and f['side'] == 2 + e and abs(f['a'] - x[1]) < .3 and f.get('kd', {}).get(k, 'blank') != 'blank' for f in b.fb))
+    for e in (0, 1): r.append((e, x[1]) not in w.ends(k) and any(f['w'] == b.wings.index(w) and f['side'] == 2 + e and abs(f['a'] - x[1]) < .3 and f.get('kd', {}).get(k, 'blank') != 'blank' for f in b.fb))
     return r
 class Asm:
     def __init__(s, b, U, fac, out): s.b, s.U, s.fac, s.out = b, U, fac, out; s.SM = slotmap(b); s.row = finish(b) + 4 * (b.id * 7 % 4); s.ws = sorted({x.rsplit('_', 1)[0] for x in KJ}).index(b.style); s.rnd = random.Random(b.id * 31 + 5)
     def add(s, nm, M, cu): (s.inst if s.own is None else s.own).setdefault(nm, []).append(np.r_[M, cu])
     own = None
     def run(s):
-        b = s.b; J = dict(row=s.row, floors={}, wings=[[[round(float(v), 2) for v in q] for q in (w.E if ispol(w) else [w.p(*q) for q in ((0, 0), (w.L, 0), (w.L, w.W), (0, w.W))])] for w in b.wings])
+        b = s.b; J = dict(row=s.row, floors={}, wings=[[[round(float(v), 2) for v in q] for q in (w.E if ispol(w) else [w.p(*q) for q in ((0, 0), (w.L, 0), (w.L, w.W), (0, w.W))])] for w in b.wings]); J['pas'] = [i for i, w in enumerate(b.wings) if w.pas]; J['vf'] = sorted(b.wings[0].vf); J['cols'] = getattr(b, 'cols', [])          # pas: 1층이 뚫린 날개 번호
         for k in b.floors: J['floors'][k] = s.floor(k)
         J['stairs'] = [s.stairinfo(*q) for q in b.stairs]; J['evs'] = [s.evinfo(*q) for q in b.evs]; return J
     def cbands(s, w, wi, k):
@@ -122,6 +122,7 @@ class Asm:
             R['rooms'].append(dict(m=m, g=own, num=num, nm=J['nm'], q=[[round(float(v), 2) for v in P] for P in (A(0, 0), A(J['W'], 0), A(J['W'], J['D']), A(0, J['D']))], O=[round(float(v), 3) for v in O], X=[round(float(v), 5) for v in X[:2]], Y=[round(float(v), 5) for v in Y[:2]]))
         # --- 큰 공간 / 작은 날개
         for wi, w in enumerate(b.wings):
+            if not w.here(k): continue
             x0 = w.bands[0]
             if x0[0] == 'one':
                 nL, nW = halls.nookkey(w); v = 'stor' if k < 0 or b.use in ('factory', 'plant') else ('loun', 'offi', 'loun', 'stor')[(b.id + wi + k) % 4]; m = f'n{nL}_{nW}_{v}'; J = IJ[m]; fx, fy = (w.L - .57) / (J['W'] - .6), (w.W - .57) / (J['D'] - .6); X = np.r_[w.u, 0] * fx; Y = np.r_[w.v, 0] * fy; O = np.r_[w.p(.285 - .3 * fx, .285 - .3 * fy), z]; rv = s.row; s.own = {}; own = s.own; s.walls4(wi, w, 0., w.W, k, J, FB, used, pan, lmcu, rv, True, 0, free, seg); sun, sky = s.sunavg(wi, 0, k); s.add('m:' + m, rowmat(O, X, Y, np.array([0, 0, Hc / 2.7])), [rv + 16 * s.ws, pack_sun(0, sky), 0, 1]); s.own = None; cnt[0] += 1
@@ -137,7 +138,7 @@ class Asm:
                     R['halls'].append(dict(m=m, g=own, sky=round(sky, 3), nm=J['nm'], name=J.get('name', ''), O=[round(float(t), 3) for t in O], X=[round(float(t), 5) for t in X[:2]], Y=[round(float(t), 5) for t in Y[:2]], q=[[round(float(t), 2) for t in P] for P in (w.p(0, x[1]), w.p(w.L, x[1]), w.p(w.L, x[2]), w.p(0, x[2]))]))
         # --- 복도
         for wi, w in enumerate(b.wings):
-            for t0, t1, kd, i in s.cbands(w, wi, k): s.corridor(wi, w, i, t0, t1, kd, k, H, Hc, FB, used, pan, free, seg)
+            for t0, t1, kd, i in s.cbands(w, wi, k) if w.here(k) else (): s.corridor(wi, w, i, t0, t1, kd, k, H, Hc, FB, used, pan, free, seg)
         # --- 출입문
         for e in b.doors:
             if e['k'] != k: continue
@@ -219,7 +220,8 @@ class Asm:
         """날개끼리 맞닿은 개구부를 양쪽이 같은 폭으로 맞춘다. 짝이 없으면 막는다. {(날개, 변): [(a, c, 벽 사이 틈, 종류, 틈을 메우는 쪽)]}"""
         b = s.b; C = []; out = {}
         for wi, w in enumerate(b.wings):
-            C += [(wi, g, g0, g1, 'gate') for g, g0, g1 in w.gate]; C += [(wi, 2 + e, x[1] + (.30 if x[1] < .01 else 0.), x[2] - (.30 if x[2] > w.W - .01 else 0.), 'end') for e, t0 in w.endopen for x in w.bands if x[0] == 'corr' and abs(x[1] - t0) < 1e-6]
+            if not w.here(k): continue
+            C += [(wi, g, g0, g1, 'gate') for g, g0, g1 in w.gate]; C += [(wi, 2 + e, x[1] + (.30 if x[1] < .01 else 0.), x[2] - (.30 if x[2] > w.W - .01 else 0.), 'end') for e, t0 in w.ends(k) for x in w.bands if x[0] == 'corr' and abs(x[1] - t0) < 1e-6]
             for q, i, j, n, md in b.slots.get(k, []):
                 if q != wi or md != 'link1': continue
                 x = w.bands[i]; far = x[2] if x[3] < 0 else x[1]; G = w.grid[i]; sd = 0 if far < .01 else 1

@@ -105,7 +105,7 @@ def main():
     from mats import IDX; IDXG = IDX['ground']; L = layout.get(); ground.wingcut(L); bs = halls.bld(); JJ = json.load(open(f'{WORK}/export/int/inter.json')); IJ = json.load(open(f'{WORK}/export/int/int.json')); S, C = [], []; A = {}
     A['h'], A['bz'] = heights(L)
     # 건물 둘레(문 자리는 뺌)
-    nd = 0; own0 = unary_union([Polygon(w) for J in JJ.values() for w in J['wings']]); cit0 = [g for g, p in load('building') if g.intersects(L['D']) and g.intersection(own0).area < .3 * g.area]; solid = unary_union([own0] + cit0); dead = {}
+    nd = 0; GW = lambda J: [w for i, w in enumerate(J['wings']) if i not in J.get('pas', [])]; own0 = unary_union([Polygon(w) for J in JJ.values() for w in GW(J)]); cit0 = [g for g, p in load('building') if g.intersects(L['D']) and g.intersection(own0).area < .3 * g.area]; solid = unary_union([own0] + cit0); dead = {}
     for b, J in JJ.items():
         for k, F in J['floors'].items():
             for i, e in enumerate(F.get('ext', [])):
@@ -113,7 +113,7 @@ def main():
                 if solid.intersects(a): dead[f'{b}:{k}:{i}'] = 1
     print('막힌 문', dead)
     for b, J in JJ.items():
-        U = unary_union([Polygon(w).buffer(.01, join_style=2) for w in J['wings']]); g = unary_union([LineString(r.simplify(.03).coords) for P in polys(U) for r in (P.exterior, *P.interiors)]); cut = []
+        C += [tuple(c) for c in J.get('cols', [])]; U = unary_union([Polygon(w).buffer(.01, join_style=2) for w in GW(J)]); g = unary_union([LineString(r.simplify(.03).coords) for P in polys(U) for r in (P.exterior, *P.interiors)]); cut = []
         for k, F in J['floors'].items():
             for i, e in enumerate(F.get('ext', [])):
                 if f'{b}:{k}:{i}' in dead: continue
@@ -137,6 +137,8 @@ def main():
                 M = np.array([[r[0], -r[2], r[3]], [-r[8], r[10], -r[11]]]); z = r[7]; x, y = M[0, 2], M[1, 2]; h = gridz.hz(x, y)[0]
                 if abs(z - h) > 1.2: continue
                 q = lambda u, v: (M[0, 0] * u + M[0, 1] * v + x, M[1, 0] * u + M[1, 1] * v + y); S += [(*q(a[0], a[1]), *q(a[2], a[3])) for a in s]; C += [(*q(a[0], a[1]), a[2]) for a in c]; prot += 1
+    un = pickle.load(open(f'{CACHE}/ground.pkl', 'rb')).get('under') or {}; C += un.get('posts', [])
+    for c in un.get('rails', []): S += [(*a, *b) for a, b in zip(c[:-1], c[1:])]      # 지하차도 경사로 난간
     n2 = len(S)
     # 소품
     P = pickle.load(open(f'{CACHE}/oplace.pkl', 'rb'))['plc']; SK = ('fencen', 'goaln', 'sgoaln', 'tnetn', 'plate', 'bikeb', 'biker', 'bikew')
@@ -174,7 +176,7 @@ def main():
         E = [(e, int(k)) for k, F in J['floors'].items() for i, e in enumerate(F.get('ext', [])) if f'{b}:{k}:{i}' not in dead]
         if not E: continue
         e, k = max(E, key=lambda q: (q[0][7], q[0][4])); B = bs[int(b)]; c = np.mean([np.mean(w, 0) for w in J['wings']], 0); n = np.array(e[2:4]); p = np.array(e[:2]) + n * 4.0; PL.append(dict(id=int(b), name=B.name or '', x=round(float(p[0]), 2), y=round(float(p[1]), 2), yaw=round(float(np.degrees(np.arctan2(-n[0], -n[1]))), 1), z=round(float(B.z0 + k * B.H), 2), cx=round(float(c[0]), 1), cy=round(float(c[1]), 1), area=round(float(unary_union([Polygon(w) for w in J['wings']]).area)), nf=len(J['floors']), use=str(getattr(B, 'use', ''))))
-    H_ = dict(res=RES, w=W, h=H, x0=X0, y0=Y0, cell=CELL, nx=nx, ny=ny, fur=F, floors=FG, dead=dead, places=PL, spots=dict(**more_spots(L), gate=[GATE[0] + 22, GATE[1] - 4.5, -78], arch=[ARCH[0] + .5, ARCH[1] - 26, 0], clock=[CLOCK[0] - 14, CLOCK[1] - 8, 60]))
+    H_ = dict(tun=[round(float(v), 3) for q in un.get('walls', []) for v in q], res=RES, w=W, h=H, x0=X0, y0=Y0, cell=CELL, nx=nx, ny=ny, fur=F, floors=FG, dead=dead, places=PL, spots=dict(**more_spots(L), gate=[GATE[0] + 22, GATE[1] - 4.5, -78], arch=[ARCH[0] + .5, ARCH[1] - 26, 0], clock=[CLOCK[0] - 14, CLOCK[1] - 8, 60]))
     from PIL import Image
     h = A.pop('h'); bz = A.pop('bz'); Image.fromarray(np.dstack([h & 255, (h >> 8) & 127, (h >> 15) * 255]).astype('u1')).save(f'{O}/h.webp', lossless=True, quality=100, method=6); i = np.where(bz.ravel() > 0)[0]; A['bi'] = i.astype('<i4'); A['bh'] = (bz.ravel()[i] / 100.).astype('<f4')
     o = 0; H_['arrays'] = {}; bl = []

@@ -42,6 +42,6 @@ def trim(met):
     import halls; bs = list(halls.bld().values())
     for nm in ('stairs', 'bridges', 'porch'):
         d = met[nm]; c = d['pos'][d['idx']].mean(1); k = np.zeros(len(c), bool)
-        for b in bs: q = b.poly.buffer(-.10); shapely.prepare(q); k |= shapely.contains_xy(q, c[:, 0], c[:, 1]) & (c[:, 2] > b.z0 + b.kmin * b.H - .6) & (c[:, 2] < b.z0 + (b.kmax + 1) * b.H + 2)
+        for b in bs: q = b.gpoly.buffer(-.10); shapely.prepare(q); k |= shapely.contains_xy(q, c[:, 0], c[:, 1]) & (c[:, 2] > b.z0 + b.kmin * b.H - .6) & (c[:, 2] < b.z0 + (b.kmax + 1) * b.H + 2)
         if k.any(): d['idx'] = d['idx'][~k]; print('건물 안으로 들어온', nm, '삼각형', int(k.sum()), '제거')
 if __name__ == '__main__': main(); z, m, bz = gridz.build(); print('높이 격자 다시', (z > -900).mean().round(3))

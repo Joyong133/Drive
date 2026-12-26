@@ -282,7 +282,7 @@ def main():
     for g, p, w in L['bridge']: stamp(g.buffer(w / 2 + .8))
     ids = json.load(open(f'{WORK}/export/oname.json')); 
     from landmark import marks_of; EX = marks_of(sys.modules[__name__])
-    dr = Drape(); XW, segs, node = marks(dr); [stamp(LineString([a, b]).buffer(3.2, cap_style=2)) for a, b, *_ in XW]; fields(dr); parking(dr, segs); doorside(ids); special(); street(XW, segs, node); dr.build()
+    dr = Drape(); XW, segs, node = marks(dr); [stamp(LineString([a, b]).buffer(3.2, cap_style=2)) for a, b, *_ in XW]; [stamp(p) for p in polys(R['ramp'].buffer(.4))]; [stamp(ground.rectp(x, y, nx, ny, -w / 2 - .4, w / 2 + .4, 0, 7 if mn else 4)) for x, y, nx, ny, w, z, mn, *_ in ground.doors()]; fields(dr); parking(dr, segs); doorside(ids); special(); street(XW, segs, node); dr.build()
     import halls                                              # 건물 안에 놓인 것(지도의 코트가 건물과 겹치는 곳)은 뺀다
     W = shapely.union_all([b.poly.buffer(-.30) for b in halls.bld().values()]); shapely.prepare(W); cut = {}
     for nm in list(PLC):

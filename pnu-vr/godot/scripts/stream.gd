@@ -15,7 +15,7 @@ func tick(head: Vector3, dt: float):
 	if t_f <= 0.: t_f = .12; floors(p2, pos, ins)
 	W.trees.want(head, (.55 if ins else 1.) * q)
 	if W.props: W.props.want(head, (.6 if ins else 1.) * q)
-	var to := 1.7 if ins else eye(p2); expo += (to - expo) * (1. - exp(-dt * 2.6))
+	var to := 1.7 if ins else (1.35 if w.low else eye(p2)); expo += (to - expo) * (1. - exp(-dt * 2.6))
 	if absf(to - expo) > .002: RenderingServer.global_shader_parameter_set("g_exposure", expo)
 	drain(1.8 if spd < .5 else 2.4)
 func bright(p: Vector2) -> float:                # 밝기 지도(4 m 격자)의 밝기 제곱근
@@ -34,7 +34,7 @@ func settle(head: Vector3):                       # 순간이동 직후: 한꺼�
 	while I.queue.size(): I.queue.pop_front().call()
 	while W.queue.size(): W.queue.pop_front().call()
 	for F in I.fl.values(): I.refresh(F, g3(w.p, w.foot))
-	expo = 1.7 if w.mode != w.OUT else eye(w.p); RenderingServer.global_shader_parameter_set("g_exposure", expo)
+	expo = 1.7 if w.mode != w.OUT else (1.35 if w.low else eye(w.p)); RenderingServer.global_shader_parameter_set("g_exposure", expo)
 # ---------------------------------------------------------------- 건물 LOD
 func buildings(head: Vector3, ins: bool, all := false):
 	var R := (34. if ins else 62.) * (.5 + .5 * q); var n := 0

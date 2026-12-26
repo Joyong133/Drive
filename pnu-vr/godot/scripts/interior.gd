@@ -172,7 +172,8 @@ func locate(p: Vector3) -> Array:          # 블렌더식 위치 -> [건물, 층
 		if not bld[b].floors.has(str(k)): continue
 		var q := Vector2(p.x, -p.z); var R = bld[b].floors[str(k)]
 		for r in R.rooms + R.halls: if inside_quad(r.q, q): return [b, k]
-		for w in bld[b].wings: if inside_quad(w, q): return [b, k]
+		var hole: bool = bld[b].get("vf", []).any(func(v): return int(v) == k); var pas: Array = bld[b].get("pas", []).map(func(v): return int(v))       # 1층이 뚫린 필로티 밑은 바깥이다
+		for i in bld[b].wings.size(): if inside_quad(bld[b].wings[i], q) and not (hole and pas.has(i)): return [b, k]
 	return []
 # ---------------------------------------------------------------- 승강기 칸
 var cab := {}

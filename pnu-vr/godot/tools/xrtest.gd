@@ -15,7 +15,8 @@ func run(s: String):
 			"spot": P.act("spot", v[1]); while P.busy: await process_frame
 			"goto": P.put(Vector2(float(v[1]), float(v[2])), float(v[3]) if v.size() > 3 else w.ground(Vector2(float(v[1]), float(v[2])), 60.)); M.S.settle(P.cam.global_position)
 			"face": var f: Vector2 = P.fwd2(); P.turn(atan2(f.x, f.y) - deg_to_rad(float(v[1])))
-			"menu": P.menu.toggle() if P.menu.has_method("toggle") else P.act("menu", null)
+			"menu": P.open_menu()
+			"hide": P.menu.hide_it()
 			"shot": await wait(.6); OS.execute("import", ["-window", "root", "%s/%s.png" % [out, v[1]]]); print(v[1], " at ", w.p.snappedf(.1), " mode ", w.mode, " ", w.b, ":", w.k, " cam ", P.cam.global_position.snappedf(.01), " fps ", Engine.get_frames_per_second(), " draws ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), " tris ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME))
 			"end": break
 	quit()

@@ -26,6 +26,7 @@ def slotmap(b):
 def bayfloor(b, f, k, M, dm, rnd):
     """(종류, 방코드) 또는 None(땅속)"""
     z = b.z0 + k * b.H; g = f['g']; w = b.wings[f['w']]; x = w.bands[f['band']]; H = b.H; cv = STY[b.style].get('curtain')
+    if not slots.here(b, f, k) or w.pas and k < min(w.vf): return None
     if (id(f), k) in dm: e = dm[id(f), k]; return ('main' if e['main'] and f['w_'] > 3 else 'cdoor' if f['w_'] < 3.1 else 'door'), ('lobby3', 1, 3)
     if g > z + H - .25: return None
     bur = g > z + .85
@@ -119,7 +120,7 @@ def build(b, at, KID, out):
     for f in FB:
         if runs and runs[-1][-1]['w'] == f['w'] and runs[-1][-1]['side'] == f['side'] and np.hypot(*(runs[-1][-1]['p1'] - f['p0'])) < .05: runs[-1].append(f)
         else: runs.append([f])
-    nf = len(b.floors); rects = {}
+    nf = len(b.floors); rects = {}; pasr = []
     for wi, w in enumerate(b.wings): rects[wi] = at.get(w.L * 2 + 2, w.W * 2 + 2)
     def uvr(wi):
         w = b.wings[wi]; X, Y = rects[wi]
@@ -127,6 +128,7 @@ def build(b, at, KID, out):
         return f
     for R in runs:
         X, Y = at.get(len(R) * CELL, (nf + 2) * CELL); L = 0.
+        if R[0].get('only'): pasr.append((X, Y, R))
         walls.append((b.id, X, Y, [(f['p0'], f['p1'], f['n']) for f in R], b.z0 + (b.kmin - 1) * H, H, nf + 2))
         for bi, f in enumerate(R):
             u2 = lambda r0, r1: np.array([((X + bi * CELL) / AW, (Y + r0 * CELL) / AH), ((X + (bi + 1) * CELL) / AW, (Y + r0 * CELL) / AH), ((X + (bi + 1) * CELL) / AW, (Y + r1 * CELL) / AH), ((X + bi * CELL) / AW, (Y + r1 * CELL) / AH)])
@@ -144,10 +146,11 @@ def build(b, at, KID, out):
                 inst.setdefault(KID[nm], []).append(np.r_[B.ravel(), (X + bi * CELL) / 4, (Y + (fi + 1) * CELL) / 4, code, sd + (2048 if bw < 3 else 0)])
                 q = quadgrid(f['p0'], f['p1'], z, z + H); l1.quads(q[None], ((KID[nm]) / 255., (sd % 256) / 255., code / 255., 0), np.array([[(0, 0), (1, 0), (1, 1), (0, 1)]], float), L=u2(fi + 1, fi + 2)[None].reshape(1, 4, 2) if False else None); l1.L[-1][:] = u2(fi + 1, fi + 2)
             low = zt if low is None else low; gmin = min(f['g'], f['g2'], *terrain.height(np.array([f['p0'][0], f['p1'][0]]), np.array([f['p0'][1], f['p1'][1]]))) - .5
-            if gmin < low:                                                # 기단
+            if gmin < low and not b.wings[f['w']].pas:                    # 기단
                 q = quadgrid(f['p0'], f['p1'], gmin, low); d = L; uv = np.array([(d, gmin), (d + f['w_'], gmin), (d + f['w_'], low), (d, low)]) / 2.6; h = np.clip((low - gmin) / H, 0, 1); fr = b.floors.index(int(round((low - b.z0) / H))) if low < zt - .1 else nf
                 st.quads(q[None], m('granite_wall', 'grey'), uv[None]); st.L[-1][:] = u2(fr + 1 - h, fr + 1); 
                 if low - gmin < 3: q2 = q.copy(); off = np.array([*f['n'], 0]) * .05
+            if f.get('only'): L += f['w_']; continue                      # 필로티 옆벽에는 난간이 없다
             # 난간벽
             q = quadgrid(f['p0'], f['p1'], zt, zt + PAR); uv = np.stack([np.array([0, f['w_'], f['w_'], 0]) + L, np.array([0, 0, PAR, PAR])], 1) / kit.SIZE['facade'][wl]
             st.quads(q[None], m(wl, wp) if not S.get('curtain') else m('panel_alu', 'white'), uv[None]); st.L[-1][:] = u2(nf + 1, nf + 1.3); e = (f['p1'] - f['p0']) / f['w_']; n3 = np.array([*f['n'], 0])
@@ -158,9 +161,24 @@ def build(b, at, KID, out):
     for wi, w in enumerate(b.wings):
         P = (w.poly.buffer(.15, join_style=2).intersection(b.poly) if plan.ispol(w) else w.poly).difference(done); done = done.union(w.poly.buffer(.01)); roofmesh(st, P, zt + .02, rf, uvr(wi), 4.0)
     if b.use not in ('small',): rooftop(b, st, uvr, rnd, zt + .02)
+    for w in b.wings:
+        if w.pas: pilotis(b, w, st, pasr)
     u0 = walls[0][1:3]; corners(b, st, b.z0 + b.kmin * H, zt + PAR, lambda q: np.array([(rects[0][0] + 2) / AW, (rects[0][1] + 2) / AH]))
     b.zt = zt; b.rects = rects; out['walls'] += walls; out['roofs'] += [(b.id, wi, rects[wi], w.o, w.u, w.v, w.L, w.W, zt + .02) for wi, w in enumerate(b.wings)]
     return st, l1, inst
+def pilotis(b, w, st, pasr):
+    """길이 지나가는 자리: 천장(윗층 바닥 밑), 보, 둥근 기둥. 빛은 옆벽 라이트맵에서 빌린다"""
+    H = b.H; k = max(w.vf); zc = b.z0 + (k + 1) * H; fi = b.floors.index(k); wl, wp = STY[b.style]['wall']; mt = m(wl, wp); c = np.array(w.poly.centroid.coords[0]); X, Y, R = max(pasr, key=lambda r: (-min(np.hypot(*((f['p0'] + f['p1']) / 2 - c)) for f in r[2]), len(r[2]))); o, e = R[0]['p0'], R[-1]['p1'] - R[0]['p0']; ln = np.hypot(*e); e = e / ln; cs = np.r_[0, np.cumsum([f['w_'] for f in R])]
+    def lm(q, r):                                          # q: (n,2) 세계 좌표, r: 벽 아래에서 몇 층째 높이
+        t = np.clip((np.asarray(q, float) - o) @ e, .05, cs[-1] - .05); i = np.clip(np.searchsorted(cs, t) - 1, 0, len(R) - 1); return np.stack([(X + (i + (t - cs[i]) / (cs[i + 1] - cs[i])) * CELL) / AW, np.full(len(t), (Y + (fi + 1 + r) * CELL) / AH)], 1)
+    n = max(2, int(round(w.W / 1.2))); g = np.linspace(0, w.W, n + 1); nz = (0, 0, -1.)
+    for a, c_ in zip(g[:-1], g[1:]): q = np.array([w.p(0, a), w.p(w.L, a), w.p(w.L, c_), w.p(0, c_)]); st.face([(*v, zc - .03) for v in q], mt, nz, [(0, a / 4), (w.L / 4, a / 4), (w.L / 4, c_ / 4), (0, c_ / 4)]); st.L[-1][:] = lm(st.P[-1][:, :2], .86)
+    for t in (-.01, w.W - .39): obox(st, w.p(0, t), w.u, w.v, w.L, .40, zc - .55, zc + .015, mt, lambda p: lm(p, .8), skip='xX', us=.33)          # 외벽 밑단보다 1 cm 나오게(틈이 보이지 않도록)
+    for s in sorted({s for s, _ in w.cols}): obox(st, w.p(s - .2, .39), w.u, w.v, .40, w.W - .78, zc - .45, zc - .02, mt, lambda p: lm(p, .8), skip='yYZ', us=.33)
+    b.cols = []
+    for s, t in w.cols:
+        p = w.p(s, t); lo = float(terrain.height(*p)) - .6; j = len(st.P); st.cyl((*p, lo), (*p, zc - .4), .34, mt, 18, caps=False); b.cols.append([round(float(p[0]), 3), round(float(p[1]), 3), .34])
+        for q in range(j, len(st.P)): st.L[q][:] = np.where((st.P[q][:, 2:3] > (lo + zc) / 2), lm(st.P[q][:, :2], .7), lm(st.P[q][:, :2], .15))
 def w_u(b, f): w = b.wings[f['w']]; return w.u if f['side'] < 2 else w.v
 def main():
     KJ = json.load(open(f'{WORK}/export/kit.json')); KID = {k: v['id'] for k, v in KJ.items()}; bs = slots.run(); E = f'{WORK}/export/fac'; os.makedirs(E, exist_ok=True); [os.remove(f'{E}/{f}') for f in os.listdir(E)]

@@ -247,6 +247,19 @@ def holes(names, spp=int(os.environ.get('SPP', 64))):
         for v in ('visible_diffuse', 'visible_glossy', 'visible_shadow', 'visible_transmission', 'visible_camera'): setattr(o, v, False)
         for p, (l, g) in dict(lamp=(1, 0.), win=(0, 1.)).items(): show(X, l, g); b = bakeimg(X, w, h); c = clean(b); z['s_' + p] = np.where(b > -.5, c, z['s_' + p])
         np.savez_compressed(f, **z); print(nm, 'holes', n // 4, round(time.time() - t, 1), 's', flush=True)
+def stale(names):
+    """구운 뒤에 모양이 바뀐 모듈 찾기: 라이트맵 배치, 가구 정점 수, 반복 부품 수를 다시 계산해 견준다"""
+    out = []
+    for nm in names:
+        f = f'{RB}/{nm}.npz'
+        if not os.path.exists(f): out.append(nm); print(nm, '없음'); continue
+        z = np.load(f); s = build(nm)
+        if not s.charts: continue
+        d = cat2(s.sh.arrays(), getattr(s, 'bk', G0()).arrays()); ch = d['cus'][:, 2].astype(int); R, wh = packcharts(s.charts); uv = np.zeros((len(ch), 2))
+        for i, (x, y, cw, chh, q) in enumerate(R): k = ch == i; uv[k] = np.c_[x + d['uv2'][k, 0] * q[0], y + d['uv2'][k, 1] * q[1]]
+        why = '크기' if tuple(wh) != tuple(int(v) for v in z['wh']) else '껍데기' if uv.shape != z['uv'].shape or np.abs(uv - z['uv']).max() > .02 else '가구' if len(weld(s.fu.arrays())['pos']) != int(z['nfu']) else '부품' if 'p_lamp' in z.files and len(getattr(s, 'pl', [])) != len(z['p_lamp']) else ''
+        if why: out.append(nm); print(nm, why)
+    print('다시 구울 것', len(out), ' '.join(out)); return out
 # ---------------------------------------------------------------- 묶기
 PG = 1024; HUNG = ('truss', 'hb', 'pend', 'crane')
 def pack():
@@ -304,4 +317,5 @@ if __name__ == '__main__':
     if a[0] == 'refu': refu(a[1:])
     if a[0] == 'rewall': rewall(a[1:])
     if a[0] == 'holes': holes(a[1:] or allnames())
+    if a[0] == 'stale': stale(a[1:] or allnames())
     if a[0] == 'pack': pack()

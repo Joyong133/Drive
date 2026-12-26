@@ -61,6 +61,13 @@ def usable(p):
     if name(p) == '금샘로': return False
     return True
 
+def under(g, p):
+    """땅 밑으로 지나가는 구간인가(건물 1층을 뚫고 지나가는 필로티 통로는 땅 위로 친다)"""
+    global _B
+    if 'is_tunnel' not in flags(p): return False
+    if _B is None: _B = unary_union([b for b, _ in load('building')])
+    return _B.intersection(g).length < .4 * g.length
+_B = None
 def main():
     gx, gy, zl = smooth_envelope()
     X, Y = np.meshgrid(xs, ys)
@@ -100,7 +107,7 @@ def main():
     segs.sort(key=lambda q: order.get(q[1]['class'], 3))
     for g, p in segs:
         f = flags(p)
-        if p['class'] == 'steps' or 'is_bridge' in f or 'is_tunnel' in f: continue
+        if p['class'] == 'steps' or 'is_bridge' in f or under(g, p): continue
         along(g, road_width(p), 1.0, {'path': .6, 'footway': 3., 'pedestrian': 5.}.get(p['class'], 10.))
     for g, s, w in pads:
         m = raster([g]); tx[m] = Gx[m] * s; ty[m] = Gy[m] * s; wg[m] = w

@@ -19,7 +19,7 @@ def main():
     B = unary_union([g for g, p in load('building') if g.intersects(L['D'])] + [b.poly for b in bs.values()]); keep = [B.buffer(3.0)]
     for b in bs.values():                                   # 출입구 앞은 비움
         for e in b.doors: f = e['f']; m = (f['p0'] + f['p1']) / 2; keep.append(LineString([m, m + f['n'] * (14 if e['main'] else 7)]).buffer(4.5 if e['main'] else 2.5))
-    keep += [g.buffer(w / 2 + 1.0) for g, w in L['steps']] + [g.buffer(w / 2 + 1.5) for g, p, w in L['bridge']]; keep += landmark.clear(); K = unary_union(keep); T = []
+    keep += [g.buffer(w / 2 + 1.0) for g, w in L['steps']] + [g.buffer(w / 2 + 1.5) for g, p, w in L['bridge']] + [R['ramp'].buffer(1.4)]; keep += landmark.clear(); K = unary_union(keep); T = []
     def add(P, names, w, s0=.85, s1=1.15, seed=0.):
         if not len(P): return
         w = np.array(w, float); w /= w.sum(); cw = np.cumsum(w); q = noise(P[:, 0], P[:, 1], seed); q = np.argsort(np.argsort(q)) / max(1, len(q) - 1); q = np.clip(q * .7 + r.rand(len(P)) * .3, 0, .9999)

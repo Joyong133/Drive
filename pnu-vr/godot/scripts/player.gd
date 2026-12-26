@@ -108,7 +108,7 @@ func steps(p0: Vector2, _dt: float):
 	dist += w.p.distance_to(p0); var L := .74 if S.spd < 3.2 else 1.15
 	if dist > L:
 		dist = 0.
-		if S.spd > .3: sfx.step("in" if w.mode == w.IN else "grass" if w.soft(w.p) else "hard", -15. if S.spd < 3.2 else -11.)
+		if S.spd > .3: sfx.step("in" if w.mode == w.IN else "grass" if w.soft(w.p) and not w.low else "hard", -15. if S.spd < 3.2 else -11.)
 # ---------------------------------------------------------------- 자리 옮기기(깜빡임 뒤에)
 func fade(v: float, t := .12): var a: float = veil.get_shader_parameter("fade") if veil.get_shader_parameter("fade") != null else 0.; var tw := create_tween(); tw.tween_method(func(x): veil.set_shader_parameter("fade", x), a, v, t); await tw.finished
 func jump(q: Vector2, z: float, yaw, far := false):

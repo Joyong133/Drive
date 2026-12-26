@@ -48,7 +48,7 @@ func _process(dt: float):
 	if not ready_done:
 		if live and c0 and is_instance_valid(L): var f := -c0.global_basis.z; f.y = 0.; f = f.normalized() if f.length() > .3 else Vector3.FORWARD; var to := c0.global_position + f * 2.4; L.position = L.position.lerp(to, 1. - exp(-dt * 3.)); L.look_at(L.position * 2. - Vector3(c0.global_position.x, L.position.y, c0.global_position.z))
 		return
-	dt = minf(dt, .06); P.tick(dt); S.look = P.fwd2(); S.tick(P.cam.global_position, dt); sfx.mix(1. if w.mode != w.OUT else 0., dt); quality(dt)
+	dt = minf(dt, .06); P.tick(dt); S.look = P.fwd2(); S.tick(P.cam.global_position, dt); sfx.mix(1. if w.mode != w.OUT else .8 if w.low else 0., dt); quality(dt)
 func quality(dt: float):                          # 프레임이 자꾸 밀리면 보이는 거리를 줄인다
 	if P.opt.q == 1: ql = 1.
 	elif P.opt.q == 2: ql = .55

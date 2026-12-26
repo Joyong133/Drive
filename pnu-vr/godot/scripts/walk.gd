@@ -4,7 +4,7 @@ extends RefCounted
 enum {OUT, IN, CAB}
 const R := .22; const RF := .10; const G := 4.
 var N: Dictionary; var I; var hd: PackedByteArray; var W: int; var H: int; var x0: float; var y0: float; var br := {}; var ex := []; var exc := {}
-var mode := OUT; var b := ""; var k := 0; var foot := 0.; var p := Vector2.ZERO; var cab = null
+var mode := OUT; var b := ""; var k := 0; var foot := 0.; var p := Vector2.ZERO; var cab = null; var low := false      # low: 지하차도 안(머리 위에 땅이 있음)
 var ck := ""; var FL = null; var S: PackedFloat32Array; var ls := PackedInt32Array(); var sp := []; var nst := []; var nev := []; var nex := []; var hot := {}     # 지금 칸(4 m)의 벽, 공간, 계단, 승강기, 바깥문
 var ss: PackedInt32Array; var si: PackedInt32Array; var cs: PackedInt32Array; var ci: PackedInt32Array; var fs: PackedInt32Array; var fi: PackedInt32Array; var seg: PackedFloat32Array; var cir: PackedFloat32Array; var fur: PackedByteArray; var cw: float; var nx: int; var ny: int
 var cabdoor := Callable()                       # (건물, 승강기, 층) -> 열렸나
@@ -37,7 +37,16 @@ func ground(q: Vector2, near: float) -> float:
 	var g := s / w if w > .02 else -1.
 	if bw > .3: var d := bs / bw; if absf(d - near) < 1.0 and (g < 0. or absf(d - near) < absf(g - near) + .02): return d
 	return g
+func top(q: Vector2) -> float:                    # 맨 위 땅 높이(지하차도 위 잔디)
+	var i := int(round((q.x - x0) * 2.)); var j := int(round((q.y - y0) * 2.)); return node(j * W + i) if i >= 0 and j >= 0 and i < W and j < H else -1.
 func pushout(q: Vector2, r: float) -> Vector2:
+	if low:                                       # 지하차도: 위쪽 나무와 벽에는 걸리지 않고 터널 벽에만
+		var T: Array = N.tun
+		for it in 2:
+			for i in range(0, T.size(), 4):
+				var a := Vector2(T[i], T[i + 1]); var e := Vector2(T[i + 2], T[i + 3]) - a; var d := q - a - e * clampf((q - a).dot(e) / e.length_squared(), 0., 1.); var l := d.length(); var m := r + .10
+				if l < m and l > 1e-4: q += d * ((m - l) / l)
+		return q
 	var c := floori((q.y - y0) / cw) * nx + floori((q.x - x0) / cw)
 	if c < 0 or c >= nx * ny: return q
 	for it in 3:
@@ -60,7 +69,7 @@ func out1(d: Vector2):
 		if d.length() < .004 or steep(p, d): return
 	var q := pushout(p + d, R); var z := ground(q, foot)
 	if z < 0. or z - foot > .5: return
-	p = q; foot = z
+	p = q; foot = z; low = top(p) - foot > 2.
 	for E in exc.get(Vector2i(floori(p.x / 8.), floori(p.y / 8.)), []):
 		var r: Vector2 = p - E.c; var a: float = r.dot(E.n)
 		if a < .02 and a > -.9 and absf(r.x * E.n.y - r.y * E.n.x) < E.w * .5 and absf(foot - E.z) < 1.3: enter(E.b, E.k); return
@@ -177,15 +186,15 @@ func clear(q: Vector2, r := .10) -> Vector2:      # 머리가 벽을 뚫지 않�
 	if mode == IN: near_walls(p); return inpush(q, r)
 	return q
 func place(q: Vector2, z: float):                 # 순간이동
-	cab = null; reset(); p = q; foot = z; var a: Array = I.locate(Vector3(q.x, z + .5, -q.y))
-	if a.is_empty(): mode = OUT; b = ""; var g := ground(q, z); foot = g if g > 0. else z
-	else: mode = IN; b = a[0]; k = a[1]; near_walls(p); foot = inz(q)
+	cab = null; reset(); p = q; foot = z; low = false; var a: Array = I.locate(Vector3(q.x, z + .5, -q.y))
+	if a.is_empty(): mode = OUT; b = ""; var g := ground(q, z); foot = g if g > 0. else z; low = top(q) - foot > 2.
+	else: low = false; mode = IN; b = a[0]; k = a[1]; near_walls(p); foot = inz(q)
 	if mode != IN or not cabdoor.is_valid(): return
 	for i in nev:                                  # 문이 열린 승강기 칸 안으로 내려앉았을 때
 		var l := evloc(i, p)
 		if l.y > -.34 and l.y < 1.7 and absf(l.x) < .9 and cabdoor.call(b, i, k): mode = CAB; cab = {b = b, e = i}; cab1(Vector2.ZERO); return
 func save() -> Array: return [mode, b, k, foot, p, cab]
-func restore(s: Array): mode = s[0]; b = s[1]; k = s[2]; foot = s[3]; p = s[4]; cab = s[5]; reset()
+func restore(s: Array): mode = s[0]; b = s[1]; k = s[2]; foot = s[3]; p = s[4]; cab = s[5]; low = mode == OUT and top(p) - foot > 2.; reset()
 func probe(to: Vector2) -> Array:                 # 곧장 걸어가면 어디까지 가나 -> [위치, 높이]
 	var s := save(); var dd := to - p; var n := ceili(dd.length() / .2)
 	for i in n:

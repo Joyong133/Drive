@@ -20,8 +20,15 @@ def load(typ):
     """[(geometry(local m), props)]"""
     fs = json.load(open(f'{DATA}/ov_{typ}.geojson'))['features']
     r = [(tolocal(f['geometry']), f['properties']) for f in fs]
+    if typ == 'segment': r = [q for x in r for q in parts(*x)]
     if typ == 'building' and os.path.exists(f'{DATA}/infill.json'): r += infill()      # 뒤에 붙이므로 기존 번호는 그대로
     return r
+def parts(g, p):
+    """다리/터널 같은 표시는 길의 일부 구간(between)에만 붙는다. 구간마다 잘라 따로 돌려준다"""
+    from shapely.ops import substring
+    R = [(tuple(r.get('between') or (0., 1.)), r['values']) for r in p.get('road_flags') or []]; c = sorted({0., 1.} | {v for b, _ in R for v in b}); c = [v for i, v in enumerate(c) if i == 0 or (v - c[i - 1]) * g.length > .3 or v == 1.]
+    if len(c) < 3: return [(g, p)]
+    return [(substring(g, a, b, normalized=True), {**p, 'road_flags': [dict(values=v) for (u, w), v in R if u < (a + b) / 2 < w] or None}) for a, b in zip(c[:-1], c[1:])]
 def infill(): return [(Polygon(q['c']), dict(num_floors=q['n'], infill=True)) for q in json.load(open(f'{DATA}/infill.json'))]
 def polys(g):
     if g is None or g.is_empty: return []
