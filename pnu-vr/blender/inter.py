@@ -75,8 +75,8 @@ class Asm:
         s.op = s.openings(k, FB); used = set()
         def pan(kd, O, X, Yn, cu, zz=None):                     # 안쪽 외벽 판. O: 밖에서 봤을 때 왼쪽 끝, X: 폭 벡터, Yn: 안쪽 단위벡터
             nm = f'{b.style}_{kd}'; nm = nm if nm in KJ else f'{b.style}_win'; bw = KJ[nm]['bw']; s.add('i:' + nm, rowmat(np.r_[O, z if zz is None else zz], np.r_[X, 0] / bw, np.r_[Yn, 0], Z), cu); return bw
-        def lmcu(ch, a0, neg, v0, sun, sky, row, nominal, page):
-            q = min(range(8), key=lambda i: abs(QS[i] - ch[2])); return [round(ch[0] + a0 * ch[2]) + 1024 * neg, round(ch[1] + v0 * ch[3]) + 1024 * nominal, page + 16 * row + 256 * q, pack_sun(sun, sky)]
+        def lmcu(ch, a0, neg, v0, sun, sky, row, nominal, page, lin=0):          # lin: 계단(높이 전체를 고르게 늘임)
+            q = min(range(8), key=lambda i: abs(QS[i] - ch[2])); return [round(ch[0] + a0 * ch[2]) + 1024 * neg, round(ch[1] + v0 * ch[3]) + 1024 * nominal, page + 16 * row + 256 * q, pack_sun(sun, sky) + lin]
         # --- 방
         for wi, i, j, n, md in b.slots.get(k, []):
             w = b.wings[wi]; x = w.bands[i]; G = w.grid[i]; s0, s1 = G[j][0], G[j + n - 1][1]; d = x[2] - x[1]
@@ -98,7 +98,7 @@ class Asm:
                 for q in range(n):
                     g = G[j + q]; f, kd = bays.get(round(g[0], 1), (None, 'blank')); a, c = w.p(g[0], x[2 if fs else 1]), w.p(g[1], x[2 if fs else 1]); qq = q if x[3] < 0 else n - 1 - q; used.add(id(f)) if f is not None else None
                     P0, P1 = (c, a) if fs else (a, c); su, sk = s.fac.at(b, f, k) if f is not None else (0., 0.); xm = J['W'] * (qq + 1) / n; ch = J['bw']; ch = [ch[0], ch[1], ch[2] * J['W'] / n / 4., ch[3]] if abs(J['W'] / n - 4.) > .01 else ch
-                    pan(kd or 'blank', P0, P1 - P0, -w.v if fs else w.v, lmcu(J['bw'], xm - .06 if J['zs'] != 1 else xm - .10, 1, 0, su, sk, rv, 1, J['page']))
+                    pan(kd or 'blank', P0, P1 - P0, -w.v if fs else w.v, lmcu(J['bw'], xm - .06 if J['zs'] != 1 else xm - .10, 1, 0, su, sk, rv, 1, J['page'], 1024 * (J['zs'] == 1)))
             s.own = None
             # 빈 공간, 문
             A = lambda xx, yy: w.p(s0 + xx * sx, x[1] + yy * sd) if x[3] < 0 else w.p(s1 - xx * sx, x[2] - yy * sd); q4 = lambda xa, ya, xb, yb: Polygon([A(xa, ya), A(xb, ya), A(xb, yb), A(xa, yb)])

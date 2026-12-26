@@ -11,7 +11,7 @@ void vertex() {
 	wp = (MODEL_MATRIX * vec4(v, 1.0)).xyz; ia = ic; row = int(ic.x + 0.5) & 15; lp = v;
 #elif defined(PANEL)
 	wp = (MODEL_MATRIX * vec4(v, 1.0)).xyz; ia = ic; int z = int(ic.z + 0.5); row = (z >> 4) & 15; op.y = float(z & 15); f = 1; lp = vec3(v.x * sx, v.y * sy, -v.z);
-	if ((z & 15) != 15) { float q = QS[z >> 8]; bool neg = ic.x > 1023.5, nom = ic.y > 1023.5; float du = nom ? q : q * sx; float dv = nom ? q * 0.93 : q * sy; lu = vec2(ic.x - (neg ? 1024.0 : 0.0) + (neg ? -1.0 : 1.0) * v.x * du, ic.y - (nom ? 1024.0 : 0.0) + v.y * dv) / 1024.0; }
+	if ((z & 15) != 15) { float q = QS[z >> 8]; bool neg = ic.x > 1023.5, nom = ic.y > 1023.5; float du = nom ? q : q * sx; lu = vec2(ic.x - (neg ? 1024.0 : 0.0) + (neg ? -1.0 : 1.0) * v.x * du, nom ? ic.y - 1024.0 : ic.y + v.y * q * sy) / 1024.0; ib = vec4(nom ? (ic.w > 1023.5 ? 2.0 : 1.0) : 0.0, q / 1024.0, 2.7 + 2.16 * (sy - 1.0), sy); }          // ib: 높이를 라이트맵에 맞추는 법(1 방, 2 계단), 밀도, 천장 높이, 세로 배율
 #else
 	vec2 K = CUSTOM0.xy; float hy = zmode > 0.5 ? v.y * sy : v.y < 2.2 ? v.y : 2.2 + (v.y - 2.2) * (sy * 2.7 - 2.2) / 0.5;
 	wp = MODEL_MATRIX[3].xyz + ex * (K.x * sx + v.x - K.x) + ez * (-K.y * sz + v.z + K.y) + vec3(0.0, hy, 0.0); ia = ic; row = int(ic.x + 0.5) & 15;
@@ -28,7 +28,7 @@ void fragment() {
 	lampon = ia.w; int sq = int(ia.y + 0.5); sun = float(sq & 15) / 15.0; sky = float(sq >> 4) / 63.0 * 1.4;
 #endif
 #ifdef PANEL
-	{ int sq = int(ia.w + 0.5); sun = float(sq & 15) / 15.0; sky = float(sq >> 4) / 63.0 * 1.4; }
+	{ int sq = int(ia.w + 0.5); sun = float(sq & 15) / 15.0; sky = float((sq >> 4) & 63) / 63.0 * 1.4; }
 #endif
 	if (f == 2) { c = LAMPC * 5.0 * mix(0.05, 1.0, lampon); }
 	else {
@@ -52,7 +52,7 @@ void fragment() {
 #elif defined(PANEL)
 		{ float dep = -lp.z; // 안쪽으로 들어온 깊이
 			if (int(op.y + 0.5) == 15) { float x = ia.x; bool neg = x > 15.5; if (neg) x -= 16.0; bool en = x > 7.5; if (en) x -= 8.0; int w = int(ia.y + 0.5); float p = 3.2 + float(w & 63) / 63.0 * 1.6, hw = 0.8 + float(w >> 6) / 30.0 * 1.6; float ni = -dot(n, ez); vec3 k; if (en) L.x = corrlamp(0.0, p, 0.2, lp.y, 2.6, vec3(abs(ni), 0.0, n.y)) * 0.7 + 0.10; else L.x = corrlamp(x + (neg ? -1.0 : 1.0) * lp.x / p, p, hw, lp.y, 2.6, vec3(0.0, -abs(ni), n.y)) + 0.10; L.y = 0.03; }
-			else { L = lmpage(lu, op.y); } }
+			else { vec2 u = lu; if (ib.x > 0.5) { float h = lp.y; h = ib.x > 1.5 ? h / ib.w : h < 2.2 ? h : min(2.2 + (h - 2.2) * 0.5 / max(ib.z - 2.2, 0.02), 2.7); u.y += h * ib.y; } L = lmpage(u, op.y); } }
 #elif defined(PROP)
 		L = lu * ia.xy; sky = 1.0;
 #elif defined(LEAF)
@@ -90,7 +90,7 @@ void fragment() {
 #ifdef INNER
 			float gl = smoothstep(0.64, 0.40, rough); if (N.y > 0.9 && gl > 0.0 && r.y > 0.02 && f == 0 && ia.z > 0.5) { // 바닥에 비친 등과 창(칸 배열을 아는 방만)
 				vec3 av0 = avg;				float D = float(int(ia.z + 0.5) & 127) / 8.0; float t = (ib.y * 2.7 - lp.y) / r.y; vec3 rl = vec3(dot(r, ex) / ib.x, r.y, -dot(r, ez) / ib.z); float tw = rl.z > 0.001 ? (D - 0.2 - lp.z) / rl.z : 1e3; float b = 0.04 + rough * rough * min(t, tw) * 0.55;
-				if (tw < t) { vec2 q = vec2(mod(lp.x + rl.x * tw, 4.0), lp.y + rl.y * tw); avg = mix(avg, WINC * (1.9 * sky), hole(q, vec4(0.4, 3.6, 0.9, 2.7), b)); }
+				if (tw < t) { vec2 q = vec2(mod(lp.x + rl.x * tw, 4.0), lp.y + rl.y * tw); avg = mix(avg, WINC * (1.9 * sky), hole(q, vec4(0.4, 3.6, 0.9, 2.68 - b), b)); }
 				else { vec2 q = vec2(lp.x + rl.x * t, lp.z + rl.z * t); float m = max(boxblur(vec2(mod(q.x, 4.0) - 2.0, q.y - D * 0.28), vec2(0.6, 0.15), b), boxblur(vec2(mod(q.x, 4.0) - 2.0, q.y - D * 0.72), vec2(0.6, 0.15), b)); avg += LAMPC * (5.0 * lampon * m * min(1.0, 0.15 / b)); }
 				avg = mix(av0, avg, gl);
 			}
@@ -100,7 +100,7 @@ void fragment() {
 				vec3 av0 = avg;				float ln = mod(ib.w - 4.0, 256.0); float fl = floor((ib.w - 4.0) / 256.0); float p = ib.y; float s0 = UV.x; vec2 ds = vec2(dFdx(s0), dFdy(s0)); vec3 dx = dFdx(wp), dy = dFdy(wp); vec2 tt = vec2(dFdx(lu.y), dFdy(lu.y)); float dt = dx.x * dy.z - dx.z * dy.x; vec2 rs = vec2((dy.z * r.x - dy.x * r.z), (-dx.z * r.x + dx.x * r.z)) / (abs(dt) < 1e-12 ? 1e-12 : dt); float vs = dot(ds, rs), vt = dot(tt, rs); 
 				float t = (ib.z - lp.y) / r.y; float hw = 1.25; float tw = abs(vt) > 1e-3 ? (hw * sign(vt) - lu.y) / vt : 1e3; float te = vs > 0.0 ? (ln - s0) / vs : -s0 / min(vs, -1e-4); float b = 0.03 + rough * rough * min(min(t, tw), te) * 0.45;
 				if (t < tw && t < te) { vec2 q = vec2((fract((s0 + vs * t) / p) - 0.5) * p, lu.y + vt * t); avg += LAMPC * (5.0 * boxblur(q, vec2(0.6, 0.15), b) * min(1.0, 0.15 / b)); }
-				else if (te < tw) { bool w = vs > 0.0 ? fl > 1.5 : mod(fl, 2.0) > 0.5; if (w) avg = mix(avg, WINC * 2.2, hole(vec2(lu.y + vt * te, lp.y + r.y * te), vec4(-0.85, 0.85, 0.85, 2.7), b)); }
+				else if (te < tw) { bool w = vs > 0.0 ? fl > 1.5 : mod(fl, 2.0) > 0.5; if (w) avg = mix(avg, WINC * 2.2, hole(vec2(lu.y + vt * te, lp.y + r.y * te), vec4(-0.85, 0.85, 0.85, 2.68 - b), b)); }
 				avg = mix(av0, avg, gl);
 			}
 #endif

@@ -261,6 +261,25 @@ def stale(names):
         if why: out.append(nm); print(nm, why)
     print('다시 구울 것', len(out), ' '.join(out)); return out
 # ---------------------------------------------------------------- 묶기
+def unhide(z):
+    """계단판 속에 묻힌 벽 조각은 새까맣게 구워져 옆으로 번진다: 가장 가까운 보이는 조각의 밝기로 메운다(차트마다 따로)"""
+    from scipy.ndimage import distance_transform_edt, binary_dilation
+    for x, y, w, h in z['R'][:, :4].astype(int):
+        s = np.s_[y:y + h, x:x + w]; m = binary_dilation(z['s_lamp'][s] < .002, np.ones((3, 3)))
+        if m.all() or not m.any(): continue
+        j, i = distance_transform_edt(m, return_distances=False, return_indices=True)
+        for k in ('s_lamp', 's_win'): z[k] = z[k].copy(); z[k][s] = z[k][s][j, i]
+def cutz(d, z):
+    """벽 삼각형을 높이 z 에서 자른다: 천장이 높은 건물에서 z 위쪽만 늘어나므로(셰이더의 hy) 벽 그림자가 가구와 어긋나지 않게"""
+    P, I = d['pos'], d['idx']; q = P[I][:, :, 2]; m = (q.min(1) < z - .01) & (q.max(1) > z + .01) & (np.abs(d['nrm'][I[:, 0], 2]) < .1)
+    if not m.any(): return d
+    A = {k: [v] for k, v in d.items() if k != 'idx'}; n = len(P); J = [I[~m]]
+    def mid(a, b):
+        nonlocal n
+        t = (z - P[a, 2]) / (P[b, 2] - P[a, 2]); [A[k].append((d[k][a] * (1 - t) + d[k][b] * t)[None]) for k in A]; n += 1; return n - 1
+    for t in I[m]:
+        up = P[t, 2] > z + 1e-6; k = int(np.argmax(up)) if up.sum() == 1 else int(np.argmin(up)); a, b, c = np.roll(t, -k); e, f = mid(a, b), mid(a, c); J.append(np.array([(a, e, f), (e, b, c), (e, c, f)]))
+    return {**{k: np.concatenate(v) for k, v in A.items()}, 'idx': np.concatenate(J)}
 PG = 1024; HUNG = ('truss', 'hb', 'pend', 'crane')
 def pack():
     """모든 모듈의 라이트맵 조각을 1024 쪽에 모으고 메시(UV2 확정)와 int.json 을 쓴다"""
@@ -282,6 +301,7 @@ def pack():
     IM = np.zeros((len(pages), 2, PG, PG), 'f4'); [os.remove(f'{EXP}/{f}') for f in os.listdir(EXP)]; tv = tt = 0
     for i, n in enumerate(NM):
         z = dict(Z[n]); pi, ox, oy = pos[n]; q = 2.2 if n.startswith('stair1') else 1.
+        if n.startswith('stair1'): unhide(z)
         for k_ in ('s_lamp', 'f_lamp'):
             if k_ in z: z[k_] = z[k_] * q
         w, h = [int(v) for v in z['wh']]; s = build(n); M = dict(id=i, W=round(s.W, 4), D=round(s.D, 4), H=round(s.H, 4), zs=s.zs, vis=s.vis, nm=s.nm, page=pi, doors=[[float(v) if not isinstance(v, str) else v for v in q] for q in s.doors], opens=[[float(v) for v in q[:3]] for q in s.opens], lamps=[[round(float(v), 3) for v in q] for q in s.lamps], blk=[[round(float(v), 3) for v in q] for q in s.blk]); fr = s.fr.arrays()
@@ -290,6 +310,7 @@ def pack():
             if hasattr(s, 'bw'): M['bw'] = g(s.bw)
             if hasattr(s, 'wch'): M['wch'] = [g(s.wch[k]) for k in range(len(s.wch))]; M.update(eo=[round(float(v), 4) for v in s.eo], il=[round(float(v), 4) for v in s.il]) if getattr(s, 'pol', False) else None; M['ext'] = [round(float(v), 4) for v in (s.x0, s.x1, s.y0, s.y1)]
             sh = s.sh.arrays(); m = len(sh['pos']); uv = z['uv'][:m]; sh = dict(sh); sh['uv2'] = (uv + [ox, oy]) / PG; sh['col'] = sh['col'].copy(); sh['col'][:, 2] = pi / 255.; fu = weld(s.fu.arrays()); fu['uv2'] = np.zeros((len(fu['pos']), 2)); assert int(z['nfu']) == len(fu['pos']), (n, int(z['nfu']), len(fu['pos'])); fu['uv2'][z['fu_v']] = np.c_[z['f_lamp'], z['f_win']]; fu['uv2'] = np.clip(np.nan_to_num(fu['uv2']), 0, 2); d = cat2(sh, fu)
+            if s.zs != 1 and abs(s.H - 2.7) < .01: d = cutz(d, 2.2)
             if s.back or n.startswith('link1'): d['pos'] = d['pos'].copy(); ye = s.D - .30; d['pos'][np.abs(d['pos'][:, 1] - ye) < 1e-3, 1] = ye + .10      # 깊이가 늘어난 방에서도 바닥·천장·옆벽 끝이 바깥벽 안쪽 면 밑으로 들어가게
             save(f'{EXP}/m_{n}.bin', weld(d), {}); tv += len(d['pos']); tt += len(d['idx'])
         if len(fr['idx']): fr = dict(fr); fr['col'] = fr['col'].copy(); k = (np.round(fr['col'][:, 1] * 255) == 7) & (np.round(fr['col'][:, 0] * 255) == 108); fr['col'][k, 2] = s.nm / 255.; save(f'{EXP}/f_{n}.bin', weld(fr), {}); M['front'] = 1; tv += len(fr['pos']); tt += len(fr['idx'])

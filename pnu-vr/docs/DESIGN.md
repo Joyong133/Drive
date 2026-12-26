@@ -18,15 +18,17 @@
 P=<bpy 가 깔린 파이썬>; cd blender
 $P ../tools/fetch_overture.py                                     # 지도 자료
 $P texarray.py 1024; $P signs.py; $P misc_tex.py; $P sky.py       # 질감, 하늘
-$P infill.py; $P layout.py; $P kit.py; $P facade.py; $P ground.py; $P gridz.py; $P porch.py; $P export_ground.py
+$P terrain.py; $P infill.py; $P layout.py; $P kit.py; $P facade.py; $P ground.py; $P gridz.py; $P porch.py; $P export_ground.py
 $P baytex.py; $P winview.py; $P trees.py leaf; $P trees.py tree; $P trees.py bark; $P plant.py; $P decal.py
 $P odec.py; $P outprop.py bake $($P outprop.py names); $P oplace.py; $P far.py; $P plantexp.py
 # 야외 조명(4코어에서 30분 남짓)
 $P bake_ext.py ground 1 32; $P lmpack.py ground; $P bake_ext.py roof 1 32; $P bake_ext.py wall 1 32; $P lmpack.py fac; $P plantexp.py
 # 실내 조명: 방 모듈 136개 + 큰 공간 (SPP=40, 네 개씩 나란히)
-$P roombake.py bake; $P roombake.py props; $P roombake.py refu; $P roombake.py pack
+$P roombake.py bake; $P roombake.py props; $P roombake.py refu; $P roombake.py holes; $P roombake.py pack
+$P roombake.py stale                                              # 건물을 고친 뒤: 모양이 바뀌어 다시 구워야 하는 모듈 찾기
 $P inter.py                                                       # pack 이 export/int 를 비우므로 반드시 그다음. fac_lm.png 도 읽는다
 $P leaf.py; $P nav.py; $P sfx.py; $P ui.py; $P lod.py             # lod.py 는 항상 맨 끝
+$P -c "import lmpack; lmpack.expo()"                               # 눈 적응용 밝기 격자(export/nav/ex.raw)
 $P blend.py campus.blend                                          # 블렌더로 열어 볼 파일(선택)
 cd ../godot; tools/import_all.sh
 cd ..; tools/build_meshopt.sh; tools/build_engine.sh android; tools/setup_android.sh; tools/build_apk.sh
@@ -43,7 +45,9 @@ cd ..; tools/build_meshopt.sh; tools/build_engine.sh android; tools/setup_androi
 - 야외 라이트맵 RGBA: RGB = sqrt(간접광 / 1.5), A = 해가 보이는 정도. 바닥은 위에서 찍은 직교 그림, 외벽은 한 칸 16텍셀 아틀라스(4096x3072).
 - 외벽을 구울 때 굽는 판 자체는 모든 광선에서 숨긴다(겹친 판끼리 가려 까만 점이 생긴다).
 - 실내: 방 모듈마다 라이트맵, 가구는 정점 밝기, 복도와 문은 셰이더에서 등 간격으로 계산.
-- 노출: 실내 1.7. 야외는 `lmpack.expo()` 가 만든 8 m 격자 밝기에 맞춰 0.58~1.2 사이로 눈이 적응한다.
+- 바닥 라이트맵은 둘로 나눠 담는다: `ground_l`(밝기 제곱근 + 햇빛, ASTC 8x8)과 `ground_c`(빛의 색 / 밝기 / 2, 절반 크기, ASTC 4x4).
+- 노출: 실내 1.7, 지하차도 1.35. 야외는 `lmpack.expo()` 가 만든 4 m 격자 밝기에 맞춰 서 있는 곳과 바라보는 쪽 6·12·22 m 앞을 보고 적응한다(`stream.gd` 의 `eye()`).
+- 지하차도 터널 메시는 빛을 UV2.x 에 정점마다 담는다(0 이면 바닥 라이트맵을 쓴다).
 - Compatibility 렌더러는 ALBEDO 를 sRGB 로 다룬다. `tone.gdshaderinc` 의 `tonemap()` 이 마지막에 변환한다.
 
 ## 외벽
@@ -58,6 +62,12 @@ cd ..; tools/build_meshopt.sh; tools/build_engine.sh android; tools/setup_androi
 - 문 종류 0 외짝, 1 두짝, 2 유리, 3 바깥문. 계단은 오른쪽(x > 2)으로 올라간다.
 - 실내 셰이더 값의 자세한 꾸러미 방식은 `inter.py` 와 `int_body.gdshaderinc` 머리말 참고. MultiMesh 사용자 값은 half float 이라 정수는 2048 까지만 정확하다.
 
+## 다리, 터널, 필로티
+- Overture 의 `road_flags` 는 도로의 일부 구간(`between`)에만 붙는다. `common.load('segment')` 가 구간대로 잘라서 돌려준다.
+- `terrain.under(g, p)`: 건물을 뚫는 통로가 아닌 진짜 지하 구간. 땅 위에 그리지 않고 `layout` 의 `tun`(터널 선)과 `ramps`(경사로)로 간다. 모양은 `ground.underpass()`.
+- 건물을 뚫고 지나가는 길: `plan.manual()` 에서 그 날개를 `pas` 로 나눈다. `slots.py` 가 땅 높이를 보고 비울 층(`vf`)을 정하고, 통로 쪽 벽 칸과 계단·문을 새로 만든다. 천장·보·기둥은 `facade.pilotis()`. `b.gpoly` 는 땅에 닿는 윤곽(통로 제외).
+- 층이 둘인 자리(다리 위아래, 지하차도와 잔디): `gridz` 의 `bz` 가 두 번째 높이. `walk.gd` 의 `ground(q, near)` 가 지금 발 높이와 가까운 쪽을 고른다. `low` 는 지하차도 안이라는 뜻.
+
 ## 앱
 - `main.gd` 시작과 로딩(셰이더를 화면 한 장에 하나씩 준비). 새 재질을 만들면 `warm()` 목록에 넣어야 한다.
 - `walk.gd` 걷기(야외 높이 격자, 실내 층·계단, 엘리베이터), `player.gd` 손과 조작, `stream.gd` 거리별 켜고 끄기·자동문·승강기·노출, `interior.gd` 실내, `world.gd` 야외.
@@ -67,3 +77,4 @@ cd ..; tools/build_meshopt.sh; tools/build_engine.sh android; tools/setup_androi
 - `godot --headless --xr-mode off --path godot --script res://tools/walktest.gd`: 바깥문, 계단, 방문을 전부 걸어서 지나가 본다(`-- map` 을 붙이면 못 닿는 칸 그림).
 - `godot/tools/sim.gd`: 헤드셋 없이 진짜 앱을 돌려 걷고, 누르고, 사진을 찍는다.
 - `godot/tools/boottest.gd`: 로딩 단계별 시간. `blender/qa.py`: 벽 틈 검사(동시에 두 개 돌리지 말 것).
+- `godot/tools/xrtest.gd`: 가짜 헤드셋(Monado `monado-service`, `SIMULATED_ENABLE=1`)에서 진짜 앱을 XR 모드로 돌려 두 눈 화면을 찍는다.
