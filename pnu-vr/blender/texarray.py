@@ -1,0 +1,45 @@
+"""원본 CC0 텍스처 -> 보정된 알베도(감마2) / 노멀XY+거칠기 PNG 레이어."""
+from common import *
+import mats, phtex, sys, concurrent.futures as cf
+from PIL import Image
+from scipy.ndimage import gaussian_filter
+TEX = os.path.join(WORK, 'tex'); os.makedirs(TEX, exist_ok=True)
+lin = lambda a: np.where(a <= .04045, a / 12.92, ((a + .055) / 1.055) ** 2.4)
+def rd(p, n, mode='RGB'): return np.asarray(Image.open(p).convert(mode).resize((n, n), Image.LANCZOS), 'f4') / 255
+def tnoise(n, f, seed):                       # 타일링 노이즈
+    r = np.random.RandomState(seed).rand(n, n).astype('f4'); g = gaussian_filter(r, n / f, mode='wrap'); return (g - g.min()) / (np.ptp(g) + 1e-9)
+def nrm_from_h(h, s):
+    dx = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) * s; dy = (np.roll(h, -1, 0) - np.roll(h, 1, 0)) * s
+    n = np.stack([-dx, dy, np.ones_like(h)], 2); return n / np.linalg.norm(n, axis=2, keepdims=True)
+def proc(name, n):
+    if name == '@office_ceiling':
+        y, x = np.mgrid[0:n, 0:n] / n; u = (x * 2) % 1; v = (y * 2) % 1; d = np.minimum(np.minimum(u, 1 - u), np.minimum(v, 1 - v)) * .6   # 60 cm 타일
+        bar = d < .012; edge = (d >= .012) & (d < .02); rs = np.random.RandomState(4); pit = np.ones((n, n), 'f4')
+        k = rs.rand(n, n) > .9955; p = gaussian_filter(k.astype('f4'), n / 1500, mode='wrap'); p = p / p.max()
+        fis = tnoise(n, 260, 7); fi = np.clip((fis - .72) * 8, 0, 1) * (tnoise(n, 70, 8) > .5); h = 1 - .8 * np.clip(p * 1.6, 0, 1) - .6 * fi; h[bar] = 1.2; h[edge] = .3
+        a = (.93 - .42 * np.clip(p * 1.5, 0, 1) - .3 * fi + (fis - .5) * .03); a[bar] = 1.0; a[edge] = .72
+        return np.repeat(a[..., None], 3, 2), nrm_from_h(gaussian_filter(h, .6, mode='wrap'), .8), np.where(bar, .4, .95).astype('f4')
+    if name == '@cork':
+        a = tnoise(n, 160, 1) * .5 + tnoise(n, 420, 2) * .5; b = np.clip((tnoise(n, 300, 3) - .55) * 5, 0, 1); c = np.stack([.95 - .3 * b, .8 - .35 * b, .6 - .32 * b], 2) * (.65 + .6 * a[..., None])
+        return c, nrm_from_h(a, 2.), np.full((n, n), .95, 'f4')
+def layer(st, i, n, src_res='2k'):
+    nm, src, size, o = mats.SETS[st][i]; fa, fn = f'{TEX}/{st}_{i:02d}_a.png', f'{TEX}/{st}_{i:02d}_n.png'
+    if src.startswith('@'): A, N, R = proc(src, n)
+    else:
+        f = phtex.tex(src, src_res, ('Diffuse', 'nor_gl', 'Rough', 'AO'))
+        A = lin(rd(f['Diffuse'], n)); N = rd(f['nor_gl'], n) * 2 - 1; N /= np.linalg.norm(N, axis=2, keepdims=True) + 1e-6
+        R = rd(f['Rough'], n, 'L') if 'Rough' in f else np.full((n, n), .8, 'f4'); ao = rd(f['AO'], n, 'L') if 'AO' in f else None
+        # 큰 얼룩을 눌러 반복 무늬를 줄임
+        L = A.mean(2); lo = gaussian_filter(L, n / 7, mode='wrap'); A = A * ((L.mean() / (lo + 1e-4)) ** .7)[..., None]
+        if ao is not None: A = A * (.45 + .55 * ao[..., None])
+    m = A.reshape(-1, 3).mean(0); g = A.mean(2, keepdims=True)
+    A = g + (A - g) * o.get('sat', 1.); q = A.reshape(-1, 3).mean(0) + 1e-5; t = np.array(o.get('tint', m)); A = t * (A / q * o.get('con', 1.) + 1 - o.get('con', 1.)); A = A * (t / (np.clip(A, 0, 1).reshape(-1, 3).mean(0) + 1e-5))
+    A = np.clip(A, .0015, .98); lo, hi = o.get('rough', (.5, .9)); a, b = np.percentile(R, [3, 97]); R = lo + (hi - lo) * np.clip((R - a) / (b - a + 1e-4), 0, 1) if b - a > .01 else np.full((n, n), (lo + hi) / 2, 'f4')
+    Image.fromarray((np.sqrt(A) * 255 + .5).astype('u1')).save(fa); Image.fromarray((np.dstack([N[..., 0] * .5 + .5, N[..., 1] * .5 + .5, R]) * 255 + .5).clip(0, 255).astype('u1')).save(fn)
+    return nm, A.reshape(-1, 3).mean(0).round(3).tolist()
+if __name__ == '__main__':
+    n = int(sys.argv[1]) if len(sys.argv) > 1 else 1024; J = [(s, i) for s in mats.SETS for i in range(len(mats.SETS[s]))]
+    if len(sys.argv) > 2: J = [j for j in J if mats.SETS[j[0]][j[1]][0] in sys.argv[2:]]
+    with cf.ProcessPoolExecutor(3) as ex:
+        for j, r in zip(J, ex.map(layer, *zip(*J), [n] * len(J))): pass
+    print(len(J), 'layers')

@@ -1,0 +1,41 @@
+"""공통 유틸: 좌표 변환, 데이터 로드."""
+import json, os, warnings
+import numpy as np, shapely
+from shapely.geometry import shape, Polygon, MultiPolygon, LineString, Point, box
+from shapely.ops import unary_union
+from pyproj import Transformer, CRS
+warnings.filterwarnings('ignore')
+LON0, LAT0 = 129.0795, 35.2335
+HERE = os.path.dirname(os.path.abspath(__file__))
+PROJ = os.path.dirname(HERE)
+WORK = os.environ.get('PNU_WORK', '/home/user/work')
+DATA = os.path.join(WORK, 'data'); OUT = os.path.join(WORK, 'out'); CACHE = os.path.join(WORK, 'cache')
+for _d in (DATA, OUT, CACHE): os.makedirs(_d, exist_ok=True)
+_crs = CRS.from_proj4(f'+proj=tmerc +lat_0={LAT0} +lon_0={LON0} +k=1 +x_0=0 +y_0=0 +ellps=WGS84 +units=m')
+_fw = Transformer.from_crs(4326, _crs, always_xy=True); _bw = Transformer.from_crs(_crs, 4326, always_xy=True)
+def ll2xy(lon, lat): return _fw.transform(lon, lat)
+def xy2ll(x, y): return _bw.transform(x, y)
+def tolocal(g): return shapely.transform(shape(g) if isinstance(g, dict) else g, lambda c: np.column_stack(_fw.transform(c[:, 0], c[:, 1])))
+def load(typ):
+    """[(geometry(local m), props)]"""
+    fs = json.load(open(f'{DATA}/ov_{typ}.geojson'))['features']
+    return [(tolocal(f['geometry']), f['properties']) for f in fs]
+def polys(g):
+    if g is None or g.is_empty: return []
+    if g.geom_type == 'Polygon': return [g]
+    if hasattr(g, 'geoms'): return [p for q in g.geoms for p in polys(q)]
+    return []
+def lines(g):
+    if g is None or g.is_empty: return []
+    if g.geom_type in ('LineString', 'LinearRing'): return [g]
+    if hasattr(g, 'geoms'): return [p for q in g.geoms for p in lines(q)]
+    return []
+def name(p): return ((p.get('names') or {}) or {}).get('primary')
+X0, X1, Y0, Y1 = -560.0, 560.0, -440.0, 560.0   # 상세 지형 범위
+def flags(p):
+    s = set()
+    for r in p.get('road_flags') or []: s |= set(r.get('values') or [])
+    return s
+def level(p):
+    v = [r.get('value') for r in p.get('level_rules') or [] if r.get('value') is not None]
+    return v[0] if v else 0
