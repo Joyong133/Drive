@@ -13,6 +13,9 @@ func _init():
 		"tex": for x in a.slice(1): tex(x)
 		"mesh": meshes(a.slice(1))
 		"env": env()
+		"inst": inst()
+		"raw": raws(a.slice(1))
+		"plants": plants()
 		"pal": pal()
 		"noise": save(noise(), "res://gen/tex/noise.res")
 	print("import ", a, " ", Time.get_ticks_msec() - t, " ms"); quit()
@@ -32,8 +35,9 @@ func save(r: Resource, p: String):
 # arrays <set> <albedo크기> <normal크기>
 func arrays(a):
 	for k in ["a", "n"]:
-		var L: Array[Image] = []; var i := 0
-		while FileAccess.file_exists("%s/tex/%s_%02d_%s.png" % [W, a[0], i, k]): L.append(cached("%s/tex/%s_%02d_%s.png" % [W, a[0], i, k], true, int(a[1 if k == "a" else 2]))); i += 1
+		var L: Array[Image] = []; var i := 0; var f := "%s/tex/%s_" + ("%03d" if a[0] == "bay" else "%02d") + "_%s.png"
+		while FileAccess.file_exists(f % [W, a[0], i, k]): L.append(cached(f % [W, a[0], i, k], true, int(a[1 if k == "a" else 2]))); i += 1
+		if L.is_empty(): continue
 		var t := TexPack.new(); t.images = L; save(t, "res://gen/tex/%s_%s.res" % [a[0], k]); print(a[0], k, " layers ", L.size())
 # tex <파일이름>[:4][:s크기]  export/*.png -> gen/tex
 func tex(x: String):
@@ -81,3 +85,25 @@ func pal():
 	save(ImageTexture.create_from_image(im), "res://gen/tex/pal.res")
 func noise() -> Texture:
 	var im := Image.load_from_file("%s/export/noise.png" % W); im.convert(Image.FORMAT_RG8); im.generate_mipmaps(); return ImageTexture.create_from_image(im)
+
+const DataRes = preload("res://scripts/datares.gd")
+func inst():          # 건물별 LOD0 인스턴스 버퍼 + 정보
+	var J: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("%s/export/fac/bld.json" % W)); var B := FileAccess.get_file_as_bytes("%s/export/fac/inst.dat" % W); var K: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("%s/export/kit.json" % W)); var names := []; names.resize(K.size())
+	for k in K: names[int(K[k].id)] = k
+	for b in J:
+		var r := []
+		for g in J[b].inst:
+			var f := B.slice(int(g[1]), int(g[1]) + int(g[2]) * 64).to_float32_array(); var o := PackedFloat32Array()
+			for q in int(g[2]): o.append_array(f.slice(q * 16, q * 16 + 12)); o.append_array([1., 1., 1., 1.]); o.append_array(f.slice(q * 16 + 12, q * 16 + 16))
+			r.append([names[int(g[0])], o])
+		J[b].inst = r
+	var d := DataRes.new(); d.d = J; save(d, "res://gen/bld.res")
+
+func raws(a):          # raw <묶음> <크기>: 밉맵까지 들어 있는 RGBA8 -> ASTC 4x4 배열
+	var L: Array[Image] = []; var i := 0
+	while FileAccess.file_exists("%s/export/tree/%s_%02d.raw" % [W, a[0], i]):
+		var im := Image.create_from_data(int(a[1]), int(a[1]), true, Image.FORMAT_RGBA8, FileAccess.get_file_as_bytes("%s/export/tree/%s_%02d.raw" % [W, a[0], i])); astc(im, false); L.append(im); i += 1
+	var t := TexPack.new(); t.images = L; save(t, "res://gen/tex/%s.res" % a[0]); print(a[0], " layers ", L.size())
+func plants():
+	var J: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("%s/export/tree/tree.json" % W)); var d := DataRes.new()
+	d.d = {names = J.names, info = J.info, buf = FileAccess.get_file_as_bytes("%s/export/tree/plants.bin" % W).to_float32_array(), typ = FileAccess.get_file_as_bytes("%s/export/tree/plants.typ" % W)}; save(d, "res://gen/plants.res")

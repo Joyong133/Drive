@@ -1,0 +1,35 @@
+"""베이크 결과 -> 라이트맵 PNG: RGB = sqrt(간접광/1.5), A = 해 가시도"""
+from common import *
+import OpenEXR, cv2, pickle, sys
+from PIL import Image
+from scipy.ndimage import map_coordinates
+AW, AH, CELL = 4096, 3072, 16; SUN_L = np.array([1, .93, .82]) * 2.05; EXP = f'{WORK}/export'
+_a, _e = np.radians(138.), np.radians(46.); SUN = np.array([np.sin(_a) * np.cos(_e), np.cos(_a) * np.cos(_e), np.sin(_e)])
+rd = lambda n: list(OpenEXR.File(f'{CACHE}/lm_{n}.exr').channels().values())[0].pixels.astype('f4')
+def fill(a, m, it=(2, 4, 8, 16)):
+    """빈 곳(m=0)을 주변 값으로 채움"""
+    w = m.astype('f4'); o = a * w[..., None]
+    for s in it:
+        g = cv2.GaussianBlur(o, (0, 0), s); q = cv2.GaussianBlur(w, (0, 0), s); k = (w < .5) & (q > 1e-3); g = g / np.maximum(q, 1e-5)[..., None]; g = g if g.ndim == 3 else g[..., None]; o = np.where(k[..., None], g, o); w = np.where(k, 1, w)
+    return o
+def enc(ind, sun): return np.dstack([np.sqrt(np.clip(ind / 1.5, 0, 1)), np.clip(sun, 0, 1)])
+def bounce(n, size):
+    c, d = rd(n + '_sund'), rd(n + '_sunt'); b = np.clip(d - c, 0, .6)[..., :3]; m = (c[..., 3] > .9) & (np.abs(d - c).max(2) < 1.); b = fill(b, m); b = cv2.GaussianBlur(cv2.medianBlur(b.astype('f4'), 3), (0, 0), 1.2); return cv2.resize(b, size, interpolation=cv2.INTER_LINEAR)
+def topnormal(shape):
+    """지형 법선 N·L"""
+    import terrain; H, W = shape; x = X0 + (np.arange(W) + .5) / W * (X1 - X0); y = Y1 - (np.arange(H) + .5) / H * (Y1 - Y0); xs = x[::4]; ys = y[::4]; gx, gy = np.meshgrid(xs, ys); h = terrain.height(gx.ravel(), gy.ravel()).reshape(gx.shape); dy, dx = np.gradient(h, ys, xs); nl = (-dx * SUN[0] - dy * SUN[1] + SUN[2]) / np.sqrt(dx * dx + dy * dy + 1); return cv2.resize(nl.astype('f4'), (W, H), interpolation=cv2.INTER_LINEAR)
+def ground():
+    a, b = rd('ground_sky'), rd('ground_sun'); H, W = a.shape[:2]; m = a[..., 3] > .9; ind = a[..., :3] + bounce('ground', (W, H)); nl = np.clip(topnormal((H, W)), .12, 1); sun = b[..., 0] / (SUN_L[0] * nl)
+    ind = fill(ind, m); Image.fromarray((enc(ind, sun) * 255 + .5).astype('u1')).save(f'{EXP}/ground_lm.png'); print('ground', W, H, 'sun mean', sun[m].mean().round(3), 'ind', ind[m].mean(0).round(3))
+def fac():
+    s, b, d = [np.load(f'{CACHE}/lm_wall_{n}.npy').astype('f4') for n in ('sky', 'bounce', 'sun')]; H, W = s.shape[:2]; out = pickle.load(open(f'{CACHE}/faclm.pkl', 'rb')); K = W / AW; ind = np.zeros((H, W, 3), 'f4'); sun = np.zeros((H, W), 'f4'); m = np.zeros((H, W), bool); q = s + np.clip(b, 0, .5)
+    for w in out['walls']:
+        x, y, R, z0, FH, nf = w[1:7]; c = w[7] if len(w) > 7 else CELL; n = np.array([*R[0][2], 0]); nl = float(n @ SUN); x0, y0, x1, y1 = [int(round(v * K)) for v in (x, y, x + len(R) * c, y + nf * c)]; B = q[y0:y1, x0:x1]; ind[y0:y1, x0:x1] = cv2.GaussianBlur(cv2.medianBlur(B, 3), (0, 0), .9 * max(1, K)) if min(B.shape[:2]) > 3 else B; m[y0:y1, x0:x1] = True
+        if nl > .02: sun[y0:y1, x0:x1] = np.clip(d[y0:y1, x0:x1, 0] / (SUN_L[0] * nl), 0, 1)
+    ra, rb = rd('roof_sky'), rd('roof_sun'); rh, rw = ra.shape[:2]; ri = fill(ra[..., :3] + bounce('roof', (rw, rh)), ra[..., 3] > .9); rs = rb[..., 0] / (SUN_L[0] * SUN[2])
+    for r in out['roofs']:
+        bid, wi, (x, y), o, u, v, L, Wd, z = r[:9]; dn = r[9] if len(r) > 9 else 2.; w, h = int(np.ceil(L * dn)) + 2, int(np.ceil(Wd * dn)) + 2; x0, y0, x1, y1 = [int(round(t * K)) for t in (x, y, x + w, y + h)]; gx, gy = np.meshgrid(((np.arange(x0, x1) + .5) / K - x - 1) / dn, ((np.arange(y0, y1) + .5) / K - y - 1) / dn); P = np.asarray(o) + gx[..., None] * u + gy[..., None] * v; cx = (P[..., 0] - X0) / (X1 - X0) * rw - .5; cy = (Y1 - P[..., 1]) / (Y1 - Y0) * rh - .5
+        for k in range(3): ind[y0:y1, x0:x1, k] = map_coordinates(ri[..., k], [cy, cx], order=1, mode='nearest')
+        sun[y0:y1, x0:x1] = map_coordinates(rs, [cy, cx], order=1, mode='nearest'); m[y0:y1, x0:x1] = True
+    ind = fill(ind, m, (1.5, 3)); sun = fill(sun[..., None], m, (1.5, 3))[..., 0]; Image.fromarray((enc(ind, sun)[:, :] * 255 + .5).astype('u1')).save(f'{EXP}/fac_lm.png'); print('fac', W, H, 'sun', sun[m].mean().round(3), 'ind', ind[m].mean(0).round(3))
+if __name__ == '__main__': [globals()[a]() for a in sys.argv[1:]]

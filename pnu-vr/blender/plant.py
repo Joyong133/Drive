@@ -1,0 +1,57 @@
+"""나무 심기: 구획별 수종/간격, 가로수, 생울타리. 출력 cache/plants.npz (종류, x, y, z, 방향, 크기)"""
+from common import *
+import layout, terrain, pickle, trees
+from shapely.strtree import STRtree
+from shapely.prepared import prep
+SN = trees.SN
+def poisson(P, d, r, maxn=99999):
+    """영역 안 포아송 원판(격자 가속)"""
+    x0, y0, x1, y1 = P.bounds; n = int((x1 - x0) * (y1 - y0) / d / d * 5) + 8; q = np.c_[r.uniform(x0, x1, n), r.uniform(y0, y1, n)]; q = q[shapely.contains_xy(P, q[:, 0], q[:, 1])]; G = {}; out = []; c = d / 1.4143
+    for p in q:
+        k = (int(p[0] // c), int(p[1] // c))
+        if any((k[0] + i, k[1] + j) in G and np.hypot(*(p - G[k[0] + i, k[1] + j])) < d for i in range(-2, 3) for j in range(-2, 3)): continue
+        G[k] = p; out.append(p)
+        if len(out) >= maxn: break
+    return np.array(out).reshape(-1, 2)
+def noise(x, y, s): from_ = np.sin(x * .031 + s) * np.cos(y * .027 - s * 1.7) + .5 * np.sin(x * .071 - y * .053 + s * 3); return from_
+def main():
+    L = layout.get(); R = L['regions']; r = np.random.RandomState(3); out = []; bs = pickle.load(open(f'{CACHE}/bld.pkl', 'rb'))
+    B = unary_union([g for g, p in load('building') if g.intersects(L['D'])] + [b.poly for b in bs.values()]); keep = [B.buffer(3.0)]
+    for b in bs.values():                                   # 출입구 앞은 비움
+        for e in b.doors: f = e['f']; m = (f['p0'] + f['p1']) / 2; keep.append(LineString([m, m + f['n'] * (14 if e['main'] else 7)]).buffer(4.5 if e['main'] else 2.5))
+    keep += [g.buffer(w / 2 + 1.0) for g, w in L['steps']] + [g.buffer(w / 2 + 1.5) for g, p, w in L['bridge']]; K = unary_union(keep); T = []
+    def add(P, names, w, s0=.85, s1=1.15, seed=0.):
+        if not len(P): return
+        w = np.array(w, float); w /= w.sum(); cw = np.cumsum(w); q = noise(P[:, 0], P[:, 1], seed); q = np.argsort(np.argsort(q)) / max(1, len(q) - 1); q = np.clip(q * .7 + r.rand(len(P)) * .3, 0, .9999)
+        for p, a in zip(P, q): T.append((SN.index(names[int(np.searchsorted(cw, a, side='right'))]), p[0], p[1], r.uniform(s0, s1)))
+    hard = unary_union([R[k] for k in ('road', 'walk', 'steps', 'path', 'pitch', 'track', 'water')])
+    F = R['forest'].difference(K).difference(hard.buffer(1.2)); add(np.concatenate([poisson(g, 5.9, r) for g in polys(F) if g.area > 20]), ['pine1', 'pine2', 'zelkova2', 'zelkova1', 'cherry1', 'maple1', 'cedar1'], [.22, .22, .18, .14, .10, .09, .05], .8, 1.25, 1.)
+    big = [g for g, p in load('land_use') if name(p) == '넉넉한터']; NG = unary_union(big).buffer(3) if big else Polygon()
+    G2 = R['grass2'].difference(K).buffer(-1.6).difference(NG); add(np.concatenate([poisson(g, 10.8, r) for g in polys(G2) if g.area > 12]), ['cedar1', 'zelkova1', 'cherry2', 'ginkgo1', 'cherry1', 'maple1', 'mapler1', 'pine1', 'meta1'], [.12, .15, .16, .14, .13, .07, .05, .10, .08], .85, 1.2, 2.)
+    G1 = R['grass'].difference(K).difference(NG); G1 = G1.buffer(-1.6).difference(G1.buffer(-9)); add(np.concatenate([poisson(g, 12.5, r) for g in polys(G1) if g.area > 12]), ['zelkova1', 'cherry1', 'pine1', 'cedar1', 'meta1', 'ginkgo1', 'cherry2'], [.2, .2, .15, .1, .12, .1, .13], .85, 1.2, 3.)
+    # 가로수: 차도 가장자리 보도 쪽 1.1 m
+    P0 = np.array([t[1:3] for t in T]); tr = STRtree(shapely.points(P0)); okr = prep(unary_union([R[k] for k in ('walk', 'pave', 'apron', 'grass2', 'grass', 'block')]).difference(K).difference(R['road'].buffer(.7))); S = []
+    for g, c, sc, w, f, n in L['segs']:
+        if c not in layout.CAR or g.length < 14: continue
+        sp = 'cherry1' if (hash(n or '') + int(g.length)) % 3 else 'ginkgo1'
+        for sd in (-1, 1):
+            o = g.parallel_offset(w / 2 + 1.15, 'left' if sd > 0 else 'right')
+            for l in lines(o):
+                for s in np.arange(5, l.length - 3, 9.5):
+                    q = l.interpolate(s)
+                    if r.rand() < .8 and okr.contains(q) and len(tr.query(q, predicate='dwithin', distance=4.5)) == 0 and all(np.hypot(q.x - a, q.y - b_) > 6 for a, b_ in S[-60:]): S.append((q.x, q.y)); T.append((SN.index(sp), q.x, q.y, r.uniform(.85, 1.1)))
+    nt = len(T); H = []                                      # 생울타리/관목: 녹지와 보도/마당 경계
+    edge = unary_union([R['walk'], R['apron'], R['road'], R['pave']]).boundary; gr = R['grass2'].union(R['grass'])
+    for l in lines(gr.buffer(-.75).boundary):
+        if l.length < 6: continue
+        on = False
+        for s in np.arange(0, l.length, .96):
+            if int(s) % 14 == 0: on = noise(*l.interpolate(s).coords[0], 5.) > .25
+            if not on: continue
+            q = l.interpolate(s); a = l.interpolate(min(l.length, s + .3)); b2 = l.interpolate(max(0, s - .3))
+            if K.contains(q) or edge.distance(q) > 1.3: continue
+            H.append((SN.index('hedge1'), q.x, q.y, 1.02, np.arctan2(a.y - b2.y, a.x - b2.x)))
+    SH = np.concatenate([poisson(g, 3.6, r) for g in polys(R['grass2'].difference(K).buffer(-.9)) if g.area > 10]); SH = SH[noise(SH[:, 0], SH[:, 1], 9.) > .55]; H += [(SN.index('shrub1'), x, y, r.uniform(.8, 1.5), r.uniform(0, 6.28)) for x, y in SH]
+    A = np.array([(t, x, y, s, r.uniform(0, 6.283)) for t, x, y, s in T] + H); off = np.where(np.isin(A[:, 0], [SN.index('hedge1'), SN.index('shrub1')]), .12, .02); z = terrain.height(A[:, 1], A[:, 2]) + off
+    np.savez(f'{CACHE}/plants.npz', t=A[:, 0].astype(int), p=np.c_[A[:, 1:3], z], s=A[:, 3], a=A[:, 4]); from collections import Counter; print(nt, 'trees', len(H), 'shrubs', {SN[int(k)]: v for k, v in Counter(A[:, 0]).items()})
+if __name__ == '__main__': main()

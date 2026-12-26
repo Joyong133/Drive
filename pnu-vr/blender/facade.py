@@ -1,0 +1,204 @@
+"""건물 외관 조립: 칸 모듈 배치(LOD0 인스턴스), 원거리 메시(LOD1), 옥상/난간/기단(정적), 라이트맵 아틀라스."""
+from common import *
+from meshlib import *
+import pickle, kit, slots, plan, layout, terrain, triangle, sys
+from kit import m, STY, KINDS, BH
+from slots import MOD
+AW, AH, CELL = 4096, 3072, 16
+class Atlas:
+    """두 번 돌린다: 1회차는 크기만 모으고, 높이순으로 채운 뒤 2회차에 같은 순서로 자리를 돌려준다."""
+    def __init__(s, pos=None): s.q = []; s.pos = pos; s.i = 0
+    def get(s, w, h):
+        w = int(np.ceil(w / 4)) * 4 + 4; h = int(np.ceil(h / 4)) * 4 + 4; s.q.append((w, h)); s.i += 1; return s.pos[s.i - 1] if s.pos else (0, 0)
+    def pack(s):
+        P = [None] * len(s.q); sh = []                       # 선반: [y, 높이, 채운 x]
+        for i in sorted(range(len(s.q)), key=lambda i: (-s.q[i][1], -s.q[i][0])):
+            w, h = s.q[i]; best = next((r for r in sh if r[2] + w <= AW and r[1] >= h and r[1] <= h * 1.35 + 8), None)
+            if best is None: best = [sh[-1][0] + sh[-1][1] if sh else 4, h, 4]; sh.append(best)
+            P[i] = (best[2], best[0]); best[2] += w
+        s.top = sh[-1][0] + sh[-1][1]; assert s.top <= AH, f'라이트맵 아틀라스 초과 {s.top}'; print('atlas', s.top, '/', AH, 'fill', round(sum(w * h for w, h in s.q) / AW / s.top, 2)); return Atlas(P)
+def slotmap(b):
+    M = {}
+    for k, S in b.slots.items():
+        for wi, i, j, n, md in S:
+            for q in range(n): M[k, wi, i, j + q] = (md, q, n)
+    return M
+def bayfloor(b, f, k, M, dm, rnd):
+    """(종류, 방코드) 또는 None(땅속)"""
+    z = b.z0 + k * b.H; g = f['g']; w = b.wings[f['w']]; x = w.bands[f['band']]; H = b.H; cv = STY[b.style].get('curtain')
+    if (id(f), k) in dm: e = dm[id(f), k]; return ('main' if e['main'] and f['w_'] > 3 else 'cdoor' if f['w_'] < 3.1 else 'door'), ('lobby3', 1, 3)
+    if g > z + H - .25: return None
+    bur = g > z + .85
+    if x[0] == 'one':
+        if bur: return 'blank', None
+        if w.W < 6.4 and len(b.wings) > 1: return ('small' if (rnd.random() < .35 and f['w_'] > 3) else 'blank'), None
+        return ('win' if f['w_'] > 3 else 'corr'), ('lect2', 0, 1)
+    if x[0] == 'corr':
+        if bur: return 'blank', None
+        return ('corr' if f['side'] > 1 or f['w_'] < 3.1 else 'win'), ('corr', 0, 1)
+    if x[0] == 'open': return ('blank', None) if bur else ('win', ('open', 0, 1))
+    if x[0] == 'hall': return ('blank', None) if bur or (k == b.kmin and len(b.floors) > 1) else ('win', ('hall', 0, 1))
+    if f['side'] > 1: return 'blank', None                  # 방 옆벽
+    j = next((j for j, q in enumerate(w.grid[f['band']]) if abs(q[0] - f['a']) < .02), None); s = M.get((k, f['w'], f['band'], j))
+    if s is None or s[0] in ('dead',) or bur: return 'blank', s
+    md = s[0]
+    if md in ('ev1', 'serv1', 'clean2'): return 'blank', s
+    if md == 'store1': return ('small' if rnd.random() < .6 else 'win'), s
+    if md == 'wc2': return 'small', s
+    if md == 'stair1': return 'stair', s
+    if md in ('lab2', 'wet2', 'wet3', 'elab2', 'mlab3', 'prof1', 'grad2', 'dorm1', 'club1') and rnd.random() < (.22 if md != 'dorm1' else .8): return 'win2', s
+    return 'win', s
+RM = ['none', 'lect', 'off', 'lab', 'corr', 'stair', 'lobby', 'dorm', 'open', 'hall']        # 창 너머 방 그림 종류
+def roomlayer(md):
+    if md is None: return 0
+    for p, r in (('lect', 1), ('sem', 1), ('comp', 1), ('court', 1), ('rotc', 1), ('ens', 1), ('prof', 2), ('grad', 2), ('off', 2), ('meet', 2), ('group', 2), ('lounge', 2), ('club', 2), ('wet', 3), ('elab', 3), ('mlab', 3), ('paint', 3), ('craft', 3), ('kit', 3), ('corr', 4), ('stair', 5), ('lobby', 6), ('link', 6), ('dorm', 7), ('dl', 7), ('laun', 7), ('open', 8), ('read', 8), ('hall', 9)):
+        if md.startswith(p): return r
+    return 2
+def lod1layer(sn, kd, KID): return KID.get(f'{sn}_{kd}', KID.get(f'{sn}_win'))
+def quadgrid(p0, p1, z0, z1): return np.array([(*p0, z0), (*p1, z0), (*p1, z1), (*p0, z1)], float)
+def roofmesh(mb, P, z, mat, uvf, scale, C=None):
+    """다각형 지붕/바닥 삼각분할"""
+    for q in polys(P):
+        q = q.simplify(.02); V = []; seg = []; hol = []
+        for r in [q.exterior, *q.interiors]: c = np.array(r.coords)[:-1]; n = len(V); V += c.tolist(); seg += [(n + i, n + (i + 1) % len(c)) for i in range(len(c))]
+        for r in q.interiors: hol.append(list(Polygon(r).representative_point().coords[0]))
+        d = dict(vertices=np.array(V), segments=np.array(seg)); 
+        if hol: d['holes'] = np.array(hol)
+        t = triangle.triangulate(d, 'pQ'); v = t['vertices']; I = t['triangles']; a = v[I]; cr = np.cross(np.c_[a[:, 1] - a[:, 0], np.zeros(len(a))], np.c_[a[:, 2] - a[:, 0], np.zeros(len(a))])[:, 2]; I = np.where(cr[:, None] < 0, I[:, ::-1], I)
+        mb.add(np.c_[v, np.full(len(v), z)], (0, 0, 1), v / scale, I, mat, L=uvf(v))
+def obox(mb, o, u, v, L, W, z0, z1, mat, uv2=None, skip='z', us=.5):
+    """방향 상자"""
+    M = np.eye(4); M[:3, 0] = (*u, 0); M[:3, 1] = (*v, 0); M[:3, 3] = (*o, 0); mb.box((0, 0, z0), (L, W, z1), mat, skip=skip, us=us, M=M)
+    if uv2 is not None: k = len(mb.P) - 1; mb.L[k][:] = uv2(mb.P[k][:, :2])
+def rooftop(b, mb, uvr, rnd, ztop):
+    """옥탑, 실외기, 물탱크, 배관"""
+    wl, wp = STY[b.style]['wall']; mt = m(wl, wp); H = b.H; used = []
+    for (wi, i, j) in b.stairs + b.evs:
+        w = b.wings[wi]; g = w.grid[i][j]; x = w.bands[i]; ev = (wi, i, j) in b.evs; h = 3.9 if ev else 2.9; d0, d1 = x[1] + .15, x[2] - .15
+        if ev: d1 = min(d1, d0 + 4.2) if x[3] < 0 else d1; d0 = d0 if x[3] < 0 else max(d0, d1 - 4.2)
+        obox(mb, w.p(g[0], d0), w.u, w.v, g[1] - g[0], d1 - d0, ztop, ztop + h, mt, uvr(wi), us=.33); obox(mb, w.p(g[0] - .2, d0 - .2), w.u, w.v, g[1] - g[0] + .4, d1 - d0 + .4, ztop + h, ztop + h + .18, m('concrete_wall'), uvr(wi), skip=''); used.append(Polygon([w.p(g[0], d0), w.p(g[1], d0), w.p(g[1], d1), w.p(g[0], d1)]).buffer(.8))
+    U = unary_union(used) if used else Polygon()
+    for wi, w in enumerate(b.wings):
+        if w.W < 8 or w.L < 10: continue
+        k = int(w.L * w.W / 130); s = 3.
+        for q in range(k):
+            t = w.W * .5 + rnd.uniform(-.2, .2) * w.W; s = rnd.uniform(2.5, w.L - 4.5); n = rnd.choice((2, 3, 4)); ty = rnd.random(); P = Polygon([w.p(s, t), w.p(s + n * 1.15, t), w.p(s + n * 1.15, t + .9), w.p(s, t + .9)])
+            if P.buffer(.5).intersects(U) or not w.poly.buffer(-1.5).contains(P): continue
+            U = U.union(P.buffer(.5))
+            if ty < .72:
+                obox(mb, w.p(s - .1, t - .05), w.u, w.v, n * 1.15 + .1, 1.0, ztop, ztop + .18, m('concrete_wall'), uvr(wi), skip='z')
+                for e in range(n):
+                    o = w.p(s + e * 1.15, t); obox(mb, o, w.u, w.v, .98, .78, ztop + .18, ztop + 1.72, m('metal_paint', 'offwhite'), uvr(wi)); c = w.p(s + e * 1.15 + .49, t + .39); mb.cyl((*c, ztop + 1.72), (*c, ztop + 1.80), .33, m('metal_paint', 'dgrey'), 10); mb.L[-1][:] = uvr(wi)(mb.P[-1][:, :2]); mb.L[-2][:] = uvr(wi)(mb.P[-2][:, :2]) if len(mb.P[-2]) == len(mb.L[-2]) else mb.L[-2]
+                    q4 = [w.p(s + e * 1.15 + .05, t - .004), w.p(s + e * 1.15 + .93, t - .004)]; mb.face([(*q4[0], ztop + .5), (*q4[1], ztop + .5), (*q4[1], ztop + 1.6), (*q4[0], ztop + 1.6)], m('corrugated', 'dgrey'), (*-w.v, 0)); mb.L[-1][:] = uvr(wi)(mb.P[-1][:, :2])
+            elif ty < .82:
+                c = w.p(s + 1.2, t + .5); mb.cyl((*c, ztop + .4), (*c, ztop + 2.5), 1.15, m('metal_paint', 'yellow' if rnd.random() < .5 else 'sky'), 16); mb.L[-1][:] = uvr(wi)(c[None]); mb.L[-2][:] = uvr(wi)(c[None]); mb.L[-3][:] = uvr(wi)(c[None]); obox(mb, w.p(s + .1, t - .6), w.u, w.v, 2.2, 2.2, ztop, ztop + .4, m('concrete_wall'), uvr(wi))
+            else:
+                for e in range(n):                               # 태양광
+                    o = w.p(s + e * 1.15, t - .4); a, bb = np.array(o), np.array(w.p(s + e * 1.15 + 1.05, t - .4)); d = w.v * 1.5
+                    if w.v[1] < 0: a, bb, d = a + w.v * 1.5, bb + w.v * 1.5, -d
+                    mb.face([(*a, ztop + .35), (*bb, ztop + .35), (*(bb + d), ztop + 1.2), (*(a + d), ztop + 1.2)], m('panel_dark', 'navy'), (0, 0, 1)); mb.L[-1][:] = uvr(wi)(mb.P[-1][:, :2]); mb.face([(*a, ztop + .33), (*bb, ztop + .33), (*(bb + d), ztop + 1.18), (*(a + d), ztop + 1.18)], m('metal_paint', 'grey'), (0, 0, -1)); mb.L[-1][:] = uvr(wi)(mb.P[-1][:, :2])
+def corners(b, mb, z0, z1, uvw):
+    """볼록 모서리 기둥으로 돌출부 틈을 메움"""
+    S = STY[b.style]; pr = max([S['col'][3] if 'col' in S else 0, S['band'][3] if 'band' in S else 0]); mt = S['col'] if 'col' in S else S.get('band')
+    if pr < .03 or S.get('curtain'): return
+    for P in polys(b.poly):
+        for r in [P.exterior, *P.interiors]:
+            c = np.array(r.coords)[:-1]; n = len(c); sg = 1 if r.is_ccw else -1
+            for i in range(n):
+                a, q, d = c[i - 1], c[i], c[(i + 1) % n]; e, f = q - a, d - q
+                if np.hypot(*e) < .5 or np.hypot(*f) < .5: continue
+                e = e / np.hypot(*e); f = f / np.hypot(*f); cr = e[0] * f[1] - e[1] * f[0]
+                if cr < .7: continue
+                h = terrain.height(np.array([q[0]]), np.array([q[1]]))[0] - .4; obox(mb, q - f * 0 - e * 0 + np.array([0, 0]), e, -f, pr, pr, max(h, z0 - 6), z1, m(mt[0], mt[1]), lambda p, u=uvw: np.tile(u(q), (len(p), 1)), skip='zxY', us=.33)
+def build(b, at, KID, out):
+    rnd = __import__('random').Random(b.id * 7 + 1); M = slotmap(b); dm = {(id(e['f']), e['k']): e for e in b.doors}; H = b.H; st = MB(); l1 = MB(); inst = {}; walls = []; S = STY[b.style]; wl, wp = S['wall']
+    kt = b.kmax; zt = b.z0 + (kt + 1) * H; PAR = 1.15 if b.use not in ('factory', 'plant', 'gym2') else .5; runs = []
+    FB = sorted(b.fb, key=lambda f: (f['w'], f['side'], np.dot(f['p0'], np.array([-f['n'][1], f['n'][0]]))))
+    for f in FB:
+        if runs and runs[-1][-1]['w'] == f['w'] and runs[-1][-1]['side'] == f['side'] and np.hypot(*(runs[-1][-1]['p1'] - f['p0'])) < .05: runs[-1].append(f)
+        else: runs.append([f])
+    nf = len(b.floors); rects = {}
+    for wi, w in enumerate(b.wings): rects[wi] = at.get(w.L * 2 + 2, w.W * 2 + 2)
+    def uvr(wi):
+        w = b.wings[wi]; X, Y = rects[wi]
+        def f(p): s, t = w.st(p); return np.stack([(X + 1 + np.clip(s, 0, w.L) * 2) / AW, (Y + 1 + np.clip(t, 0, w.W) * 2) / AH], -1)
+        return f
+    for R in runs:
+        X, Y = at.get(len(R) * CELL, (nf + 2) * CELL); L = 0.
+        walls.append((b.id, X, Y, [(f['p0'], f['p1'], f['n']) for f in R], b.z0 + (b.kmin - 1) * H, H, nf + 2))
+        for bi, f in enumerate(R):
+            u2 = lambda r0, r1: np.array([((X + bi * CELL) / AW, (Y + r0 * CELL) / AH), ((X + (bi + 1) * CELL) / AW, (Y + r0 * CELL) / AH), ((X + (bi + 1) * CELL) / AW, (Y + r1 * CELL) / AH), ((X + bi * CELL) / AW, (Y + r1 * CELL) / AH)])
+            low = None
+            for fi, k in enumerate(b.floors):
+                r = bayfloor(b, f, k, M, dm, rnd); z = b.z0 + k * H
+                if r is None: continue
+                low = z if low is None else low; kd, sl = r; nm = f'{b.style}_{kd}'; nm = nm if nm in KID else f'{b.style}_win'; f.setdefault('kd', {})[k] = kd
+                bw = 2.6 if kd in ('corr', 'cdoor') else 4.0; e = (f['p1'] - f['p0']) / f['w_']; sx = f['w_'] / bw; sz = H / BH; X_ = np.array([*e * sx, 0]); Y_ = np.array([*-f['n'], 0]); Z_ = np.array([0, 0, sz]); o = np.array([*f['p0'], z])
+                gv = lambda v: np.array([v[0], v[2], -v[1]]); B = np.stack([gv(X_), gv(Z_), -gv(Y_), gv(o)], 1)
+                code = roomlayer(sl[0] if sl else None) + 16 * ((sl[1] if sl else 0) % 4) + 64 * ((min(sl[2], 4) if sl else 1) - 1); sd = rnd.randrange(1024)
+                flip = np.dot(e, w_u(b, f)) < 0
+                if flip and sl: code = roomlayer(sl[0]) + 16 * (min(sl[2], 4) - 1 - sl[1] % 4) + 64 * (min(sl[2], 4) - 1)
+                inst.setdefault(KID[nm], []).append(np.r_[B.ravel(), (X + bi * CELL) / 4, (Y + (fi + 1) * CELL) / 4, code, sd + (2048 if bw < 3 else 0)])
+                q = quadgrid(f['p0'], f['p1'], z, z + H); l1.quads(q[None], ((KID[nm]) / 255., (sd % 256) / 255., (code % 16) / 255., 0), np.array([[(0, 0), (1, 0), (1, 1), (0, 1)]], float), L=u2(fi + 1, fi + 2)[None].reshape(1, 4, 2) if False else None); l1.L[-1][:] = u2(fi + 1, fi + 2)
+            low = zt if low is None else low; gmin = min(f['g'], f['g2'], *terrain.height(np.array([f['p0'][0], f['p1'][0]]), np.array([f['p0'][1], f['p1'][1]]))) - .5
+            if gmin < low:                                                # 기단
+                q = quadgrid(f['p0'], f['p1'], gmin, low); d = L; uv = np.array([(d, gmin), (d + f['w_'], gmin), (d + f['w_'], low), (d, low)]) / 2.6; h = np.clip((low - gmin) / H, 0, 1); fr = b.floors.index(int(round((low - b.z0) / H))) if low < zt - .1 else nf
+                st.quads(q[None], m('granite_wall', 'grey'), uv[None]); st.L[-1][:] = u2(fr + 1 - h, fr + 1); 
+                if low - gmin < 3: q2 = q.copy(); off = np.array([*f['n'], 0]) * .05
+            # 난간벽
+            q = quadgrid(f['p0'], f['p1'], zt, zt + PAR); uv = np.stack([np.array([0, f['w_'], f['w_'], 0]) + L, np.array([0, 0, PAR, PAR])], 1) / kit.SIZE['facade'][wl]
+            st.quads(q[None], m(wl, wp) if not S.get('curtain') else m('panel_alu', 'white'), uv[None]); st.L[-1][:] = u2(nf + 1, nf + 1.3); e = (f['p1'] - f['p0']) / f['w_']; n3 = np.array([*f['n'], 0])
+            ext = .06; a, c = np.array([*f['p0'], 0]), np.array([*f['p1'], 0]); top = zt + PAR
+            st.quads(np.array([[a + n3 * ext + [0, 0, top], c + n3 * ext + [0, 0, top], c - n3 * .26 + [0, 0, top + .02], a - n3 * .26 + [0, 0, top + .02]], [a + n3 * ext + [0, 0, top - .09], c + n3 * ext + [0, 0, top - .09], c + n3 * ext + [0, 0, top], a + n3 * ext + [0, 0, top]], [c - n3 * .2 + [0, 0, zt], a - n3 * .2 + [0, 0, zt], a - n3 * .2 + [0, 0, top], c - n3 * .2 + [0, 0, top]]]), m('concrete_wall', 'offwhite') if wl != 'corrugated' else m('metal_paint', 'grey')); st.L[-1][:] = np.tile(u2(nf + 1.05, nf + 1.25), (3, 1)); L += f['w_']
+    rf = m('roof_green') if b.style not in ('factory', 'curtain', 'glass_lib', 'hq', 'gym', 'stone', 'inmun') else m('roof_grey')
+    done = Polygon()
+    for wi, w in enumerate(b.wings):
+        P = w.poly.difference(done); done = done.union(w.poly.buffer(.01)); roofmesh(st, P, zt + .02, rf, uvr(wi), 4.0)
+    if b.use not in ('small',): rooftop(b, st, uvr, rnd, zt + .02)
+    u0 = walls[0][1:3]; corners(b, st, b.z0 + b.kmin * H, zt + PAR, lambda q: np.array([(rects[0][0] + 2) / AW, (rects[0][1] + 2) / AH]))
+    b.zt = zt; b.rects = rects; out['walls'] += walls; out['roofs'] += [(b.id, wi, rects[wi], w.o, w.u, w.v, w.L, w.W, zt + .02) for wi, w in enumerate(b.wings)]
+    return st, l1, inst
+def w_u(b, f): w = b.wings[f['w']]; return w.u if f['side'] < 2 else w.v
+def main():
+    KJ = json.load(open(f'{WORK}/export/kit.json')); KID = {k: v['id'] for k, v in KJ.items()}; bs = slots.run(); E = f'{WORK}/export/fac'; os.makedirs(E, exist_ok=True); [os.remove(f'{E}/{f}') for f in os.listdir(E)]
+    at = Atlas()
+    for pas in (0, 1):
+        out = dict(walls=[], roofs=[]); blob = bytearray(); J = {}; ni = nt = 0
+        for k, b in bs.items():
+            st, l1, inst = build(b, at, KID, out); g = []
+            if not pas: continue
+            save(f'{E}/s_{k}.bin', weld(st.arrays()), dict(id=k)); save(f'{E}/l_{k}.bin', weld(l1.arrays()), dict(id=k))
+            for q, r in sorted(inst.items()): a = np.array(r, '<f4'); g.append([q, len(blob), len(a)]); blob += a.tobytes(); ni += len(a)
+            c = b.poly.envelope.bounds; J[k] = dict(name=b.name, use=b.use, z0=round(b.z0, 3), H=b.H, kmin=b.kmin, kmax=b.kmax, inst=g, box=[round(v, 2) for v in (c[0], c[1], b.z0 + b.kmin * b.H, c[2], c[3], b.zt + 1.2)]); nt += st.tris
+        town(at, KID, out, E if pas else None)
+        if not pas: at = at.pack()
+    open(f'{E}/inst.dat', 'wb').write(bytes(blob)); json.dump(J, open(f'{E}/bld.json', 'w'), ensure_ascii=False); pickle.dump(bs, open(f'{CACHE}/bld.pkl', 'wb')); pickle.dump(out, open(f'{CACHE}/faclm.pkl', 'wb')); print('inst', ni, 'static tris', nt, 'blob MB', round(len(blob) / 1e6, 2))
+def town(at, KID, out, E):
+    """캠퍼스 밖 동네 건물: 윤곽 그대로 LOD1 만"""
+    from btable import B as BT; L = layout.get(); D = L['D']; rnd = __import__('random').Random(5); ch = {}; n = 0
+    TS = ['brick_red', 'tile_beige', 'granite', 'white80', 'brick_brown', 'tile_white', 'dorm_old', 'granite_bg', 'white60']
+    for i, (g, p) in enumerate(load('building')):
+        if i in BT or not g.intersects(D) or g.area < 25: continue
+        g = max(polys(g), key=lambda q: q.area).simplify(.5); g = shapely.geometry.polygon.orient(g, 1.); c = np.array(g.exterior.coords); h = terrain.height(c[:, 0], c[:, 1]); nm = name(p) or ''; nf = p.get('num_floors') or (int(round(p['height'] / 3.4)) if p.get('height') else None) or (rnd.choice((2, 3, 4, 5)) if g.area < 260 else rnd.choice((4, 5, 6, 7)) if g.area < 900 else 5); H = 3.3 if g.area < 900 else 4.2; sn = 'curtain' if 'NC' in nm or '백화점' in nm else rnd.choice(TS)
+        z0 = np.median(h) + .1; kmin = -int(max(0, np.ceil((z0 - h.min() - .8) / H))); key = (int(c[:, 0].mean() // 160), int(c[:, 1].mean() // 160)); l1, st = ch.setdefault(key, (MB(), MB())); wl, wp = STY[sn]['wall']; zt = z0 + nf * H; n += 1
+        X0_, Y0_, X1_, Y1_ = g.bounds; rr = at.get((X1_ - X0_) * 1 + 2, (Y1_ - Y0_) * 1 + 2); uvr = lambda v: np.stack([(rr[0] + 1 + v[:, 0] - X0_) / AW, (rr[1] + 1 + v[:, 1] - Y0_) / AH], 1); out['roofs'].append((i, 0, rr, np.array([X0_, Y0_]), np.array([1., 0]), np.array([0, 1.]), X1_ - X0_, Y1_ - Y0_, zt)); out['roofs'][-1] += (1.,)
+        for a, q in zip(c[:-1], c[1:]):
+            ln = np.hypot(*(q - a)); 
+            if ln < .4: continue
+            nb = max(1, int(round(ln / 3.8))); e = (q - a) / ln; nn = np.array([e[1], -e[0]]); fl = nf - kmin; C2 = 8; X, Y = at.get(nb * C2, (fl + 1) * C2); out['walls'].append((i, X, Y, [(a + e * ln * t / nb, a + e * ln * (t + 1) / nb, nn) for t in range(nb)], z0 + kmin * H, H, fl + 1, C2))
+            for t in range(nb):
+                p0, p1 = a + e * ln * t / nb, a + e * ln * (t + 1) / nb; gh = terrain.height(np.array([(p0 + p1)[0] / 2 + nn[0] * .5]), np.array([(p0 + p1)[1] / 2 + nn[1] * .5]))[0]
+                for fi, k in enumerate(range(kmin, nf)):
+                    z = z0 + k * H
+                    if gh > z + H - .3: continue
+                    s2 = 'curtain' if k == 0 and g.area < 1500 and rnd.random() < .75 else sn; kd = 'blank' if gh > z + 1 or (ln < 2.2) or (k > 0 and rnd.random() < .12) else 'win2' if rnd.random() < .3 and STY[s2].get('ac') and k > 0 else 'win'; K2 = KID[f'{s2}_{kd}']; u = np.array([((X + t * C2) / AW, (Y + fi * C2) / AH), ((X + (t + 1) * C2) / AW, (Y + fi * C2) / AH), ((X + (t + 1) * C2) / AW, (Y + (fi + 1) * C2) / AH), ((X + t * C2) / AW, (Y + (fi + 1) * C2) / AH)])
+                    l1.quads(quadgrid(p0, p1, z, z + H)[None], (K2 / 255., rnd.randrange(256) / 255., (6 if k == 0 else 2) / 255., 0), np.array([[(0, 0), (1, 0), (1, 1), (0, 1)]], float)); l1.L[-1][:] = u
+            ut = np.array([(X / AW, (Y + fl * C2 + 1) / AH), ((X + nb * C2) / AW, (Y + fl * C2 + 1) / AH), ((X + nb * C2) / AW, (Y + fl * C2 + 4) / AH), (X / AW, (Y + fl * C2 + 4) / AH)]); n3 = np.array([*nn, 0]); A, Q = np.array([*a, 0]), np.array([*q, 0])
+            st.quads(quadgrid(a, q, zt, zt + 1.)[None], m(wl, wp), (np.array([[(0, 0), (ln, 0), (ln, 1), (0, 1)]]) / 2.)); st.L[-1][:] = ut; st.quads(np.array([[A + n3 * .05 + [0, 0, zt + 1], Q + n3 * .05 + [0, 0, zt + 1], Q - n3 * .2 + [0, 0, zt + 1], A - n3 * .2 + [0, 0, zt + 1]], [Q - n3 * .2 + [0, 0, zt], A - n3 * .2 + [0, 0, zt], A - n3 * .2 + [0, 0, zt + 1], Q - n3 * .2 + [0, 0, zt + 1]]]), m('concrete_wall', 'offwhite')); st.L[-1][:] = np.tile(ut, (2, 1)); lo = h.min() - 1
+            st.quads(quadgrid(a, q, lo, z0 + kmin * H)[None], m('concrete_wall'), np.array([[(0, 0), (ln, 0), (ln, 3), (0, 3)]]) / 3.); st.L[-1][:] = ut * [1, 0] + [0, (Y + 1) / AH]
+        roofmesh(st, g, zt, m('roof_green') if rnd.random() < .7 else m('roof_grey'), uvr, 4.0)
+        if g.area > 60: q = g.representative_point(); a0 = np.radians(ang_(g)); u = np.array([np.cos(a0), np.sin(a0)]); v = np.array([-u[1], u[0]]); o = np.array(q.coords[0]) - u * 1.7 - v * 2.2; obox(st, o, u, v, 3.4, 4.4, zt, zt + 2.7, m(wl, wp), uvr); obox(st, o - u * .15 - v * .15, u, v, 3.7, 4.7, zt + 2.7, zt + 2.85, m('concrete_wall'), uvr, skip='')
+    for (a, b_), (l1, st) in ch.items() if E else (): save(f'{E}/tl_{a}_{b_}.bin', weld(l1.arrays()), {}); save(f'{E}/ts_{a}_{b_}.bin', weld(st.arrays()), {})
+    if E: print('town', n, 'chunks', len(ch))
+def ang_(g): c = np.array(g.minimum_rotated_rectangle.exterior.coords); e = np.diff(c, axis=0); k = np.argmax(np.hypot(e[:, 0], e[:, 1])); return np.degrees(np.arctan2(e[k, 1], e[k, 0]))
+if __name__ == '__main__': main()

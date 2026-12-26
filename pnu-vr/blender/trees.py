@@ -1,0 +1,216 @@
+"""나무: 잎 뭉치 텍스처(그리기) + 가지 골격 + LOD 메시 + 베이크용 그림자 대역 + 임포스터."""
+from common import *
+from meshlib import *
+import cv2, sys, concurrent.futures as cf
+from PIL import Image
+TEX = f'{WORK}/tex'; EXP = f'{WORK}/export/tree'; os.makedirs(EXP, exist_ok=True)
+# ---------- 잎 모양(길이 1 기준 한쪽 윤곽: t, 반폭)
+def shape(kind):
+    t = np.linspace(0, 1, 15)
+    if kind == 'ovate': w = .30 * np.sin(np.pi * t ** .8) ** .9
+    elif kind == 'zelkova': w = .20 * np.sin(np.pi * t ** .75) ** .8 * (1 + .10 * (np.arange(15) % 2))
+    elif kind == 'ginkgo': w = np.where(t < .35, .012, .62 * ((t - .35) / .65) ** .55); w[-1] = .30; t = t * .95
+    elif kind == 'narrow': w = .065 * np.sin(np.pi * t ** .7) ** .6
+    elif kind == 'box': w = .27 * np.sin(np.pi * t) ** .6
+    elif kind == 'bamboo': w = .085 * np.sin(np.pi * t ** .55) ** .8
+    return t, w
+C = lambda *c: np.array(c, float)
+LEAF = dict(   # 이름: (모양, 잎 길이(텍스처 폭 대비), 색들(선형), 줄기색, 방식, 개수)
+ cherry=('ovate', .082, [C(.075,.155,.030), C(.10,.19,.038), C(.055,.125,.026), C(.16,.21,.05)], C(.10,.06,.045), 'twig', 400),
+ ginkgo=('ginkgo', .072, [C(.125,.215,.035), C(.16,.25,.045), C(.10,.18,.03)], C(.20,.15,.10), 'spur', 430),
+ zelkova=('zelkova', .066, [C(.060,.135,.028), C(.085,.17,.034), C(.045,.105,.024)], C(.13,.09,.065), 'twig', 560),
+ pine=('needle', .16, [C(.035,.075,.026), C(.05,.10,.030), C(.028,.062,.024)], C(.16,.085,.05), 'tuft', 34),
+ cedar=('needle', .055, [C(.045,.088,.052), C(.06,.11,.062), C(.035,.072,.044)], C(.13,.09,.07), 'spray', 260),
+ meta=('narrow', .070, [C(.075,.165,.040), C(.10,.20,.048), C(.06,.135,.034)], C(.16,.09,.06), 'feather', 26),
+ maple=('palm', .092, [C(.10,.17,.034), C(.075,.14,.030), C(.15,.19,.04)], C(.13,.08,.06), 'twig', 300),
+ shrub=('box', .070, [C(.05,.11,.024), C(.075,.15,.03), C(.036,.085,.02)], C(.12,.08,.05), 'dense', 520),
+ bamboo=('bamboo', .15, [C(.085,.165,.034), C(.12,.20,.042), C(.065,.13,.03)], C(.13,.19,.05), 'twig', 260),
+ mapler=('palm', .092, [C(.22,.035,.022), C(.30,.05,.026), C(.15,.028,.02)], C(.12,.06,.05), 'twig', 300))
+LN = list(LEAF)
+def paint(nm, N=512, SS=4, seed=0):
+    sh, ln, cols, tw, mode, cnt = LEAF[nm]; r = np.random.RandomState(seed + 17 * LN.index(nm)); M = N * SS; A = np.zeros((M, M, 3), 'f4'); al = np.zeros((M, M), 'u1'); items = []
+    P = lambda p: (np.array([p[0] * M, (1 - p[1]) * M]) * 16).astype(int)
+    def twig(a, b, w, z, c=tw): items.append((z, 'l', a, b, w, c * r.uniform(.8, 1.2)))
+    def leaf(p, ang, L, z, sq=None): items.append((z, 'f', p, ang, L, r.uniform(.45, 1.) if sq is None else sq, cols[r.randint(len(cols))] * r.uniform(.78, 1.22), r.randint(2)))
+    if mode in ('twig', 'spur', 'dense'):
+        segs = []; base = C(.5, .02); 
+        def grow(p, ang, L, lv, z):
+            q = p; n = 7
+            for i in range(n):
+                a2 = ang + r.normal(0, .10) + (.03 if lv else 0) * np.sin(i); e = q + C(np.sin(a2), np.cos(a2)) * L / n; twig(q, e, (.007 if lv == 0 else .0035 if lv == 1 else .002) * (1 - .5 * i / n), z - .05); segs.append((q, e, a2, z, lv)); q = e
+                if lv < 2 and i > 0: 
+                    for s in ((-1, 1) if lv == 0 else (r.choice([-1, 1]),)):
+                        if r.rand() < (.95 if lv == 0 else .6): grow(q, a2 + s * r.uniform(.55, 1.05), L * r.uniform(.36, .58) * (1 - .30 * i / n), lv + 1, z + r.normal(0, .25))
+        grow(base, 0, .80, 0, 0.)
+        W = np.array([1. if s[4] else .35 for s in segs]); W /= W.sum()
+        for k in range(cnt):
+            a, b, a2, z, lv = segs[r.choice(len(segs), p=W)]; p = a + (b - a) * r.rand(); s = r.choice([-1, 1]); leaf(p, a2 + s * r.uniform(.4, 1.5) + r.normal(0, .3), ln * r.uniform(.7, 1.25), z + r.normal(0, .5))
+        if mode == 'dense':
+            for k in range(cnt): a = r.rand() * 2 * np.pi; q = np.sqrt(r.rand()) * .44; leaf(C(.5 + np.cos(a) * q, .5 + np.sin(a) * q), r.rand() * 6.3, ln * r.uniform(.7, 1.3), r.normal(0, 1))
+    elif mode == 'tuft':                                      # 소나무: 가지 끝 바늘 다발
+        for k in range(cnt):
+            a = r.uniform(-1.25, 1.25); q = r.uniform(.12, .74); p = C(.5 + np.sin(a) * q * .62, .06 + np.cos(a) * q); z = r.normal(0, .6); twig(C(.5, .03) + (p - C(.5, .03)) * .35, p, .005, z - .3)
+            for j in range(95): t = r.uniform(0, 1); leaf(p - C(np.sin(a), np.cos(a)) * .07 * t, a + r.normal(0, .95), ln * r.uniform(.6, 1.1), z + r.normal(0, .2), sq=.022)
+    elif mode == 'spray':                                     # 개잎갈나무: 늘어진 잔가지
+        for k in range(24):
+            y = .05 + .035 * k; s = 1 if k % 2 else -1; L = .47 * (1 - (k / 26) ** 1.6) + .05; z = r.normal(0, .5); a = C(.5, y); 
+            twig(C(.5, y - .04), C(.5, y + .02), .008, -.5); m = 12; q = a; an = s * 1.25
+            for i in range(m):
+                e = q + C(np.sin(an), np.cos(an)) * L / m; an += s * .045; twig(q, e, .003, z - .1)
+                for j in range(26): leaf(q + (e - q) * r.rand(), an + r.choice([-1, 1]) * r.uniform(.3, 1.4), ln * r.uniform(.6, 1.1), z + r.normal(0, .2), sq=.05)
+                q = e
+    elif mode == 'feather':                                   # 메타세쿼이아: 깃꼴
+        for k in range(cnt):
+            y = .04 + .034 * k; s = 1 if k % 2 else -1; L = .46 * (1 - (k / (cnt + 2)) ** 1.8) + .04; z = r.normal(0, .5); q = C(.5, y); twig(C(.5, y - .04), C(.5, y + .02), .007, -.5); an = s * r.uniform(.95, 1.2); m = 24
+            for i in range(m):
+                e = q + C(np.sin(an), np.cos(an)) * L / m; an += s * .01; twig(q, e, .002, z)
+                for s2 in (-1, 1): leaf(e, an + s2 * 1.1, ln * (.4 + .6 * np.sin(np.pi * (i + 1) / (m + 1))) * 1.05, z + r.normal(0, .1), sq=.8)
+                q = e
+    items.sort(key=lambda i: i[0]); zz = np.array([i[0] for i in items]); lo, hi = np.percentile(zz, [3, 97])
+    for it in items:
+        dk = .50 + .55 * np.clip((it[0] - lo) / (hi - lo + 1e-6), 0, 1)
+        if it[1] == 'l': _, _, a, b, w, c = it; cv2.line(A, P(a), P(b), (c * dk).tolist(), max(1, int(w * M)), cv2.LINE_8, 4); cv2.line(al, P(a), P(b), 255, max(1, int(w * M)), cv2.LINE_8, 4); continue
+        _, _, p, an, L, sq, c, fl = it; d = C(np.sin(an), np.cos(an)); n = C(d[1], -d[0]); c = c * dk
+        if sh == 'needle': e = p + d * L; w = max(1, int(M * .0024)); cv2.line(A, P(p), P(e), c.tolist(), w, cv2.LINE_8, 4); cv2.line(al, P(p), P(e), 255, w, cv2.LINE_8, 4); continue
+        if sh == 'palm':
+            for q, l2 in ((0, 1.), (.62, .86), (-.62, .86), (1.25, .55), (-1.25, .55)):
+                d2 = C(np.sin(an + q), np.cos(an + q)); n2 = C(d2[1], -d2[0]) * sq ** .5; t = np.array([0, .3, .55, .8, 1.]); w = np.array([.03, .10, .11, .05, 0]); b = p + d * L * .15
+                pl = np.array([P(b + d2 * L * .85 * l2 * a + n2 * L * b2) for a, b2 in zip(t, w)] + [P(b + d2 * L * .85 * l2 * a - n2 * L * b2) for a, b2 in zip(t[::-1], w[::-1])]); cv2.fillPoly(A, [pl], (c * (1 + .12 * np.sign(q + .01) * (1 if fl else -1))).tolist(), cv2.LINE_8, 4); cv2.fillPoly(al, [pl], 255, cv2.LINE_8, 4)
+            continue
+        t, w = shape(sh); bend = r.uniform(-.12, .12)
+        ctr = [p + d * L * a + n * L * bend * a * a for a in t]
+        for s, m in ((1, 1.13 if fl else .84), (-1, .84 if fl else 1.13)):
+            pl = np.array([P(q) for q in ctr] + [P(q + n * s * L * b * sq) for q, b in zip(ctr[::-1], w[::-1])]); cv2.fillPoly(A, [pl], (c * m).tolist(), cv2.LINE_8, 4); cv2.fillPoly(al, [pl], 255, cv2.LINE_8, 4)
+        cv2.line(A, P(ctr[0]), P(ctr[-2]), (c * 1.35).tolist(), 1, cv2.LINE_8, 4)
+    a = al.astype('f4') / 255; ds = lambda x: x.reshape(N, SS, N, SS, -1).mean((1, 3)); aa = ds(a[..., None]); col = ds(A * a[..., None]) / np.maximum(aa, 1e-4)
+    # 투명부는 주변 색으로 번지게
+    fillc = col.copy(); w = (aa > .02).astype('f4'); acc = fillc * w; ws = w.copy()
+    for s in (2, 4, 8, 16, 32, 64): g = cv2.GaussianBlur(acc, (0, 0), s); gw = cv2.GaussianBlur(ws, (0, 0), s)[..., None] if ws.ndim == 2 or ws.shape[2] == 1 else cv2.GaussianBlur(ws, (0, 0), s); f = g / np.maximum(gw, 1e-5); m = (w < .5) & (gw > 1e-3); fillc = np.where(m, f, fillc); w = np.where(m, 1, w)
+    return np.clip(np.sqrt(np.clip(fillc, 0, 1)), 0, 1), aa[..., 0]
+def mips(rgb, a, path, thr=.5):
+    """알파 덮는 넓이를 유지하는 밉맵 체인(RGBA8 연속)"""
+    N = a.shape[0]; cov = (a > thr).mean(); out = []; 
+    while N >= 1:
+        lo, hi = .2, 6.
+        for _ in range(18): m = (lo + hi) / 2; lo, hi = (m, hi) if (np.clip(a * m, 0, 1) > thr).mean() < cov else (lo, m)
+        s = 1. if N >= 512 else (lo + hi) / 2; out.append((np.dstack([rgb, np.clip(a * s, 0, 1)]) * 255 + .5).astype('u1'))
+        if N == 1: break
+        N //= 2; ds = lambda x: x.reshape(N, 2, N, 2, -1).mean((1, 3)); a2 = ds(a[..., None]); rgb = ds(rgb * (a[..., None] + .02)) / (a2 + .02); a = a2[..., 0]
+    open(path, 'wb').write(b''.join(x.tobytes() for x in out)); return cov
+def do_leaf(nm): i = LN.index(nm); rgb, a = paint(nm); Image.fromarray((np.dstack([rgb, a]) * 255 + .5).astype('u1')).save(f'{TEX}/leaf_{i:02d}.png'); return nm, round(float(mips(rgb, a, f'{EXP}/leaf_{i:02d}.raw')), 2)
+# ---------- 나무 형태
+BARK = [('sakura_bark', 1.0, (.115, .080, .066)), ('pine_bark', 1.2, (.20, .115, .07)), ('japanese_zelkova_bark', 1.2, (.20, .175, .145)), ('chinese_cedar_bark', 1.0, (.145, .110, .085)), ('bamboo_veneer', .6, (.16, .24, .07)), ('metasequoia_bark', 1.0, (.21, .125, .08)), ('trident_maple_bark', 1.0, (.20, .165, .13)), ('jolcham_oak_bark_01', 1.2, (.19, .165, .135))]
+SP = dict(   # leaf, bark, H, 수관시작, 반경, 모양, 뭉치수, 카드크기, 줄기반경, seed
+ cherry1=('cherry', 0, 7.6, 1.9, 4.1, 'dome', 210, 1.55, .20, 1), cherry2=('cherry', 0, 8.6, 2.2, 4.6, 'dome', 230, 1.65, .24, 2), zelkova1=('zelkova', 2, 12.5, 3.2, 5.2, 'vase', 270, 1.75, .27, 3), zelkova2=('zelkova', 2, 10.5, 2.8, 4.5, 'vase', 230, 1.65, .22, 4),
+ ginkgo1=('ginkgo', 7, 13.0, 2.7, 2.9, 'cone', 230, 1.40, .20, 5), pine1=('pine', 1, 10.0, 4.6, 3.3, 'cloud', 170, 1.30, .19, 6), pine2=('pine', 1, 12.0, 5.8, 3.4, 'cloud', 170, 1.35, .21, 7), cedar1=('cedar', 3, 17.0, 1.7, 5.2, 'layer', 250, 2.5, .36, 8),
+ meta1=('meta', 5, 18.5, 2.4, 2.9, 'spire', 250, 2.0, .28, 9), maple1=('maple', 6, 5.2, 1.5, 2.7, 'dome', 140, 1.25, .11, 10), mapler1=('mapler', 6, 4.8, 1.4, 2.5, 'dome', 130, 1.2, .10, 11), bamboo1=('bamboo', 4, 7.0, 1.8, 1.1, 'culm', 70, 1.35, .035, 12),
+ shrub1=('shrub', 0, 1.0, .02, .62, 'bush', 26, .85, .02, 13), hedge1=('shrub', 0, .85, .02, .5, 'hedge', 30, .72, .015, 14))
+SN = list(SP)
+def crown(H, cb, R, kind, n, r):
+    """잎 뭉치 위치들"""
+    h = H - cb; P = []
+    if kind in ('dome', 'vase'):
+        m = 15 if kind == 'dome' else 18; L = []
+        for i in range(m):
+            z = (i + .5) / m; a = i * 2.39996 + r.uniform(-.3, .3); rr = R * (np.sin(np.pi * (.18 + .74 * z)) ** .7 if kind == 'dome' else (.45 + .62 * z) * np.sqrt(max(0, 1 - max(0, (z - .55) / .5) ** 2.2))) * r.uniform(.62, .82); L.append((np.cos(a) * rr, np.sin(a) * rr, cb + h * (.10 + .84 * z)))
+        L = np.array(L); q = R * .40
+        for i in range(n): c = L[i % m]; d = r.normal(0, 1, 3); d /= np.linalg.norm(d); p = c + d * q * r.uniform(.45, 1.) * [1, 1, .72]; P.append(p)
+    elif kind in ('cone', 'spire', 'layer'):
+        m = int(h / (1.35 if kind == 'layer' else .8))
+        for i in range(n):
+            z = (r.rand() ** (1.25 if kind != 'cone' else 1.)); lv = (np.floor(z * m) + .5) / m if kind == 'layer' else z; rr = R * (1 - lv) ** (.80 if kind != 'cone' else .55) * (1 if kind != 'cone' else min(1, .55 + lv * 3)) + .25; a = r.rand() * 2 * np.pi; f = r.uniform(.32, 1) ** .6; P.append((np.cos(a) * rr * f, np.sin(a) * rr * f, cb + h * lv * .97 + (r.normal(0, .22) + .35 * np.sin(a * 2 + lv * 40) - f * rr * .16 if kind == 'layer' else 0)))
+    elif kind == 'cloud':
+        m = 9; L = [(np.cos(i * 2.4) * R * .62 * (1 - .55 * i / m), np.sin(i * 2.4) * R * .62 * (1 - .55 * i / m), cb + h * (i + .6) / m) for i in range(m)]
+        for i in range(n): c = np.array(L[i % m]); a = r.rand() * 6.283; f = np.sqrt(r.rand()) * R * .52; P.append(c + [np.cos(a) * f, np.sin(a) * f, r.normal(0, .16) - f * f * .06])
+    elif kind == 'culm':
+        for i in range(n): k = i % 7; a = k * .9; b = C(np.cos(a), np.sin(a), 0) * (.28 + .1 * (k % 3)); z = r.uniform(.28, 1); lean = b * 1.4 * z ** 2; P.append(b + lean + [r.normal(0, .3), r.normal(0, .3), H * z * (.85 + .15 * (k % 3) / 2)])
+    elif kind == 'bush':
+        for i in range(n): d = r.normal(0, 1, 3); d[2] = abs(d[2]); d /= np.linalg.norm(d); P.append(d * [R * .55, R * .55, H * .42] * r.uniform(.5, 1) + [0, 0, .05])
+    else:
+        for i in range(n): P.append((r.uniform(-.46, .46), r.uniform(-.2, .2), r.uniform(.02, H * .45)))
+    return np.array(P, float)
+def skeleton(P, H, cb, kind, tr, r):
+    """줄기에서 뭉치로 재귀 분기. [(p0,p1,r0,r1)]"""
+    S = []; n = len(P)
+    if kind in ('bush', 'hedge'): return [(C(0, 0, 0), p * .8, .012, .005) for p in P[::4]]
+    if kind == 'culm': return [(b := C(np.cos(k * .9), np.sin(k * .9), 0) * (.28 + .1 * (k % 3)), b * 2.4 + C(0, 0, H * (.85 + .15 * (k % 3) / 2)), tr, tr * .35) for k in range(7)]
+    rad = lambda m: max(.010, tr * (m / n) ** .52)
+    def seg(a, b, r0, r1, bend=.08, k=3):
+        L = np.linalg.norm(b - a); q = a; o = r.normal(0, bend, 3) * L
+        for i in range(1, k + 1): t = i / k; e = a + (b - a) * t + o * np.sin(np.pi * t) * [1, 1, .4]; S.append((q, e, r0 + (r1 - r0) * (i - 1) / k, r0 + (r1 - r0) * t)); q = e
+    def rec(o, Q, r0, lv):
+        if len(Q) <= 3 or lv > 4:
+            for p in Q: seg(o, p, min(r0, rad(1)), .006, .06, 2)
+            return
+        k = 2 if lv else (5 if kind == 'dome' else 4); c = Q[r.choice(len(Q), k, replace=False)]
+        for _ in range(8): lab = np.argmin(((Q[:, None] - c[None]) ** 2).sum(2), 1); c = np.array([Q[lab == j].mean(0) if (lab == j).any() else c[j] for j in range(k)])
+        for j in range(k):
+            G = Q[lab == j]
+            if not len(G): continue
+            e = o + (c[j] - o) * (.52 if lv else .45) + [0, 0, .02 * H]; r1 = rad(len(G)); seg(o, e, min(r0, r1 * 1.15), r1, .10, 3); rec(e, G, r1, lv + 1)
+    if kind in ('cone', 'spire', 'layer', 'cloud'):
+        cur = r.normal(0, .035 if kind != 'cloud' else .13, (6, 2)).cumsum(0) * H / 6; zz = np.linspace(0, H * .985, 7); T = np.c_[np.r_[[[0, 0]], cur], zz]; f = lambda z: np.array([np.interp(z, zz, T[:, 0]), np.interp(z, zz, T[:, 1]), z])
+        for i in range(6): S.append((T[i], T[i + 1], tr * (1 - .9 * zz[i] / H), tr * (1 - .9 * zz[i + 1] / H)))
+        if kind == 'cloud':
+            for i in range(9): G = P[i::9]; c = G.mean(0); o = f(max(cb * .8, c[2] - 1.0)); e = o + (c - o) * .6; seg(o, e, .055, .035, .12, 3); rec(e, G, .035, 2)
+        else:
+            for p in P[:: 2]: z = max(cb * .9, p[2] - (.05 if kind == 'layer' else .3) * np.hypot(p[0], p[1]) + (.25 if kind == 'layer' else 0)); seg(f(min(z, H * .97)), p, .035 * (1.2 - z / H), .010, .03, 2)
+    else:
+        o = C(r.normal(0, .1), r.normal(0, .1), cb * .82); seg(C(0, 0, -.1), o, tr * 1.12, tr * .9, .04, 3); rec(o, P, tr * .85, 0)
+    return S
+def tree(sn, lod=0):
+    lf, bk, H, cb, R, kind, n, sz, tr, sd = SP[sn]; r = np.random.RandomState(sd); P = crown(H, cb, R, kind, n, r); S = skeleton(P, H, cb, kind, tr, r); bark = MB(); leaf = MB(); ctr = np.array([0, 0, cb + (H - cb) * .42]); ext = np.array([R, R, (H - cb) * .55]) + .3
+    cb_ = (bk / 255., 1., 0., 0.); tl = BARK[bk][1]; mn = .020 if lod == 0 else .040
+    for a, b, r0, r1 in S:
+        if max(r0, r1) < mn: continue
+        sway = min(1., max(0, (b[2] - cb) / (H - cb + .1))) * .4; k = len(bark.P); bark.cyl(a, b, r0, (*cb_[:2], sway, 0.), (9 if r0 > .1 else 6 if r0 > .05 else 4) if lod == 0 else (5 if r0 > .1 else 3), r1, caps=False, us=1 / tl)
+    if kind not in ('bush', 'hedge', 'culm') and lod == 0:       # 뿌리 퍼짐
+        for i in range(5): a = i * 1.257 + r.rand(); d = C(np.cos(a), np.sin(a), 0); bark.cyl(d * tr * .55 + [0, 0, .32], d * tr * 2.1 + [0, 0, -.12], tr * .50, (*cb_[:2], 0., 0.), 6, tr * .22, caps=False, us=1 / tl)
+    I = np.arange(n) if lod == 0 else np.arange(n)[r.permutation(n)[:max(8, int(n * .36))]]; sz = sz * (1 if lod == 0 else 1.62); ll = LN.index(lf) / 255.; prox = []
+    for i in I:
+        p = P[i]; o = (p - ctr) / ext; ol = np.linalg.norm(o) + 1e-6; out = (p - ctr); out = out / (np.linalg.norm(out) + 1e-6); up = C(0, 0, 1)
+        if kind in ('layer', 'spire', 'cone'):
+            rd = C(p[0], p[1], 0); rd = rd / (np.linalg.norm(rd) + 1e-6); v = rd + up * dict(layer=-.12, spire=.22, cone=.55)[kind] + r.normal(0, .22, 3); tilt = r.uniform(-1, 1) * dict(layer=.45, spire=.8, cone=1.5)[kind]; v /= np.linalg.norm(v); s = np.cross(v, up); s /= np.linalg.norm(s); nn = np.cross(s, v); s = s * np.cos(tilt) + nn * np.sin(tilt)
+        else: v = out * .75 + up * (.55 if kind != 'cloud' else .75) + r.normal(0, .38, 3); v /= np.linalg.norm(v); s = np.cross(v, r.normal(0, 1, 3)); s /= np.linalg.norm(s)
+        w = sz * r.uniform(.8, 1.18); nn = np.cross(s, v); nn = nn if np.dot(nn, out) > 0 else -nn; b = p - v * w * .42; f = -nn * w * .13
+        V = [b - s * w / 2 + f, b, b + s * w / 2 + f, b - s * w / 2 + v * w + f * 1.6, b + v * w - f * .2, b + s * w / 2 + v * w + f * 1.6]; N = out * .95 + nn * .35 + up * .25; N /= np.linalg.norm(N); nv = np.array([N * 1. + (q - p) / w * .55 for q in V]); nv /= np.linalg.norm(nv, axis=1, keepdims=True)
+        ao = np.array([np.clip(.30 + .72 * min(1.05, np.linalg.norm((q - ctr) / ext)) ** 1.7 + .10 * (q[2] - ctr[2]) / ext[2], .22, 1.) for q in V]); u = r.rand() < .5; U = [(0, 0), (.5, 0), (1, 0), (0, 1), (.5, 1), (1, 1)]; U = [(1 - a, c) for a, c in U] if u else U
+        leaf.add(V, nv, U, [(0, 1, 4), (0, 4, 3), (1, 2, 5), (1, 5, 4)], np.c_[np.full(6, ll), ao, np.full(6, min(1, .35 + .65 * max(0, (p[2] - cb) / (H - cb)))), np.full(6, 1.)]); prox.append((p, w))
+    return bark, leaf, prox, H, R
+def raster(tris, N, S=2):
+    """앞(-y)에서 직교 투영. tris: [(P3x3 px, py(위로), 깊이), uv, col, sampler]"""
+    M = N * S; A = np.zeros((M, M, 3)); al = np.zeros((M, M)); Z = np.full((M, M), 1e9)
+    for X, Y, D, U, c, sm in tris:
+        x0, x1 = max(0, int(X.min())), min(M, int(X.max()) + 2); y0, y1 = max(0, int(Y.min())), min(M, int(Y.max()) + 2); d = (Y[1] - Y[2]) * (X[0] - X[2]) + (X[2] - X[1]) * (Y[0] - Y[2])
+        if x1 <= x0 or y1 <= y0 or abs(d) < 1e-6: continue
+        gx, gy = np.meshgrid(np.arange(x0, x1) + .5, np.arange(y0, y1) + .5); a = ((Y[1] - Y[2]) * (gx - X[2]) + (X[2] - X[1]) * (gy - Y[2])) / d; b = ((Y[2] - Y[0]) * (gx - X[2]) + (X[0] - X[2]) * (gy - Y[2])) / d; k = 1 - a - b; ok = (a >= 0) & (b >= 0) & (k >= 0)
+        if not ok.any(): continue
+        z = a * D[0] + b * D[1] + k * D[2]; ok &= z < Z[y0:y1, x0:x1]; u = a * U[0, 0] + b * U[1, 0] + k * U[2, 0]; v = a * U[0, 1] + b * U[1, 1] + k * U[2, 1]; tx = sm[(-v * sm.shape[0]).astype(int) % sm.shape[0], (u * sm.shape[1]).astype(int) % sm.shape[1]]; ok &= tx[..., 3] > .5
+        ao = a * c[0] + b * c[1] + k * c[2]; A[y0:y1, x0:x1][ok] = tx[ok][:, :3] * ao[ok][:, None]; al[y0:y1, x0:x1][ok] = 1; Z[y0:y1, x0:x1][ok] = z[ok]
+    ds = lambda x: x.reshape(N, S, N, S, -1).mean((1, 3)); aa = ds(al[..., None]); return ds(A) / np.maximum(aa, 1e-4), aa[..., 0]
+def make(sn):
+    i = SN.index(sn); info = {}
+    for lod in (0, 1):
+        bark, leaf, prox, H, R = tree(sn, lod); B, L = weld(bark.arrays()), weld(leaf.arrays()); save(f'{EXP}/{sn}_{lod}b.bin', B, {}); save(f'{EXP}/{sn}_{lod}l.bin', L, {}); info[f'tris{lod}'] = (len(B['idx']), len(L['idx']))
+        if lod == 0:
+            r = np.random.RandomState(i); Q = []; 
+            for p, w in prox:                              # 그림자용: 카드 하나당 작은 사각형들
+                m = 6; c = p + r.normal(0, .24, (m, 3)) * w; a = r.normal(0, 1, (m, 3)); a /= np.linalg.norm(a, axis=1, keepdims=True); b = np.cross(a, r.normal(0, 1, (m, 3))); b /= np.linalg.norm(b, axis=1, keepdims=True); s = w * r.uniform(.075, .125, (m, 1)); Q.append(np.stack([c - a * s - b * s, c + a * s - b * s, c + a * s + b * s, c - a * s + b * s], 1))
+            np.savez_compressed(f'{CACHE}/prox_{sn}.npz', q=np.concatenate(Q).astype('f4'), bv=B['pos'].astype('f4'), bi=B['idx'], col=LEAF[SP[sn][0]][2][0])
+            W = max(H, L['pos'][:, 2].max(), 2 * (max(R, abs(L['pos'][:, :2]).max()))) * 1.02; tr = []; lt = np.asarray(Image.open(f'{TEX}/leaf_{LN.index(SP[sn][0]):02d}.png').resize((128, 128), Image.BOX), float) / 255; lt[..., :3] **= 2; bt = np.ones((4, 4, 4)); bt[..., :3] = BARK[SP[sn][1]][2]; N = 256
+            for d, s in ((B, bt), (L, lt)):
+                p = d['pos']; X = (p[:, 0] / W + .5) * N * 2; Y = (1 - p[:, 2] / W) * N * 2
+                for t in d['idx']: tr.append((X[t], Y[t], p[t, 1], d['uv'][t], d['col'][t, 1], s))
+            rgb, a = raster(tr, N); rgb = np.sqrt(np.clip(rgb, 0, 1)); w = (a > .05).astype('f4')[..., None]; acc = (rgb * w).astype('f4'); ws = w.copy(); fc = acc.copy()
+            for s in (2, 5, 12, 30, 80): g = cv2.GaussianBlur(acc, (0, 0), s); gw = cv2.GaussianBlur(ws[..., 0], (0, 0), s)[..., None]; m = (w < .5) & (gw > 1e-3); fc = np.where(m, g / np.maximum(gw, 1e-5), fc); w = np.where(m, 1, w)
+            mips(fc, a, f'{EXP}/imp_{i:02d}.raw', .45); Image.fromarray((np.dstack([fc, a]) * 255).clip(0, 255).astype('u1')).save(f'{TEX}/imp_{i:02d}.png'); info.update(H=H, R=R, W=float(W))
+    return sn, info
+if __name__ == '__main__' and 'leaf' in sys.argv:
+    with cf.ProcessPoolExecutor(4) as ex: print(list(ex.map(do_leaf, LN)))
+if __name__ == '__main__' and 'tree' in sys.argv:
+    with cf.ProcessPoolExecutor(4) as ex: R = dict(ex.map(make, SN))
+    json.dump(dict(names=SN, info=R, leaf={s: LN.index(SP[s][0]) for s in SN}), open(f'{EXP}/tree.json', 'w')); print(R)
+if __name__ == '__main__' and 'bark' in sys.argv:
+    import phtex; from texarray import rd, lin
+    for i, (src, sz, t) in enumerate(BARK):
+        f = phtex.tex(src, '1k', ('Diffuse', 'nor_gl', 'Rough')); A = lin(rd(f['Diffuse'], 512)); q = A.reshape(-1, 3).mean(0); A = np.clip(A / q * np.array(t), 0, 1); N = rd(f['nor_gl'], 512); Rr = rd(f['Rough'], 512, 'L') if 'Rough' in f else np.full((512, 512), .9); Image.fromarray((np.sqrt(A) * 255).astype('u1')).save(f'{TEX}/bark_{i:02d}_a.png'); Image.fromarray((np.dstack([N[..., 0], N[..., 1], Rr]) * 255).astype('u1')).save(f'{TEX}/bark_{i:02d}_n.png')

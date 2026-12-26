@@ -22,7 +22,7 @@ GROUND = [
  ('rubble',       'stone_wall_04',         2.6, dict(tint=(.28,.255,.22), sat=.9, rough=(.75,1.))),
 ]
 FACADE = [
- ('white_paint',  'painted_plaster_wall',  3.0, dict(tint=(.74,.73,.70), sat=.4, con=1.2, rough=(.55,.85))),
+ ('white_paint',  'painted_plaster_wall',  4.0, dict(tint=(.72,.71,.68), sat=.4, con=.42, rough=(.55,.85))),
  ('stucco',       'white_stucco',          3.0, dict(tint=(.70,.69,.66), rough=(.7,.95))),
  ('brick_red',    'red_brick',             1.6, dict(tint=(.27,.105,.065), sat=1.0, rough=(.7,.95))),
  ('brick_brown',  'red_brick_03',          1.3, dict(tint=(.17,.085,.06), sat=.95, rough=(.65,.9))),
