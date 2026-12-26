@@ -55,7 +55,7 @@ void fragment() {
 #elif defined(PROP)
 		L = lu * ia.xy; sky = 1.0;
 #elif defined(LEAF)
-		L = ia.zw;
+		bool cab = ia.y > 0.5; bool lfd = ia.y > 1.5; L = lfd ? vec2(0.36, 0.0) : cab ? vec2(lu.x + lu.y * ia.w * 0.32, 0.0) : ia.zw; if (lfd) lampon = 0.62; vec3 cp = lfd ? vec3(ia.z * (0.475 * (1.0 + 0.95 * ia.w) - lp.x), lp.y, -0.04) : lp; float cs = lfd ? -ia.z : 1.0;
 #else
 		if (f == 0) { L = lmpage(lu, op.x); } else L = lu;
 #endif
@@ -76,6 +76,14 @@ void fragment() {
 		{ float r = 1.0 - abs(dot(N, ez)); if (r > 0.5 && -lp.z < 0.31 && lp.z < 0.0) { ind += WINC * (0.30 * sky); } float fs = dot(SUN, ez); if (sun > 0.02 && fs > 0.03) { ind += vec3(1.25, 1.02, 0.78) * (L.y * sun * fs * 1.3); if (r > 0.5) dsun = SUNL * (0.7 * sun * max(dot(n, SUN), 0.0)) * smoothstep(0.0, 0.05, N.y + 0.2); } }
 #endif
 		if (f == 3) { c = a * 1.15 + ind * 0.02; }
+#ifdef LEAF
+		else if (cab && f == 6) c = cabrefl(cp, vec3(dot(reflect(vd, N), ex), reflect(vd, N).y, dot(reflect(vd, N), ez)), ia.w, vec2(0.006), 0.004) * vec3(0.86, 0.88, 0.87);
+		else if (cab && l == 13) {                          // 헤어라인 스테인리스: 세로결, 가로로 퍼진 반사
+			vec3 r = reflect(vd, N); vec3 rl = vec3(cs * dot(r, ex), r.y, cs * dot(r, ez)); float st = texture(ta, vec3(UV.x * 1.7, UV.y * 0.035, 13.0)).g - texture(ta, vec3(UV.x * 0.21, UV.y * 0.02, 13.0)).g; float nv = clamp(-dot(N, vd), 0.0, 1.0);
+			vec3 al = min(tint, vec3(1.0)) * 0.58; vec3 F = al + (1.0 - al) * 0.6 * pow(1.0 - nv, 5.0); vec2 bl = abs(dot(N, ex)) > 0.5 ? vec2(0.22, 0.75) : vec2(0.75, 0.22);
+			c = F * (ind * 0.17 + cabrefl(cp, rl, ia.w, bl, 0.30) * 0.62) * (1.0 + st * 1.8); if (lfd) c *= 0.30 + 0.70 * smoothstep(0.001, 0.004, abs(lp.x - 0.475));
+		}
+#endif
 		else {
 			vec3 v = -vd; float nv = max(dot(n, v), 0.0); vec3 f0 = mix(vec3(0.04), a, metal); vec2 e = envbrdf(rough, nv); vec3 r = reflect(vd, n); vec3 avg = ind * mix(0.75, 0.45 + 0.75 * smoothstep(-0.6, 0.9, r.y), 0.6);
 #ifdef INNER

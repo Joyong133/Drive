@@ -59,10 +59,30 @@ func menu():
 	if b != "": s = "%s %s" % [byid[b].name if byid.has(b) and byid[b].name != "" else "건물 안", fname(k)]
 	txt(Vector2(x + 4, 1056), s, 27, C_T, true, HORIZONTAL_ALIGNMENT_LEFT, 360. if b != "" else 580.)
 	if b != "": btn(Rect2(x + 377, 1014, 210, 66), "밖으로", "out")
-func lift():
-	var ks: Array = cabs.ks if cabs != null else []; txt(Vector2(0, 58), fname(k), 40, C_T, true, HORIZONTAL_ALIGNMENT_CENTER, size.x); var n := ks.size(); var c := 2 if n > 5 else 1; var h := minf(92., (size.y - 100.) / ceili(n / float(c)))
+func lift():                                      # 승강기 조작반: 표시창, 층 단추, 열림·닫힘, 비상벨
+	var ks: Array = cabs.ks if cabs != null else []; var X := size.x; var mv: bool = cabs != null and cabs.st in ["close", "move"]
+	draw_rect(Rect2(Vector2.ZERO, size), Color(.70, .715, .73)); var rg := RandomNumberGenerator.new(); rg.seed = 7
+	for i in 150: var x := rg.randf() * X; draw_line(Vector2(x, 0), Vector2(x, size.y), Color(1, 1, 1, rg.randf() * .10) if i % 2 else Color(.2, .22, .26, rg.randf() * .10), 1. + rg.randf() * 2.)
+	box(Rect2(34, 40, X - 68, 236), Color(.045, .047, .055), 14); box(Rect2(42, 48, X - 84, 220), Color(.015, .012, .014), 10)
+	var red := Color(1., .23, .10); txt(Vector2(112, 212), ("%d" % (k + 1)) if k >= 0 else "B%d" % -k, 164, red, true, HORIZONTAL_ALIGNMENT_CENTER, X - 150.)
+	if mv: var u: float = 1. if cabs.to > k else -1.; for q in 2: var o := Vector2(94, 158 - u * (q * 44. - 22.)); draw_colored_polygon(PackedVector2Array([o + Vector2(0, -26 * u), o + Vector2(32, 14 * u), o + Vector2(-32, 14 * u)]), Color(red, 1. - q * .45))
+	txt(Vector2(0, 322), "승객용 15인승 1,000 kg", 23, Color(.17, .18, .21), true, HORIZONTAL_ALIGNMENT_CENTER, X)
+	var n := ks.size(); var c := 1 if n <= 6 else 2 if n <= 14 else 3; var rows := ceili(n / float(c)); var ph := minf(132., 860. / rows); var rr := minf(50., ph * .42)
 	for i in n:
-		var j := n - 1 - i; var f: int = ks[j]; var r := Rect2(24 + (j % c) * ((size.x - 48.) / c), 84 + ((n - 1) / c - j / c) * h, (size.x - 48.) / c - 10, h - 12); btn(r, fname(f), "floor", f, cabs.to == f and cabs.st in ["close", "move"], 30)
+		var j := n - 1 - i; var f: int = ks[j]; var r := rows - 1 - j / c; var cx := X * .5 + ((j % c) - (c - 1) * .5) * (136. if c == 2 else 118.); var o := Vector2(cx, 356. + (860. - rows * ph) * .5 + (r + .5) * ph)
+		key(o, rr, ("%d" % (f + 1)) if f >= 0 else "B%d" % -f, "floor", f, mv and cabs.to == f)
+	draw_line(Vector2(50, 1240), Vector2(X - 50, 1240), Color(.42, .44, .47), 2.)
+	key(Vector2(X * .5 - 74, 1318), 50, "", "door", true, false); key(Vector2(X * .5 + 74, 1318), 50, "", "door", false, false)
+	for q in 2:
+		var o := Vector2(X * .5 - 74 + q * 148, 1318); var ink := Color(.14, .15, .18); draw_rect(Rect2(o.x - 2, o.y - 22, 4, 44), ink)
+		for s in [-1., 1.]: var a := 28. if q == 0 else 9.; var z := 9. if q == 0 else 28.; draw_colored_polygon(PackedVector2Array([o + Vector2(s * a, 0), o + Vector2(s * z, -15), o + Vector2(s * z, 15)]), ink)
+	txt(Vector2(X * .5 - 134, 1404), "열림", 24, Color(.17, .18, .21), true, HORIZONTAL_ALIGNMENT_CENTER, 120.); txt(Vector2(X * .5 + 14, 1404), "닫힘", 24, Color(.17, .18, .21), true, HORIZONTAL_ALIGNMENT_CENTER, 120.)
+	var e := Vector2(X * .5 - 74, 1492); key(e, 44, "", "bell", 0, false, Color(.98, .80, .16)); var bk := Color(.16, .14, .08); draw_circle(e + Vector2(0, -4), 15, bk); draw_rect(Rect2(e.x - 15, e.y - 4, 30, 16), bk); draw_rect(Rect2(e.x - 21, e.y + 11, 42, 5), bk); draw_circle(e + Vector2(0, 20), 5, bk)
+	for i in 6: for j in 6: draw_circle(Vector2(X * .5 + 34 + i * 16, 1452 + j * 16), 4.2, Color(.10, .11, .13))
+	txt(Vector2(X * .5 - 134, 1572), "비상벨", 23, Color(.17, .18, .21), true, HORIZONTAL_ALIGNMENT_CENTER, 120.); txt(Vector2(X * .5 + 14, 1572), "인터폰", 23, Color(.17, .18, .21), true, HORIZONTAL_ALIGNMENT_CENTER, 120.)
+func key(o: Vector2, r: float, s: String, a: String, v, lit: bool, face := Color(.95, .95, .93)):      # 둥근 단추
+	var i := hits.size(); hits.append([Rect2(o - Vector2(r, r) * 1.12, Vector2(r, r) * 2.24), a, v]); var h := hot == i; draw_circle(o + Vector2(0, 3), r * 1.10, Color(.30, .32, .35), true, -1., true); draw_circle(o, r * 1.08, Color(1., .42, .10) if lit else Color(.16, .55, 1.) if h else Color(.50, .52, .55), true, -1., true); draw_circle(o, r * .93, face.lerp(Color(1., .78, .50), .8 if lit else 0.), true, -1., true); draw_circle(o + Vector2(0, -r * .06), r * .86, face.lightened(.35) if not lit else Color(1., .86, .64), true, -1., true)
+	if s != "": txt(o + Vector2(-r, r * .36), s, int(r * 1.02), Color(.75, .16, .02) if lit else Color(.12, .13, .16), true, HORIZONTAL_ALIGNMENT_CENTER, r * 2.)
 func point(p):                                    # 레이저 위치 -> 바뀐 게 있으면 다시 그림
 	var h := -1; var hb := ""
 	if p != null:

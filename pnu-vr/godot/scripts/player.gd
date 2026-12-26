@@ -16,7 +16,7 @@ func setup(world, walk, stream, sound):
 	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; var sp := SphereMesh.new(); sp.radius = .022; sp.height = .044; sp.radial_segments = 8; sp.rings = 4; mm.mesh = sp; mm.instance_count = 26; arc = MultiMeshInstance3D.new(); arc.multimesh = mm; arc.material_override = flat(Color(.45, .85, 1.), 1); arc.visible = false; arc.custom_aabb = AABB(Vector3(-1e4, -1e4, -1e4), Vector3(2e4, 2e4, 2e4)); add_child(arc)
 	ring = MeshInstance3D.new(); var tm := TorusMesh.new(); tm.inner_radius = .24; tm.outer_radius = .30; tm.rings = 28; tm.ring_segments = 6; ring.mesh = tm; ring.material_override = arc.material_override; ring.visible = false; add_child(ring)
 	var u = Ui.new(); u.setup(w.N, w.I); u.opt = opt; u.acted = act; menu = Panel3.new(); add_child(menu); menu.setup(u, Vector2i(1800, 1120), 1.72)
-	var l = Ui.new(); l.fb = u.fb; l.fr = u.fr; l.mode = "lift"; l.acted = act; lift = Panel3.new(); add_child(lift); lift.setup(l, Vector2i(420, 640), .34)
+	var l = Ui.new(); l.fb = u.fb; l.fr = u.fr; l.mode = "lift"; l.acted = act; lift = Panel3.new(); add_child(lift); lift.setup(l, Vector2i(414, 1620), .23)
 	toast = Label3D.new(); toast.font = u.fb; toast.font_size = 64; toast.pixel_size = .0011; toast.outline_size = 18; toast.outline_modulate = Color(0, 0, 0, .75); toast.no_depth_test = true; toast.render_priority = 30; toast.outline_render_priority = 29; toast.visible = false; add_child(toast)
 func flat(c: Color, pr := 0) -> ShaderMaterial: var m := ShaderMaterial.new(); m.shader = load("res://shaders/ctl.gdshader"); m.set_shader_parameter("col", c); m.set_shader_parameter("lit", 0.); m.render_priority = pr; return m
 func ctl(i: int) -> Node3D:                       # 단순한 컨트롤러 모양
@@ -145,8 +145,8 @@ func pointer():
 	if L.ui.point(r[0] if r != null else null): buzz(ptr, .1, .01); sfx.flat("tick", -16.)
 	beam.global_transform = Transform3D(Basis.looking_at(v, Vector3.UP if absf(v.y) < .98 else Vector3.RIGHT).scaled_local(Vector3(1, 1, ln)), o + v * ln * .5)
 	if edge(ptr, "trigger") and L.ui.click(): buzz(ptr, .4, .03); sfx.flat("btn", -10.)
-func cabpanel() -> Transform3D:                   # 칸 안 옆벽에
-	var c = w.I.cab["%s:%d" % [w.b, w.cab.e]]; var o: Vector3 = c.n.position + c.Y * .75 + c.X * .66 + Vector3(0, 1.28 + (cam.global_position.y - rig.position.y - 1.6) * .6, 0); return Transform3D(Basis.looking_at(c.X, Vector3.UP), o)
+func cabpanel() -> Transform3D:                   # 칸 안 앞기둥의 조작반
+	var c = w.I.cab["%s:%d" % [w.b, w.cab.e]]; var o: Vector3 = c.n.position + c.Y * .0625 - c.X * .6125 + Vector3(0, 1.28, 0); return Transform3D(Basis.looking_at(-c.Y, Vector3.UP), o)
 func open_menu():
 	var f := fwd2(); var o := cam.global_position + Vector3(f.x, -.10, -f.y) * 1.22; var u = menu.ui; u.pos = w.p; u.yaw = -atan2(f.x, f.y); u.b = w.b if w.mode != w.OUT else ""; u.k = w.k; moved = 0.; menu.show_at(Transform3D(Basis.looking_at(Vector3(f.x, -.06, -f.y)), o)); sfx.flat("btn", -12.)
 func act(n: String, v):
@@ -159,6 +159,8 @@ func act(n: String, v):
 			else: act("go", str(int(v)))
 		"out": act("go", menu.ui.b)
 		"floor": var c = S.cabs["%s:%d" % [w.b, w.cab.e]]; S.press(c, v)
+		"door": S.hold(S.cabs["%s:%d" % [w.b, w.cab.e]], v)
+		"bell": S.play("ding", S.ev3(S.cabs["%s:%d" % [w.b, w.cab.e]]), 0.)
 		"opt": opt[v[0]] = v[1]; save_opt(); sfx.vol = opt.vol; menu.ui.redo()
 func signs(dt: float):                            # 건물에 들어서거나 층이 바뀌면 이름을 잠깐 띄움
 	var key := "%s:%d" % [w.b, w.k] if w.mode != w.OUT else ""

@@ -96,6 +96,9 @@ func cab_of(b: String, e: int) -> Dictionary:
 func press(c: Dictionary, k: int):
 	if c.st == "move" or k == c.k: c.st = "open" if c.st != "move" else c.st; return
 	c.to = k; c.st = "close"; play("btn", I.cab[c.b + ":" + str(c.e)].n.position + Vector3(0, .2, 0), -6.)
+func hold(c: Dictionary, open: bool):              # 열림·닫힘 단추
+	if c.st == "move": return
+	c.st = "open" if open else "hold"; c.wait = 4.
 func lift(p: Vector2, dt: float):
 	if w.mode == w.IN:
 		for i in w.nev:
@@ -117,6 +120,9 @@ func lift(p: Vector2, dt: float):
 				c.t = move_toward(c.t, 0., dt / .9)
 				if inn or c.wait > 0.: c.st = "open"
 				elif c.t <= 0.: c.st = "idle"
+			"hold":                                  # 닫힘 단추: 층을 고를 때까지 닫힌 채 기다린다
+				c.t = move_toward(c.t, 0., dt / .9)
+				if not inn: c.st = "idle" if c.t <= 0. else "shut"
 			"close":
 				c.t = move_toward(c.t, 0., dt / .9)
 				if c.t <= 0.: c.st = "move"; c.v = 0.; play("motor", ev3(c), -4.)

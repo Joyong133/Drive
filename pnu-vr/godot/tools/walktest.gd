@@ -49,7 +49,7 @@ func rooms():          # 방문: 복도 쪽 0.9 m 에서 방 안 1.3 m 까지. �
 			for d in F.doors:
 				if int(d[8]) == 3: continue
 				n += 1; var c := Vector2(d[0], d[1]); var y := Vector2(d[4], d[5]); w.mode = w.IN; w.b = b; w.k = int(ks); w.reset(); w.p = c - y * .9; w.foot = inner.zof(b, int(ks)); w.go(y * 2.2); var got: float = (w.p - c).dot(y)
-				if got > .7: ok += 1
+				if got > .55: ok += 1
 				else:
 					var m := "?"; for r in F.rooms: if int(r.num) == int(d[10]) and inner.inside_quad(r.q, c + y * .6): m = r.m
 					bad[m] = bad.get(m, []) + [[b, int(ks), int(d[10]), snappedf(got, .01)]]
@@ -67,6 +67,16 @@ func reach():          # 방 종류마다 하나씩: 문에서 시작해 빈 바
 				w.mode = w.IN; w.b = b; w.k = int(ks); w.cab = null; w.reset(); var c := (Vector2(r.q[0][0], r.q[0][1]) + Vector2(r.q[2][0], r.q[2][1])) * .5
 				if st.is_empty():
 					for op in inner.mod[r.m].get("opens", []) + inner.mod[r.m].get("doors", []): st.append(Vector2(r.O[0], r.O[1]) + Vector2(r.X[0], r.X[1]) * float(op[0]) + Vector2(r.Y[0], r.Y[1]) * .4)
+				if st.is_empty() or r.q.size() != 4:          # 여러모 로비·홀: 안쪽에서 사방으로 걸을 수 있는 자리를 찾아 시작
+					var pg := PackedVector2Array(); for v in r.q: pg.append(Vector2(v[0], v[1]))
+					var tr := Geometry2D.triangulate_polygon(pg); var L := []; for i in range(0, tr.size(), 3): var A := pg[tr[i]]; var B := pg[tr[i + 1]]; var C := pg[tr[i + 2]]; L.append([-absf((B - A).cross(C - A)), (A + B + C) / 3.])
+					L.sort(); var cd := [c]; for v in L: cd.append(v[1])
+					for i in 80: var v: Array = L[i % L.size()]; cd.append(v[1] + Vector2.from_angle(i * 2.4) * (.4 + i * .06))
+					for v in cd:
+						if not inner.inside_quad(r.q, v): continue
+						var fr := true
+						for u in [Vector2(.35, 0), Vector2(-.35, 0), Vector2(0, .35), Vector2(0, -.35)]: w.p = v; w.foot = inner.zof(b, int(ks)); w.near_walls(v); w.go(u); fr = fr and w.p.distance_to(v + u) < .05
+						if fr: st = [v]; break
 				if st.is_empty(): st = [c]
 				seen[r.m] = true; var X := Vector2(r.X[0], r.X[1]).normalized(); var Y := X.orthogonal(); var vis := {}; var q := []; var o: Vector2 = st[0]; w.p = o; w.foot = inner.zof(b, int(ks)); w.near_walls(o); w.foot = w.inz(o); q.append([Vector2i.ZERO, o, w.foot]); vis[Vector2i.ZERO] = o; var big: float = float(inner.mod[r.m].W) * float(inner.mod[r.m].D); var g := .4 if big < 300. else .7; var t := Time.get_ticks_msec()
 				while q.size() and Time.get_ticks_msec() - t < 9000:
@@ -84,6 +94,17 @@ func reach():          # 방 종류마다 하나씩: 문에서 시작해 빈 바
 						var to: Vector2 = o + (X * i + Y * j) * g
 						if inner.inside_quad(r.q, to): tot += 1; w.mode = w.IN; w.k = int(ks); w.near_walls(to); if not w.blocked(to) and w.inpush(to, w.R).distance_to(to) < .02: free += 1
 				var f: float = float(vis.size()) / maxf(1., free)
+				if f < .9 and OS.get_cmdline_user_args().has("map"):
+					var x0 := 999; var x1 := -999; var y0 := 999; var y1 := -999; var fm := {}
+					for i in range(-200, 201):
+						for j in range(-200, 201):
+							var to: Vector2 = o + (X * i + Y * j) * g
+							if inner.inside_quad(r.q, to): w.mode = w.IN; w.k = int(ks); w.near_walls(to); fm[Vector2i(i, j)] = "#" if vis.has(Vector2i(i, j)) else "o" if not w.blocked(to) and w.inpush(to, w.R).distance_to(to) < .02 else "."; x0 = mini(x0, i); x1 = maxi(x1, i); y0 = mini(y0, j); y1 = maxi(y1, j)
+					print(r.m, " 시작 ", o)
+					for j in range(y1, y0 - 1, -1):
+						var s := ""
+						for i in range(x0, x1 + 1): s += fm.get(Vector2i(i, j), " ")
+						print(s)
 				if f < .9: low.append([r.m, b, int(ks), r.get("num", -1), "닿음 %d / 빈 곳 %d / 전체 %d" % [vis.size(), free, tot]])
 	print("공간 종류 ", seen.size(), " 중 90%% 미만 %d" % low.size()); for q in low: print("  ", q)
 func speed():

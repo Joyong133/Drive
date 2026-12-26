@@ -20,6 +20,16 @@ float corrlamp(float lat, float p, float tr, float z, float hc, vec3 n) {
 	return e * 0.92;
 }
 float boxblur(vec2 q, vec2 h, float b) { vec2 e = smoothstep(vec2(-b), vec2(b), h - abs(q)); return e.x * e.y; }
+#ifdef LEAF
+vec3 cabrefl(vec3 p, vec3 r, float open, vec2 bl, float b) {   // 승강기 칸 안 반사: 상자에 부딪힌 곳의 밝기(등, 문틈, 벽, 바닥). bl = 천장등 번짐, b = 나머지 번짐
+	vec3 q = r + (1.0 - step(1e-4, abs(r))) * 1e-4; vec3 t3 = (mix(vec3(-0.746, 0.0, -1.446), vec3(0.746, 2.3, -0.05), step(0.0, q)) - p) / q; float tw = min(t3.x, t3.z); vec3 h = p + q * t3.y;
+	vec3 e = q.y > 0.0 ? mix(vec3(0.15), vec3(2.6), smoothstep(-bl.x, bl.x, 0.52 - abs(h.x)) * smoothstep(-bl.y, bl.y, 0.465 - abs(h.z + 0.725))) : vec3(0.030, 0.030, 0.032);
+	h = p + q * tw; h.y = clamp(h.y, 0.0, 2.3); vec3 c = vec3(0.050 + 0.040 * h.y) * mix(0.55, 1.0, smoothstep(0.0, 0.10 + b, h.y - 0.10)); float rail = smoothstep(0.022 + b * 0.4, 0.0, abs(h.y - 0.90)); c = mix(c, vec3(0.26), rail * 0.6 / (1.0 + b * 8.0));
+	if (t3.x < t3.z) c *= 1.0 - 0.6 * smoothstep(0.006 + b * 0.2, 0.0, min(abs(h.z + 0.483), abs(h.z + 0.967))) / (1.0 + b * 10.0);
+	else if (q.z > 0.0) { float o = boxblur(vec2(h.x, h.y - 1.05), vec2(max(0.475 * open, 0.001), 1.05), 0.01 + b * 0.4) * step(0.02, open); c = mix(c, mix(vec3(0.07), vec3(0.24), smoothstep(0.0, 1.5, h.y)), o); c = mix(c, vec3(0.20), boxblur(vec2(h.x + 0.6125, h.y - 1.28), vec2(0.115, 0.455), 0.01 + b * 0.4) * 0.5); }
+	return mix(c, e, smoothstep(-b, b, (tw - t3.y) / max(tw, 0.05))) * LAMPC;
+}
+#endif
 float hole(vec2 q, vec4 h, float b) { return smoothstep(-b, b, q.x - h.x) * smoothstep(-b, b, h.y - q.x) * smoothstep(-b, b, q.y - h.z) * smoothstep(-b, b, h.w - q.y); }
 vec4 surf(vec2 uv, int l) { vec3 a = texture(ta, vec3(uv / SZ[l], float(l))).rgb; return vec4(a * a, 1.0); }
 vec3 sign_tex(vec2 u, int nm, int num) {

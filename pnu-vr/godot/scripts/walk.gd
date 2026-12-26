@@ -86,11 +86,13 @@ func space(q: Vector2) -> Dictionary:             # 방/큰 공간 찾기(직전
 	if hot.has("r") and I.inside_quad(hot.r.q, q): return hot
 	for r in sp: if I.inside_quad(r.q, q): hot = {r = r, J = I.mod[r.m], m = r.m}; return hot
 	hot = {}; return hot
+var ons := false
 func inz(q: Vector2) -> float:
-	var B = I.info[b]; var Hh := float(B.H); var z0 := float(B.z0); var zk := z0 + k * Hh
+	var B = I.info[b]; var Hh := float(B.H); var z0 := float(B.z0); var zk := z0 + k * Hh; ons = false
 	for s in nst:
 		var l := loc(s.O, s.X, s.Y, q)
 		if l.x < 0. or l.x > 4. or l.y < 0. or l.y > float(s.D): continue
+		ons = true
 		if l.y <= float(s.ya): return zk if absf(foot - zk) < Hh * .6 else z0 + round((foot - z0) / Hh) * Hh
 		var r := clampf((l.y - float(s.ya)) / (float(s.yb) - float(s.ya)), 0., 1.); var best := 1e9
 		for m in range(k - 1, k + 1):
@@ -135,7 +137,8 @@ func in1(d: Vector2):
 			if fits(q): ok = true; break
 		if not ok: return
 	p = q; foot = inz(p); var B = I.info[b]; var r := (foot - float(B.z0)) / float(B.H)
-	if r > k + .53 and I.bld[b].floors.has(str(k + 1)): k += 1; reset(); near_walls(p)
+	if not ons: pass                             # 층은 계단에서만 바뀐다(높은 객석·관람석은 같은 층)
+	elif r > k + .53 and I.bld[b].floors.has(str(k + 1)): k += 1; reset(); near_walls(p)
 	elif r < k - .53 and I.bld[b].floors.has(str(k - 1)): k -= 1; reset(); near_walls(p)
 	for E in nex:
 		var v: Vector2 = p - E.c; var a: float = v.dot(E.n)

@@ -117,7 +117,7 @@ def lecture(n, D, T2=False, kind='white', seed=0):
     W = 4. * n; s = Room(W, D); s.doors = [(1.25, .95, 2.1, 'a', -1), (W - 1.25, .95, 2.1, 'a', 1)] if n < 4 else [(1.5, 1.6, 2.1, 'b', 0), (W - 1.5, 1.6, 2.1, 'b', 0)]; s.shell('f_room'); s.lampgrid()
     y = (D - .14) / 2 + .0; bw = 3.6 if D > 6.5 else 3.0; s.put(board(bw, kind), .06, y, 90, blk=False); s.put(pscreen(2.1), .10, y + bw / 2 - 1.1 + .35, 90, blk=False); s.put(lectern(), 1.25, y - bw / 2 + .45, -90); s.put(clock(), .065, y, 90, 2.38, blk=False); s.put(projector(), 3.3, y + .4, 90, HC, blk=False)
     s.g(lambda g: g.rb((.06, y - bw / 2 - .4, 0), (2.0 if n > 2 else 1.75, y + bw / 2 + .3, .12), .01, 'veneer', 'walnut'), False) if D > 6.5 else None
-    if n >= 3: nt = 3 if D > 6.5 else 2; tw = 1.65; gap = ((D - .46) - nt * tw) / (nt + .6); ys = [.16 + gap * .8 + tw / 2 + i * (tw + gap) for i in range(nt)]; x = 3.15; 
+    if n >= 3: nt = 3 if D > 6.5 else 2; tw = 1.4 if 6.5 < D < 7.4 else 1.65; gap = ((D - .46) - nt * tw) / (nt + .6); ys = [.16 + gap * .8 + tw / 2 + i * (tw + gap) for i in range(nt)]; x = 3.15; 
     if n >= 3:
         while x < W - 1.0:
             for yy in ys:

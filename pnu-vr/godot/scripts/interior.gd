@@ -125,7 +125,7 @@ func leafxf(D: Dictionary, L: Array) -> Transform3D:
 	var s: int = L[2]; var X: Vector3 = D.ox * -s; var Y: Vector3 = D.iy; var o: Vector3 = D.c + D.ox * (s * float(D.w) / 2.); var f := smoothstep(0., 1., float(D.t))
 	if D.ty >= 3: o -= X * (f * float(L[4]) * .93); o += Y * (.03 * f)
 	else: var a := f * 1.48; var x2 := X * cos(a) + Y * sin(a); Y = Y * cos(a) - X * sin(a); X = x2
-	return Transform3D(Basis(X * float(L[3]), Vector3.UP, -Y), o)
+	return Transform3D(Basis(X * float(L[3]), Vector3.UP, X.cross(Vector3.UP)), o)          # 거울 뒤집기 대신 반 바퀴 돌린다(면이 안 뒤집히게)
 func leafrow(D, L, F) -> PackedFloat32Array:
 	var t := leafxf(D, L); var b := t.basis; return PackedFloat32Array([b.x.x, b.y.x, b.z.x, t.origin.x, b.x.y, b.y.y, b.z.y, t.origin.y, b.x.z, b.y.z, b.z.z, t.origin.z, 1., 1., 1., 1., F.row if D.ty != 3 else 0, 0., .25, .06])
 func move_door(F: Dictionary, D: Dictionary):
@@ -180,15 +180,15 @@ func cab_at(b: String, e: int, y: float) -> Dictionary:       # 칸 하나를 (�
 	var key := "%s:%d" % [b, e]; var q = bld[b].evs[e]
 	if not cab.has(key):
 		var X := v3(q.X, 0.).normalized(); var Y := v3(q.Y, 0.).normalized(); var o := v3(q.O, 0.) + v3(q.X, 0.) * 2. + Y * .17; var r := int(bld[b].row)
-		var n := mmi(mesh("l_cab"), mt.leaf, PackedFloat32Array([X.x, 0, -Y.x, 0, X.y, 1, -Y.y, 0, X.z, 0, -Y.z, 0, 1., 1., 1., 1., r, 0., .34, 0.]), AABB(Vector3(-2, -1, -2), Vector3(4, 4, 4)), self); var L := PackedFloat32Array(); for s in 2: L.append_array([X.x, 0, -Y.x, 0, X.y, 1, -Y.y, 0, X.z, 0, -Y.z, 0, 1., 1., 1., 1., r, 0., .34, 0.])
+		var n := mmi(mesh("l_cab"), mt.leaf, PackedFloat32Array([X.x, 0, -Y.x, 0, X.y, 1, -Y.y, 0, X.z, 0, -Y.z, 0, 1., 1., 1., 1., r, 1., .62, 0.]), AABB(Vector3(-2, -1, -2), Vector3(4, 4, 4)), self); var L := PackedFloat32Array(); for s in 2: L.append_array([X.x, 0, -Y.x, 0, X.y, 1, -Y.y, 0, X.z, 0, -Y.z, 0, 1., 1., 1., 1., r, 0., .34, 0.])
 		cab[key] = {n = n, o = o, X = X, Y = Y, y = y, b = b, e = e, d = mmi(mesh("l_e"), mt.leaf, L, AABB(Vector3(-2, -1, -2), Vector3(4, 4, 4)), n), t = -1.}
 	cab[key].y = y; cab[key].n.position = cab[key].o + Vector3(0, y, 0); return cab[key]
 func cab_doors(b: String, e: int, t: float):          # 칸 안쪽 문 두 짝
 	var c = cab.get("%s:%d" % [b, e])
 	if c == null or c.t == t: return
-	c.t = t; var f := smoothstep(0., 1., t)
+	c.t = t; var f := smoothstep(0., 1., t); c.n.multimesh.set_instance_custom_data(0, Color(float(bld[b].row), 1., .62, f))
 	for i in 2:
-		var s := -1. if i == 0 else 1.; var X: Vector3 = c.X * -s; c.d.multimesh.set_instance_transform(i, Transform3D(Basis(X, Vector3.UP, -c.Y), c.X * (s * .475 * (1. + .95 * f)) + c.Y * -.03))
+		var s := -1. if i == 0 else 1.; var X: Vector3 = c.X * -s; c.d.multimesh.set_instance_transform(i, Transform3D(Basis(X, Vector3.UP, X.cross(Vector3.UP)), c.X * (s * .475 * (1. + .95 * f)) + c.Y * .025)); c.d.multimesh.set_instance_custom_data(i, Color(float(bld[b].row), 2., s, f))
 func preview_at(p: Vector3):
 	for key in fl.keys(): floor_off(key)
 	var a := locate(p); print("  at ", a)
