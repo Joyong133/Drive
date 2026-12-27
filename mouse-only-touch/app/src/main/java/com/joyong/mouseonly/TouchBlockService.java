@@ -27,7 +27,7 @@ import java.util.ArrayDeque;
 
 /**
  * 블루투스 마우스가 연결된 동안 터치스크린 이벤트를 받아서 버린다.
- * 잠금 타이머 중에 마우스가 끊기면 화면을 10초간 눌러야 터치가 풀린다.
+ * 잠금 타이머 중에 마우스가 끊기면 화면을 정한 시간만큼 눌러야 터치가 풀린다.
  * 마우스 이벤트는 가로채지 않으므로 평소대로 앱에 전달된다.
  * 서비스가 꺼지거나 죽으면 시스템이 가로채기를 해제하므로 터치가 복구된다.
  */
@@ -37,14 +37,13 @@ public class TouchBlockService extends AccessibilityService
 
     private static final String TAG = "TouchBlockService";
     private static final long RECHECK_MS = 400;
-    private static final long HOLD_MS = 10_000;
 
     private enum Mode {
         /** 터치 가능 */
         FREE,
         /** 마우스가 연결되어 터치를 막음 */
         MOUSE,
-        /** 타이머 중 마우스가 끊김: 10초 누르기로 풀 때까지 터치를 막음 */
+        /** 타이머 중 마우스가 끊김: 길게 눌러 풀 때까지 터치를 막음 */
         HOLD
     }
 
@@ -147,17 +146,19 @@ public class TouchBlockService extends AccessibilityService
         endHold();
         Log.i(TAG, "mode = " + mode);
         String message = mode == Mode.MOUSE ? "블루투스 마우스 연결됨: 터치 잠금"
-                : mode == Mode.HOLD ? "마우스 연결 끊김: 화면을 10초간 누르고 있으면 터치가 풀립니다"
+                : mode == Mode.HOLD ? "마우스 연결 끊김: 화면을 "
+                        + Prefs.holdLabel(Prefs.holdSeconds(this)) + "간 누르고 있으면 터치가 풀립니다"
                 : "터치 잠금 해제";
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
     }
 
-    /** 가로챈 터치. 앱에는 전달하지 않고, HOLD 상태에서 10초 누르기만 확인한다. */
+    /** 가로챈 터치. 앱에는 전달하지 않고, HOLD 상태에서 길게 누르기만 확인한다. */
     private void onBlockedTouch(MotionEvent event) {
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 if (mode == Mode.HOLD) {
-                    holdUntil = SystemClock.uptimeMillis() + HOLD_MS;
+                    holdUntil = SystemClock.uptimeMillis()
+                            + Prefs.holdSeconds(this) * 1000L;
                     handler.removeCallbacks(holdTick);
                     holdTick();
                 }

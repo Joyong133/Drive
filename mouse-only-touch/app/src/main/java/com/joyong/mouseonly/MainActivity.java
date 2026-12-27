@@ -18,6 +18,8 @@ import android.view.accessibility.AccessibilityManager;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.NumberPicker;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
@@ -131,10 +133,34 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.addView(pickers);
+        box.addView(createHoldChoice());
         box.addView(start);
         timerSetup = box;
         timer.addView(box);
         return timer;
+    }
+
+    /** 타이머가 도는 동안에는 줄일 수 없도록 타이머 설정과 함께 숨겨진다. */
+    private View createHoldChoice() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(0, dp(16), 0, dp(16));
+        box.addView(text("마우스가 끊겼을 때 터치를 풀려면 누르는 시간", 16));
+
+        RadioGroup group = new RadioGroup(this);
+        group.setOrientation(RadioGroup.HORIZONTAL);
+        for (int seconds : Prefs.HOLD_CHOICES) {
+            RadioButton choice = new RadioButton(this);
+            choice.setId(seconds); // 초를 그대로 id로 쓴다.
+            choice.setText(Prefs.holdLabel(seconds));
+            choice.setTextSize(16);
+            choice.setPadding(0, 0, dp(24), 0);
+            group.addView(choice);
+        }
+        group.check(Prefs.holdSeconds(this));
+        group.setOnCheckedChangeListener((g, seconds) -> Prefs.setHoldSeconds(this, seconds));
+        box.addView(group);
+        return box;
     }
 
     private void confirmTimer() {
@@ -149,7 +175,9 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
         new AlertDialog.Builder(this)
                 .setTitle(hours.getValue() + "시간 " + minutes.getValue() + "분 동안 잠글까요?")
                 .setMessage("끝날 때까지 기능을 끄거나 앱을 삭제할 수 없고, 타이머도 취소할 수 없습니다.\n\n"
-                        + "마우스 연결이 끊길 때마다 화면을 10초간 누르고 있어야 터치가 풀립니다.")
+                        + "마우스 연결이 끊길 때마다 화면을 "
+                        + Prefs.holdLabel(Prefs.holdSeconds(this))
+                        + "간 누르고 있어야 터치가 풀립니다.")
                 .setNegativeButton("취소", null)
                 .setPositiveButton("시작", (d, w) -> requestTimer(total))
                 .show();
@@ -234,7 +262,8 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
         } else if (!Prefs.isEnabled(this)) {
             result = "기능 꺼짐 (터치 가능)";
         } else if (mouse == null && LockTimer.isHoldRequired(this)) {
-            result = "터치 잠금 중 (10초간 누르면 해제)";
+            result = "터치 잠금 중 ("
+                    + Prefs.holdLabel(Prefs.holdSeconds(this)) + "간 누르면 해제)";
         } else if (mouse == null) {
             result = "마우스 대기 중 (터치 가능)";
         } else {

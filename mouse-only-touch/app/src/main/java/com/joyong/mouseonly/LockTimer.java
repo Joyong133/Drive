@@ -46,7 +46,7 @@ final class LockTimer {
     }
 
     /**
-     * 타이머 중 마우스 연결이 끊기면 10초 누르기로 풀어야 하는지 여부.
+     * 타이머 중 마우스 연결이 끊기면 화면을 길게 눌러 풀어야 하는지 여부.
      * 마우스가 연결될 때마다 다시 켜지므로 끊길 때마다 새로 풀어야 한다.
      */
     static boolean isHoldRequired(Context context) {
