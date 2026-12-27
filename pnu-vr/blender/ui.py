@@ -26,7 +26,7 @@ def draw():
         fill(unary_union([af.translate(g, 3, -4) for g in city]), 150, sh)
         im = Image.composite(Image.new('RGB', im.size, (18, 24, 26)), im, sh.filter(ImageFilter.GaussianBlur(5)).point(lambda v: int(v * .7))); d = ImageDraw.Draw(im); fill(unary_union(city), (150, 150, 146)); Z = np.load(f'{CACHE}/plants.npz')
         for (x, y, _), t, s in zip(Z['p'], Z['t'], Z['s']):
-            if trees.SN[t] in ('shrub1', 'hedge1'): continue
+            if trees.SN[t] in trees.LOW: continue
             r = trees.SP[trees.SN[t]][4] * s * .8; a, b = (x - X0) * S, (Y1 - y) * S; q = (int(44 + 22 * ((x * 7) % 1)), int(84 + 30 * ((y * 5) % 1)), 50); d.ellipse([a - r * S + 4, b - r * S + 5, a + r * S + 4, b + r * S + 5], fill=(26, 44, 32)); d.ellipse([a - r * S, b - r * S, a + r * S, b + r * S], fill=q)
         for b in own.values():
             for w in b.wings: d.polygon(pt(w.q if hasattr(w, 'q') else np.array(b.poly.exterior.coords)), fill=(226, 224, 216)) if False else None

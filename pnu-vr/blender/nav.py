@@ -151,7 +151,7 @@ def main():
         else: d = readbin(f'{WORK}/export/oprop/{k}.bin'); s, c = shapes_of(d['pos'].astype(float), d['idx'].reshape(-1, 3))
         for M, p, _ in V:
             M = np.asarray(M); q = lambda u, v: (M[0, 0] * u + M[0, 1] * v + p[0], M[1, 0] * u + M[1, 1] * v + p[1]); S += [(*q(a[0], a[1]), *q(a[2], a[3])) for a in s]; C += [(*q(a[0], a[1]), a[2]) for a in c]
-    n3 = len(S); Z = np.load(f'{CACHE}/plants.npz'); tr = np.array([trees.SP[k][8] if k not in ('shrub1', 'hedge1') else 0 for k in trees.SN]); r = tr[Z['t']] * Z['s']; C += [(x, y, q * 1.1 + .02) for (x, y, _), q in zip(Z['p'], r) if q > 0]
+    n3 = len(S); Z = np.load(f'{CACHE}/plants.npz'); tr = np.array([trees.SP[k][8] if k not in trees.LOW else 0 for k in trees.SN]); r = tr[Z['t']] * Z['s']; C += [(x, y, q * 1.1 + .02) for (x, y, _), q in zip(Z['p'], r) if q > 0]
     for g in polys(L['D'].buffer(-1.5)):                           # 바깥 한계
         c = np.array(g.simplify(.5).exterior.coords)[:, :2]; S += [(*c[i], *c[i + 1]) for i in range(len(c) - 1)]
     S = np.array(S, 'f4'); k = np.hypot(S[:, 2] - S[:, 0], S[:, 3] - S[:, 1]) > .02; S = S[k]; C = np.array(C, 'f4'); nx, ny = int((X1 - X0) / CELL), int((Y1 - Y0) / CELL)

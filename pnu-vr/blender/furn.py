@@ -6,6 +6,7 @@ from functools import lru_cache
 import random, math
 I_ = IDX['interior']; SZ = SIZE['interior']; PI = np.pi
 def c(l, p='none', f=1): return ((I_[l] if isinstance(l, str) else l) / 255., f / 255., 0., PNAME[p] / 255.)
+I_.update({'gran': 73, 'stonew': 74, 'rubl': 75})          # 60+ : 바깥 바닥 재질 배열을 빌려 쓰는 돌(야외 소품만): 잔다듬 화강석, 돌담, 막돌
 DEC = 100          # 100+ : 그림(데칼) 층
 def d(layer, f=1): return ((DEC + layer) / 255., f / 255., 0., 0.)
 class G(MB):

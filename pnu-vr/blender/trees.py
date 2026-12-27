@@ -25,16 +25,40 @@ LEAF = dict(   # 이름: (모양, 잎 길이(텍스처 폭 대비), 색들(선�
  maple=('palm', .078, [C(.10,.17,.034), C(.075,.14,.030), C(.15,.19,.04)], C(.13,.08,.06), 'twig', 420),
  shrub=('box', .052, [C(.075,.158,.034), C(.110,.212,.043), C(.055,.122,.028)], C(.12,.08,.05), 'dense', 900),
  bamboo=('bamboo', .15, [C(.085,.165,.034), C(.12,.20,.042), C(.065,.13,.03)], C(.13,.19,.05), 'twig', 260),
- mapler=('palm', .078, [C(.22,.035,.022), C(.30,.05,.026), C(.15,.028,.02)], C(.12,.06,.05), 'twig', 420))
-LN = list(LEAF)
+ mapler=('palm', .078, [C(.22,.035,.022), C(.30,.05,.026), C(.15,.028,.02)], C(.12,.06,.05), 'twig', 420),
+ azal=('box', .050, [C(.56,.022,.040), C(.64,.040,.070), C(.46,.014,.030)], C(.12,.08,.05), 'bloom', 620),
+ azalm=('box', .050, [C(.56,.075,.27), C(.66,.13,.36), C(.45,.05,.21)], C(.12,.08,.05), 'bloom', 620),
+ rape=('ovate', .085, [C(.74,.52,.012), C(.82,.61,.020), C(.62,.42,.010)], C(.12,.20,.05), 'stalk', 24))
+LN = list(LEAF); FLOWER = ('azal', 'azalm', 'rape')                       # 꽃: 색을 그대로 쓴다
 def nat(c): r, g, b = c; return C(.58 * r + .26 * g, .82 * g, b + .06 * g)     # 실측 잎 반사율에 맞춘 채도
-LEAF = {k: (v[0], v[1] * (.84 if v[4] in ('twig', 'spur') else 1), [nat(c) if k != 'mapler' else c * .85 for c in v[2]], v[3], v[4], int(v[5] * (1.45 if v[4] in ('twig', 'spur') else 1))) for k, v in LEAF.items()}
+LEAF = {k: (v[0], v[1] * (.84 if v[4] in ('twig', 'spur') else 1), [c if k in FLOWER else nat(c) if k != 'mapler' else c * .85 for c in v[2]], v[3], v[4], int(v[5] * (1.45 if v[4] in ('twig', 'spur') else 1))) for k, v in LEAF.items()}
 def paint(nm, N=512, SS=4, seed=0):
     sh, ln, cols, tw, mode, cnt = LEAF[nm]; r = np.random.RandomState(seed + 17 * LN.index(nm)); M = N * SS; A = np.zeros((M, M, 3), 'f4'); al = np.zeros((M, M), 'u1'); items = []
     P = lambda p: (np.array([p[0] * M, (1 - p[1]) * M]) * 16).astype(int)
     def twig(a, b, w, z, c=tw): items.append((z, 'l', a, b, w, c * r.uniform(.8, 1.2)))
     def leaf(p, ang, L, z, sq=None): items.append((z, 'f', p, ang, L, r.uniform(.45, 1.) if sq is None else sq, cols[r.randint(len(cols))] * r.uniform(.78, 1.22), r.randint(2)))
-    if mode in ('twig', 'spur', 'dense'):
+    if mode in ('bloom', 'stalk'):                             # 꽃: 초록 잎 위에 꽃잎 송이
+        petal, cols = cols, LEAF['shrub'][2]
+        def bloom(p, L, z, n=5): items.append((z, 'b', p, r.rand() * 6.3, L, r.uniform(.55, 1.), petal[r.randint(len(petal))] * r.uniform(.8, 1.25), n))
+    if mode == 'bloom':
+        for k in range(26): a = r.uniform(-1.2, 1.2); twig(C(.5, .06), C(.5 + np.sin(a) * .36, .10 + np.cos(a) * r.uniform(.3, .74)), .003, -1.5)
+        for k in range(cnt): a = r.rand() * 2 * np.pi; q = np.sqrt(r.rand()) * .45; leaf(C(.5 + np.cos(a) * q, .5 + np.sin(a) * q), r.rand() * 6.3, ln * r.uniform(.7, 1.2), r.normal(-.6, .6))
+        for k in range(46):                                    # 꽃은 몇 송이씩 모여 핀다
+            a = r.rand() * 2 * np.pi; q = np.sqrt(r.rand()) * .42; c0 = C(.5 + np.cos(a) * q, .5 + np.sin(a) * q); z = r.normal(.9, .4)
+            for j in range(r.randint(3, 8)): bloom(c0 + r.normal(0, .034, 2), r.uniform(.030, .044), z + r.normal(0, .2))
+    elif mode == 'stalk':
+        for k in range(cnt):
+            x = .06 + .88 * (k + r.uniform(.1, .9)) / cnt; h = r.uniform(.66, .95); a = r.normal(0, .07); z = r.normal(0, .6); q = C(x, 0.); m = 9
+            for i in range(m):
+                e = q + C(np.sin(a), np.cos(a)) * h / m; a += r.normal(0, .035); twig(q, e, .0045 * (1 - .45 * i / m), z, LEAF['bamboo'][3]); t = (i + 1) / m
+                if t < .72:
+                    for s in (-1, 1):
+                        if r.rand() < .8: leaf(e, a + s * r.uniform(.7, 1.35), ln * (1.25 - .9 * t) * r.uniform(.8, 1.2), z + r.normal(0, .2), sq=r.uniform(.55, .95))
+                elif i < m - 1:                                # 곁가지 끝의 꽃
+                    s = r.choice([-1, 1]); a2 = a + s * r.uniform(.45, .8); l2 = r.uniform(.05, .11); f = e + C(np.sin(a2), np.cos(a2)) * l2; twig(e, f, .0025, z, LEAF['bamboo'][3]); [bloom(f + r.normal(0, .013, 2) + C(0, .006), r.uniform(.011, .016), z + .4 + r.normal(0, .2), 4) for _ in range(9)]
+                q = e
+            for _ in range(20): bloom(q + C(r.normal(0, .017), r.uniform(-.05, .022)), r.uniform(.011, .017), z + .5 + r.normal(0, .2), 4)
+    elif mode in ('twig', 'spur', 'dense'):
         segs = []; base = C(.5, .02); 
         def grow(p, ang, L, lv, z):
             q = p; n = 7
@@ -80,7 +104,12 @@ def paint(nm, N=512, SS=4, seed=0):
     for it in items:
         dk = .50 + .55 * np.clip((it[0] - lo) / (hi - lo + 1e-6), 0, 1)
         if it[1] == 'l': _, _, a, b, w, c = it; cv2.line(A, P(a), P(b), (c * dk).tolist(), max(1, int(w * M)), cv2.LINE_8, 4); cv2.line(al, P(a), P(b), 255, max(1, int(w * M)), cv2.LINE_8, 4); continue
-        _, _, p, an, L, sq, c, fl = it; d = C(np.sin(an), np.cos(an)); n = C(d[1], -d[0]); c = c * dk
+        _, _, p, an, L, sq, c, fl = it; d = C(np.sin(an), np.cos(an)); n = C(d[1], -d[0]); c = c * (dk if it[1] == 'f' else .72 + .36 * dk)
+        if it[1] == 'b':                                       # 꽃잎 fl 장, 가운데는 짙게
+            for j in range(fl):
+                q = an + j * 2 * np.pi / fl; w = np.linspace(0, 2 * np.pi, 9)[:-1]; e = C(np.sin(q), np.cos(q)); o = C(e[1], -e[0]); pl = (e * (.54 * L) + np.outer(np.cos(w), e) * L * .48 + np.outer(np.sin(w), o) * L * (.36 if fl == 5 else .42)); pl = p + np.stack([pl @ n, (pl @ d) * sq], 1) @ np.stack([n, d]); m = 1 + .22 * np.sin(q * 1.7 + an)
+                cv2.fillPoly(A, [np.array([P(v) for v in pl])], np.minimum(c * m, .95).tolist(), cv2.LINE_8, 4); cv2.fillPoly(al, [np.array([P(v) for v in pl])], 255, cv2.LINE_8, 4)
+            cv2.circle(A, tuple(int(v) for v in P(p)), int(L * M * .17 * 16), (c * (.45 if fl == 5 else .8)).tolist(), -1, cv2.LINE_8, 4); continue
         if sh == 'needle':                                     # 밑동은 어둡고 끝은 밝게
             w = max(1, int(M * .0024)); g = [p + d * L * k for k in (0, .4, 1.)]
             for k, f in ((0, .62), (1, 1.12)): cv2.line(A, P(g[k]), P(g[k + 1]), (c * f).tolist(), w, cv2.LINE_8, 4); cv2.line(al, P(g[k]), P(g[k + 1]), 255, w, cv2.LINE_8, 4)
@@ -117,8 +146,9 @@ SP = dict(   # leaf, bark, H, 수관시작, 반경, 모양, 뭉치수, 카드크
  cherry1=('cherry', 0, 7.6, 1.9, 4.1, 'dome', 210, 1.55, .20, 1), cherry2=('cherry', 0, 8.6, 2.2, 4.6, 'dome', 230, 1.65, .24, 2), zelkova1=('zelkova', 2, 12.5, 3.2, 5.2, 'vase', 270, 1.75, .27, 3), zelkova2=('zelkova', 2, 10.5, 2.8, 4.5, 'vase', 230, 1.65, .22, 4),
  ginkgo1=('ginkgo', 7, 13.0, 2.7, 2.9, 'cone', 230, 1.40, .20, 5), pine1=('pine', 1, 10.0, 4.6, 3.3, 'cloud', 170, 1.30, .19, 6), pine2=('pine', 1, 12.0, 5.8, 3.4, 'cloud', 170, 1.35, .21, 7), cedar1=('cedar', 3, 17.0, 1.7, 5.2, 'layer', 250, 2.5, .36, 8),
  meta1=('meta', 5, 18.5, 2.4, 2.9, 'spire', 250, 2.0, .28, 9), maple1=('maple', 6, 5.2, 1.5, 2.7, 'dome', 140, 1.25, .11, 10), mapler1=('mapler', 6, 4.8, 1.4, 2.5, 'dome', 130, 1.2, .10, 11), bamboo1=('bamboo', 4, 7.0, 1.8, 1.1, 'culm', 70, 1.35, .035, 12),
- shrub1=('shrub', 0, 1.0, .02, .62, 'bush', 26, .85, .02, 13), hedge1=('shrub', 0, .85, .02, .5, 'hedge', 30, .72, .015, 14))
-SN = list(SP)
+ shrub1=('shrub', 0, 1.0, .02, .62, 'bush', 26, .85, .02, 13), hedge1=('shrub', 0, .85, .02, .5, 'hedge', 30, .72, .015, 14),
+ azal1=('azal', 0, .75, .02, .62, 'bush', 26, .72, .02, 15), azalm1=('azalm', 0, .75, .02, .62, 'bush', 26, .72, .02, 16), azalh1=('azal', 0, .70, .02, .5, 'hedge', 30, .62, .015, 17), rape1=('rape', 0, 1.0, .02, .9, 'field', 28, .85, .01, 18))
+SN = list(SP); LOW = [k for k in SN if SP[k][5] in ('bush', 'hedge', 'field')]                     # 낮은 풀숲: 부딪히지 않고, 가까이서만 그린다
 def crown(H, cb, R, kind, n, r):
     """잎 뭉치 위치들"""
     h = H - cb; P = []
@@ -139,6 +169,8 @@ def crown(H, cb, R, kind, n, r):
         for i in range(n): k = i % 7; a = k * .9; b = C(np.cos(a), np.sin(a), 0) * (.28 + .1 * (k % 3)); z = r.uniform(.28, 1); lean = b * 1.4 * z ** 2; P.append(b + lean + [r.normal(0, .3), r.normal(0, .3), H * z * (.85 + .15 * (k % 3) / 2)])
     elif kind == 'bush':
         for i in range(n): d = r.normal(0, 1, 3); d[2] = abs(d[2]); d /= np.linalg.norm(d); P.append(d * [R * .55, R * .55, H * .42] * r.uniform(.5, 1) + [0, 0, .05])
+    elif kind == 'field':
+        for i in range(n): P.append((r.uniform(-.8, .8), r.uniform(-.8, .8), .36))
     else:
         for i in range(n): P.append((r.uniform(-.46, .46), r.uniform(-.2, .2), r.uniform(.02, H * .45)))
     return np.array(P, float)
@@ -153,6 +185,7 @@ def tube(mb, P, R, n, col, sway, us):
 def skeleton(P, H, cb, kind, tr, r):
     """줄기에서 뭉치로 재귀 분기. [(점들, 반지름들)]"""
     S = []; n = len(P); ln = lambda a, b, r0, r1, k=2: S.append((np.linspace(a, b, k), np.linspace(r0, r1, k)))
+    if kind == 'field': return S
     if kind in ('bush', 'hedge'): [ln(C(0, 0, 0), p * .8, .012, .005) for p in P[::4]]; return S
     if kind == 'culm':
         for k in range(7): b = C(np.cos(k * .9), np.sin(k * .9), 0) * (.28 + .1 * (k % 3)); t = np.linspace(0, 1, 5)[:, None]; S.append((b + (b * 1.4) * t ** 2 + C(0, 0, H * (.85 + .15 * (k % 3) / 2)) * t, np.linspace(tr, tr * .35, 5)))
@@ -181,21 +214,22 @@ def skeleton(P, H, cb, kind, tr, r):
     return S
 def tree(sn, lod=0):
     lf, bk, H, cb, R, kind, n, sz, tr, sd = SP[sn]; r = np.random.RandomState(sd); P = crown(H, cb, R, kind, n, r); S = skeleton(P, H, cb, kind, tr, r); bark = MB(); leaf = MB(); ctr = np.array([0, 0, cb + (H - cb) * .42]); ext = np.array([R, R, (H - cb) * .55]) + .3
-    cb_ = (bk / 255., 1., 0., 0.); tl = BARK[bk][1]; mn = .020 if lod == 0 else sorted([q.max() for _, q in S], reverse=True)[:34][-1] if S and kind not in ('bush', 'hedge') else 9.       # 멀리: 굵은 가지 34개만
+    cb_ = (bk / 255., 1., 0., 0.); tl = BARK[bk][1]; mn = .020 if lod == 0 else sorted([q.max() for _, q in S], reverse=True)[:34][-1] if S and kind not in ('bush', 'hedge', 'field') else 9.       # 멀리: 굵은 가지 34개만
     sw = lambda z: min(1., max(0, (z - cb) / (H - cb + .1))) * .4
     for p, q in S:
         if q.max() < mn: continue
         if lod: p, q = (p[::len(p) - 1], q[::len(q) - 1]) if len(p) < 7 or q.max() < .1 else (p[::3], q[::3])
         tube(bark, p, q, (10 if q.max() > .1 else 6 if q.max() > .05 else 4) if lod == 0 else (6 if q.max() > .1 else 3), cb_, sw, 1 / tl)
-    if kind not in ('bush', 'hedge', 'culm') and lod == 0:       # 뿌리 퍼짐
+    if kind not in ('bush', 'hedge', 'field', 'culm') and lod == 0:       # 뿌리 퍼짐
         for i in range(5): a = i * 1.257 + r.rand(); d = C(np.cos(a), np.sin(a), 0); bark.cyl(d * tr * .55 + [0, 0, .32], d * tr * 2.1 + [0, 0, -.12], tr * .50, (*cb_[:2], 0., 0.), 6, tr * .22, caps=False, us=1 / tl)
     I = np.arange(n) if lod == 0 else np.arange(n)[r.permutation(n)[:max(8, int(n * .36))]]; sz = sz * (1 if lod == 0 else 1.62); ll = LN.index(lf) / 255.; prox = []
     for i in I:
         p = P[i]; o = (p - ctr) / ext; ol = np.linalg.norm(o) + 1e-6; out = (p - ctr); out = out / (np.linalg.norm(out) + 1e-6); up = C(0, 0, 1)
         if kind in ('layer', 'spire', 'cone'):
             rd = C(p[0], p[1], 0); rd = rd / (np.linalg.norm(rd) + 1e-6); v = rd + up * dict(layer=-.12, spire=.22, cone=.55)[kind] + r.normal(0, .22, 3); tilt = r.uniform(-1, 1) * dict(layer=.45, spire=.8, cone=1.5)[kind]; v /= np.linalg.norm(v); s = np.cross(v, up); s /= np.linalg.norm(s); nn = np.cross(s, v); s = s * np.cos(tilt) + nn * np.sin(tilt)
+        elif kind == 'field': v = up + r.normal(0, .11, 3) * [1, 1, 0]; v /= np.linalg.norm(v); a = r.rand() * 6.283; s = np.cross(v, C(np.cos(a), np.sin(a), 0)); s /= np.linalg.norm(s)
         else: v = out * .75 + up * (.55 if kind != 'cloud' else .75) + r.normal(0, .38, 3); v /= np.linalg.norm(v); s = np.cross(v, r.normal(0, 1, 3)); s /= np.linalg.norm(s)
-        w = sz * r.uniform(.8, 1.18); nn = np.cross(s, v); nn = nn if np.dot(nn, out) > 0 else -nn; b = p - v * w * .42; f = -nn * w * .13
+        w = sz * r.uniform(.8, 1.18); v = v * (1 if kind != 'field' else min(1., H * r.uniform(.85, 1.08) / w)); p = p if kind != 'field' else np.array([p[0], p[1], w * np.linalg.norm(v) * .42 - .02]); nn = np.cross(s, v); nn = nn if np.dot(nn, out) > 0 else -nn; b = p - v * w * .42; f = -nn * w * .13
         V = [b - s * w / 2 + f, b, b + s * w / 2 + f, b - s * w / 2 + v * w + f * 1.6, b + v * w - f * .2, b + s * w / 2 + v * w + f * 1.6]; N = out * .95 + nn * .35 + up * .25; N /= np.linalg.norm(N); nv = np.array([N * 1. + (q - p) / w * .55 for q in V]); nv /= np.linalg.norm(nv, axis=1, keepdims=True)
         ao = np.array([np.clip(.30 + .72 * min(1.05, np.linalg.norm((q - ctr) / ext)) ** 1.7 + .10 * (q[2] - ctr[2]) / ext[2], .22, 1.) for q in V]); u = r.rand() < .5; U = [(0, 0), (.5, 0), (1, 0), (0, 1), (.5, 1), (1, 1)]; U = [(1 - a, c) for a, c in U] if u else U
         leaf.add(V, nv, U, [(0, 1, 4), (0, 4, 3), (1, 2, 5), (1, 5, 4)], np.c_[np.full(6, ll), ao, np.full(6, min(1, .35 + .65 * max(0, (p[2] - cb) / (H - cb)))), np.full(6, 1.)]); prox.append((p, w))

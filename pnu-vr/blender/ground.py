@@ -1,17 +1,18 @@
 """바닥 메시: 구획 분할 -> 제약 삼각분할 -> 청크 메시, 연석, 계단, 다리, 노면표시."""
 from common import *
-import layout, terrain, pickle, triangle, plaza
+import layout, terrain, pickle, triangle, plaza, landmark
 from terrain import height
 from meshlib import *
 from mats import IDX, SIZE, PNAME
 from shapely.strtree import STRtree
 G = IDX['ground']; GS = SIZE['ground']; CH = 96.0
 OFF = dict(road=0, steps=0, ramp=0, water=-.45, walk=.13, apron=.13, pave=.13, grass=.135, grass2=.135, forest=.135, path=.135, pitch=.13, track=.13, block=.13, bridge=0, pad=.13)
-PZ = dict(pz_wall=('concrete', 0), pz_field=('turf', 0), pz_court=('concrete', 'acgreen'), pz_key=('concrete', 'ackey'), pz_gr=('granite', 'bright'), pz_gd=('granite', 'dgran'), pz_ge=('granite', 'grey'), pz_sett=('paver_sq', 'sett'), pz_settd=('paver_sq', 'settd'), pz_br=('paver_red', 'pzbrick'), pz_bd=('paver_red', 'pzband'), pz_pe=('paver_sq', 'salmon'), pz_gb=('grassblock', 0), pz_sl=('paver_grey', 'bright'), pz_wt=('granite', 'pzblue')); TINT = {k: PNAME[c] if c else 0 for k, (m, c) in PZ.items()}; OFF.update({k: .13 for k in PZ}); HOLE = ('steps', 'ramp', 'pz_wall')          # 넉넉한터 바닥(plaza.py): (재질, 색)
+PZ = dict(pz_wall=('concrete', 0), pz_field=('turf', 0), pz_court=('concrete', 'acgreen'), pz_key=('concrete', 'ackey'), pz_gr=('granite', 'bright'), pz_gd=('granite', 'dgran'), pz_ge=('granite', 'grey'), pz_sett=('paver_sq', 'sett'), pz_settd=('paver_sq', 'settd'), pz_br=('paver_red', 'pzbrick'), pz_bd=('paver_red', 'pzband'), pz_pe=('paver_sq', 'salmon'), pz_gb=('grassblock', 0), pz_sl=('paver_grey', 'bright'), pz_wt=('granite', 'pzblue'),
+    gd_sand=('concrete', 'sandc'), gd_bed=('dirt', 0), gd_slab=('stonewall', 'lslab'), gd_slate=('stonewall', 0), gd_peb=('concrete', 'pebc'), gd_mix=('paver_sq', 'bright'), gd_riv=('rubble', 'grey')); NOCURB = ('pz_wall', 'gd_sand', 'gd_bed', 'gd_slab', 'gd_slate', 'gd_mix', 'gd_riv'); TINT = {k: PNAME[c] if c else 0 for k, (m, c) in PZ.items()}; OFF.update({k: .13 for k in PZ}); HOLE = ('steps', 'ramp', 'pz_wall')          # 넉넉한터(plaza.py)와 정원(landmark.py) 바닥: (재질, 색)
 MAT = dict(ramp='asphalt', road='asphalt', walk='paver_grey', apron='paver_sq', pave='paver_sq', grass='grass', grass2='grass', forest='forest', path='dirt', pitch='turf', track='track', block='concrete', steps='concrete', water='rubble', pad='granite', **{k: m for k, (m, c) in PZ.items()})
 MIX = dict(grass='grass_dry', grass2='forest', forest='dirt', road='asphalt_new', walk='paver_grey', apron='paver_sq', path='dirt')
-HI = ('pad', 'walk', 'apron', 'pave', 'grass', 'grass2', 'forest', 'block', 'pitch', 'track', *[k for k in PZ if k != 'pz_wall']); GR = ('grass', 'grass2', 'forest'); PV = ('pad', 'walk', 'apron', 'pave', 'track', 'pitch', 'block', *[k for k in PZ if k != 'pz_wall'])     # 찻길 연석 위쪽 / 녹지 / 녹지와 맞닿으면 경계석을 놓는 포장
-AREA = dict(ramp=8., road=14., walk=7., apron=9., pave=6., grass=9., grass2=9., forest=16., path=5., pitch=40., track=30., block=24., steps=3., water=6., pad=2.5, **{k: 40. if k == 'pz_field' else 16. for k in PZ})
+HI = ('pad', 'walk', 'apron', 'pave', 'grass', 'grass2', 'forest', 'block', 'pitch', 'track', *[k for k in PZ if k != 'pz_wall']); GR = ('grass', 'grass2', 'forest'); PV = ('pad', 'walk', 'apron', 'pave', 'track', 'pitch', 'block', *[k for k in PZ if k not in NOCURB])     # 찻길 연석 위쪽 / 녹지 / 녹지와 맞닿으면 경계석을 놓는 포장
+AREA = dict(ramp=8., road=14., walk=7., apron=9., pave=6., grass=9., grass2=9., forest=16., path=5., pitch=40., track=30., block=24., steps=3., water=6., pad=2.5, **{k: 40. if k == 'pz_field' else 1.5 if k == 'gd_riv' else 4. if k[:2] == 'gd' else 16. for k in PZ})
 SOFT = ('grass', 'grass2', 'forest', 'path')           # 결을 이어 붙이고 경계를 섞는 자연 바닥
 def col(a, b=None, w=0., t=0): return (G[a] / 255., G[b or a] / 255., w, t / 255.)
 def snoise(x, y, seed=0):
@@ -203,7 +204,7 @@ def splat(V, T, A, kd, faces):
 def steepf(V, T, A, H, kd, C_):
     """급경사 녹지는 석축으로. 캠퍼스 밖 산비탈은 아주 가파를 때만, 조각이 10 m2 보다 작으면 하지 않는다"""
     from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_components
-    P = np.c_[V, H][T]; fn = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]); fs = np.hypot(fn[:, 0], fn[:, 1]) / (np.abs(fn[:, 2]) + 1e-9); k = kd[A]; c = P.mean(1); inC = shapely.contains_xy(C_.buffer(2.), c[:, 0], c[:, 1]); g = np.isin(k, ('grass', 'grass2', 'forest'))
+    P = np.c_[V, H][T]; fn = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]); fs = np.hypot(fn[:, 0], fn[:, 1]) / (np.abs(fn[:, 2]) + 1e-9); k = kd[A]; c = P.mean(1); inC = shapely.contains_xy(C_.buffer(2.), c[:, 0], c[:, 1]); g = np.isin(k, ('grass', 'grass2', 'forest')) & ~shapely.contains_xy(landmark.green(), c[:, 0], c[:, 1])
     s = (g & (fs > np.where(inC & (k != 'forest'), .72, 1.7))) | (np.isin(k, ('pave', 'block', 'apron')) & (fs > .72)); i = np.nonzero(s)[0]
     if not len(i): return s, fn
     E = np.sort(np.concatenate([T[i][:, [0, 1]], T[i][:, [1, 2]], T[i][:, [2, 0]]]), 1); f = np.tile(np.arange(len(i)), 3); o = np.lexsort(E.T); same = (E[o][1:] == E[o][:-1]).all(1); a, b = f[o][1:][same], f[o][:-1][same]
@@ -369,6 +370,7 @@ def bridges(L, met):
             za, zb = float(height(*c[0])), float(height(*c[-1])); t = np.linspace(0, 1, m); z = za + (zb - za) * t; gnd = height(c[:, 0], c[:, 1])
             z = np.maximum(z, gnd + .05) if not foot else z
             d = np.gradient(c, axis=0); d /= np.hypot(d[:, 0], d[:, 1])[:, None]; n = np.stack([-d[:, 1], d[:, 0]], 1)
+            if foot and name(p) and name(p).startswith('콰이강'): landmark.bridge(mb, met.setdefault('rampx', MB()), c, z, W); out.append(dict(name=name(p), pts=np.c_[c, z].tolist(), w=W, foot=foot)); continue
             top = 'asphalt' if not foot else 'granite'; s = t * ln.length; th = .35 if foot else .9
             deck = gnd < z - .4; cut = {sg: shapely.contains_xy(other, *((c[:-1] + c[1:]) / 2 + (n[:-1] + n[1:]) / 2 * sg * (W / 2 + .15)).T) & ~deck[:-1] & ~deck[1:] for sg in (-1, 1)}       # 땅에서 다른 길과 만나는 데는 난간을 끊는다
             for i in range(m - 1):
@@ -385,7 +387,7 @@ def bridges(L, met):
                     mb.face([P(i, o1, -th), P(i + 1, o1, -th), P(i + 1, o1, .55), P(i, o1, .55)], cc, nn)
                     mb.face([P(i, o0, .55), P(i + 1, o0, .55), P(i + 1, o1, .55), P(i, o1, .55)], cc, (0, 0, 1.))
                 e = W / 2 + .3; mb.face([(*(c[i] - n[i] * e), z[i] - th), (*(c[i + 1] - n[i + 1] * e), z[i + 1] - th), (*(c[i + 1] + n[i + 1] * e), z[i + 1] - th), (*(c[i] + n[i] * e), z[i] - th)], col('concrete'), (0, 0, -1.))
-            if foot:                                     # 콰이강의 다리: 녹색 철골 난간 다리
+            if foot:                                     # 걷는 다리: 녹색 철골 난간
                 stl = (G['concrete'] / 255., G['concrete'] / 255., 0, PNAME['dgreen'] / 255.)
                 for sg in (-1, 1):
                     e = np.c_[c + n * sg * (W / 2 + .05), z]
@@ -490,6 +492,7 @@ def stands(L, met):
     for s in (-1, 1): x = s * (S.SL - .1); rail(mx, [Q(x, S.V0 + .1, zb + S.RS), Q(x, S.V0 + (S.ROWS - 1) * S.TR + .1, top), Q(x, S.VB - .12, top)], 1.05)
     rail(mx, [Q(-S.SL + .1, S.VB - .12, top), Q(S.SL - .1, S.VB - .12, top)], 1.05, post=2.); L['stand'] = dict(z=top, zb=zb); print('관람석 높이', round(zb, 2), '->', round(top, 2))
 if __name__ == '__main__':
-    import time; t = time.time(); L, ch, _ = build(); met = {}; st = stairs(ch, L, met); br = bridges(L, met); un = underpass(L, met); stands(L, met); pz = plaza.build(met); un['rails'] += pz['rails']; un['posts'] += pz['posts']
+    import time; t = time.time(); L, ch, _ = build(); met = {}; st = stairs(ch, L, met); br = bridges(L, met); un = underpass(L, met); stands(L, met); 
+    for pz in (plaza.build(met), landmark.build(met)): un['rails'] += pz['rails']; un['posts'] += pz['posts']
     print('chunks', len(ch), 'tris', sum(m.tris for m in ch.values()), {k: m.tris for k, m in met.items()}, 'stairs', len(st), [(b['name'], len(b['pts'])) for b in br], round(time.time() - t, 1), 's')
     pickle.dump(dict(ch={k: weld(m.arrays()) for k, m in ch.items()}, met={k: weld(m.arrays()) for k, m in met.items()}, stairs=st, bridges=br, under=un, far=L['far'], stand=L.get('stand')), open(f'{CACHE}/ground.pkl', 'wb'))

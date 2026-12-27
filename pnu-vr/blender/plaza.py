@@ -169,7 +169,7 @@ def build(met):
     for t0, t1, z0, z1 in ((c - h, c - RW, ZL - .1, zb), (c + RW, c + h, ZL - .1, zb), (c - RW, c + RW, ZL + TH, zb)): pf(t0, t1, z0, z1, WL, -dp); tl(.17)
     mb.face([(*Q(0, c - h), ZL), (*Q(0, c + h), ZL), (*Q(-dp, c + h), ZL), (*Q(-dp, c - h), ZL)], AS, up, [(0, 0), (2 * h / 3.2, 0), (2 * h / 3.2, dp / 3.2), (0, dp / 3.2)]); tl(.34)
     # 관람석: 앞으로 4 cm 내민 단코, 그 밑의 그늘 줄, 물때 낀 앞면
-    RI, TR, SH_ = col('concrete', t=PNAME['umber']), col('concrete', t=PNAME['offwhite']), col('concrete', t=PNAME['dgrey']); lo = T0 - .4
+    RI, TR, SH_ = col('concrete', t=PNAME['ctan']), col('concrete', t=PNAME['offwhite']), col('concrete', t=PNAME['dgrey']); lo = T0 - .4
     def tier(o, x, y, L, n, D, Hh, ais=()):
         """o: 앞줄 왼쪽 아래(평면), x: 줄 방향, y: 앞(보는 쪽)"""
         F, C_, UV = [], [], []; p = lambda a, b, z: (*(o + x * a + y * b), z)

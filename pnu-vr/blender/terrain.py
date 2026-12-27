@@ -140,8 +140,8 @@ def main():
     return z, zlow
 _T = None
 def height(x, y, lay=None):
-    """지형 높이. 넉넉한터와 정문 진입로는 plaza.py 가 정한 높이(lay = 옹벽 아래 진입로 쪽 값을 쓸 점)"""
-    import plaza; return plaza.fix(x, y, base(x, y), lay)
+    """지형 높이. 넉넉한터와 정문 진입로는 plaza.py, 정원과 상징물 둘레는 landmark.py 가 다듬은 높이(lay = 옹벽 아래 진입로 쪽 값을 쓸 점)"""
+    import plaza, landmark; return landmark.fix(x, y, plaza.fix(x, y, base(x, y), lay))
 def base(x, y):
     """실측 지형 (쌍선형)"""
     global _T

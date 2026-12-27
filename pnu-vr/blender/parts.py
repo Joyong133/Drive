@@ -4,37 +4,10 @@ Pt = 도구 모음, Fr = 벽면 하나의 좌표(u: 밖에서 볼 때 왼쪽 끝
 from common import *
 from meshlib import *
 import kit, terrain, triangle, shapely, glob
+from glyphs import tri, glyph
 from kit import m, STY
 SZ = kit.SIZE['facade']; WP, GW, GD, TW, CW, PA, PD, CG, MP, BR, BB, BE, WD, RB, RT = 'white_paint', 'granite_wall', 'granite_dark', 'tile_white', 'concrete_wall', 'panel_alu', 'panel_dark', 'corrugated', 'metal_paint', 'brick_red', 'brick_brown', 'brick_beige', 'wood_ext', 'rubble', 'roof_tile'
 AW, AH = LMW, LMH; UP = np.array([0, 0, 1.])
-def tri(P):
-    """다각형 -> (점, 반시계 삼각형)"""
-    V, seg, hol = [], [], []
-    for r in [P.exterior, *P.interiors]: c = np.array(r.coords)[:-1, :2]; n = len(V); V += c.tolist(); seg += [(n + i, n + (i + 1) % len(c)) for i in range(len(c))]
-    for r in P.interiors: hol.append(list(Polygon(r).representative_point().coords[0]))
-    d = dict(vertices=np.array(V), segments=np.array(seg)); d.update(dict(holes=np.array(hol)) if hol else {}); t = triangle.triangulate(d, 'p' if not hol else 'p'); v, I = t['vertices'], t['triangles']; a = v[I]; cr = (a[:, 1, 0] - a[:, 0, 0]) * (a[:, 2, 1] - a[:, 0, 1]) - (a[:, 1, 1] - a[:, 0, 1]) * (a[:, 2, 0] - a[:, 0, 0]); return v, np.where(cr[:, None] < 0, I[:, ::-1], I)
-GL_ = {}
-def glyph(ch, bold=True):
-    """글자 하나의 윤곽을 삼각형으로. 반환 (점, 삼각형, 너비), 높이 1 = 대문자 높이쯤"""
-    if ch in GL_: return GL_[ch]
-    if '_' not in GL_:
-        from fontTools.ttLib import TTFont; f = TTFont(glob.glob('/usr/share/fonts/**/NanumSquareB.ttf', recursive=True)[0]); GL_['_'] = (f.getGlyphSet(), f.getBestCmap(), f['head'].unitsPerEm)
-    from fontTools.pens.recordingPen import DecomposingRecordingPen
-    gs, cm, em = GL_['_']; g = gs[cm.get(ord(ch), '.notdef')]; pen = DecomposingRecordingPen(gs); g.draw(pen); R, c = [], []
-    for op, a in pen.value:
-        if op == 'moveTo': c = [a[0]]
-        elif op == 'lineTo': c.append(a[0])
-        elif op == 'qCurveTo':
-            pts = list(a); p0 = c[-1]; off = pts[:-1]; end = pts[-1]; Q = [((off[i][0] + off[i + 1][0]) / 2, (off[i][1] + off[i + 1][1]) / 2) for i in range(len(off) - 1)] + [end]
-            for o, e in zip(off, Q):
-                n = 3 if np.hypot(e[0] - p0[0], e[1] - p0[1]) > .12 * em else 2; c += [tuple((1 - t) ** 2 * np.array(p0) + 2 * t * (1 - t) * np.array(o) + t * t * np.array(e)) for t in np.linspace(0, 1, n + 1)[1:]]; p0 = e
-        elif op == 'curveTo': p0 = c[-1]; c += [tuple((1 - t) ** 3 * np.array(p0) + 3 * t * (1 - t) ** 2 * np.array(a[0]) + 3 * t * t * (1 - t) * np.array(a[1]) + t ** 3 * np.array(a[2])) for t in np.linspace(0, 1, 4)[1:]]
-        elif op in ('closePath', 'endPath') and len(c) > 2: R.append(Polygon(c).buffer(0)); c = []
-    P = Polygon()
-    for r in sorted(R, key=lambda r: -r.area): P = P.difference(r) if P.contains(r.representative_point()) else P.union(r)
-    P = P.simplify(em * .006); V, I, n = [], [], 0
-    for q in polys(P): v, i = tri(q); V.append(v); I.append(i + n); n += len(v)
-    GL_[ch] = (np.concatenate(V) / em / .74 if V else np.zeros((0, 2)), np.concatenate(I) if I else np.zeros((0, 3), int), g.width / em / .74); return GL_[ch]
 class Fr:
     """벽면 좌표"""
     def __init__(s, X, a, e, n, L, wi=None): s.X = X; s.a = np.asarray(a, float); s.e = np.asarray(e, float); s.n = np.asarray(n, float); s.L = L; s.wi = wi; s.M = np.eye(4); s.M[:2, 0] = s.e; s.M[:2, 1] = -s.n; s.M[:2, 3] = s.a; s._l = None

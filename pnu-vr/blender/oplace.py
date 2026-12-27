@@ -243,7 +243,7 @@ def doorside(ids):
             prot[k] = 0. if k not in KJ else max(0., -float((lambda q: q[(q[:, 2] > 3.0) & (q[:, 2] < 3.6), 1].min() if ((q[:, 2] > 3.0) & (q[:, 2] < 3.6)).any() else 0)(readbin(f'{WORK}/export/kit/{k}.bin')['pos'])))
         return prot[k]
     for x, y, nx, ny, w, z, mn, bid, k in sorted(D_, key=lambda d: not d[6]):
-        b = bs[bid]; n = np.array([nx, ny]); u = np.array([ny, -nx]); p = np.array([x, y]); f = face(n); stamp(ground.rectp(x, y, nx, ny, -w / 2 - .4, w / 2 + .4, 0, 7 if mn else 4)); cc = float(ids.index(bid)) if bid in ids else -1.
+        b = bs[bid]; n = np.array([nx, ny]); u = np.array([ny, -nx]); p = np.array([x, y]); f = face(n); stamp(ground.rectp(x, y, nx, ny, -w / 2 - .4, w / 2 + .4, 0, 7 if mn else 4)); cc = float(ids.index(bid)) if bid in ids else -1.; cc += 110. if cc >= 88 else 0.
         if mn and cc >= 0:
             can = getattr(b, 'can', None)                     # 처마가 있으면 이름판은 처마 앞 끝에
             if can and can[0] > .3: put('plate', *(p + n * (can[0] + .03) - u * can[2]), f, z=can[1] - .30, c2=cc)
@@ -285,7 +285,7 @@ def special():
         for q in c + rs.uniform(-15, 15, (160, 2)):
             if m < 6 and put('parasol', *q, rs.uniform(0, 6.28), (1.35, 1.35), PAVE + ('grass2',), pad=.35): m += 1
 def main():
-    P = np.load(f'{CACHE}/plants.npz'); big = ~np.isin(P['t'], [trees.SN.index('hedge1'), trees.SN.index('shrub1')])
+    P = np.load(f'{CACHE}/plants.npz'); big = ~np.isin(P['t'], [trees.SN.index(k) for k in trees.LOW])
     for (x, y, _), b in zip(P['p'], big): j, i = int((y - Y0) / RES), int((x - X0) / RES); r = 3 if b else 2; occ[max(0, j - r):j + r, max(0, i - r):i + r] = True
     for g, w in L['steps']: stamp(g.buffer(w / 2 + .6))
     for g, p, w in L['bridge']: stamp(g.buffer(w / 2 + .8))

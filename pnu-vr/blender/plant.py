@@ -3,7 +3,7 @@ from common import *
 import layout, terrain, pickle, trees, zlib, landmark, os, sys, json
 from shapely.strtree import STRtree
 from shapely.prepared import prep
-SN = trees.SN
+SN = trees.SN; LOW = trees.LOW
 def poisson(P, d, r, maxn=99999):
     """영역 안 포아송 원판(격자 가속)"""
     x0, y0, x1, y1 = P.bounds; n = int((x1 - x0) * (y1 - y0) / d / d * 5) + 8; q = np.c_[r.uniform(x0, x1, n), r.uniform(y0, y1, n)]; q = q[shapely.contains_xy(P, q[:, 0], q[:, 1])]; G = {}; out = []; c = d / 1.4143
@@ -56,7 +56,7 @@ def main():
     import infill as INF; wf, wg = INF.wild(L); K2 = unary_union([K, hard.buffer(1.3), *[g.buffer(3.2) for g, _ in infill()]])
     q = [poisson(g, 5.9, r) for g in polys(wf.difference(K2)) if g.area > 12]; add(np.concatenate(q) if q else np.zeros((0, 2)), ['pine1', 'pine2', 'zelkova2', 'zelkova1', 'cherry1', 'maple1', 'cedar1'], [.24, .24, .18, .12, .08, .07, .07], .8, 1.25, 1.)
     q = [poisson(g, 11., r) for g in polys(wg.difference(K2).buffer(-1.2)) if g.area > 12]; add(np.concatenate(q) if q else np.zeros((0, 2)), ['zelkova1', 'cherry1', 'pine1', 'cherry2', 'maple1'], [.3, .25, .2, .15, .1], .8, 1.15, 2.); print('둘레 나무', len(T), '숲', round(wf.area), '풀밭', round(wg.area))
-    A = np.concatenate([A, np.array([(t, x, y, s, r.uniform(0, 6.283)) for t, x, y, s in T]).reshape(-1, 5)]); nt += len(T); off = np.where(np.isin(A[:, 0], [SN.index('hedge1'), SN.index('shrub1')]), .12, .02); z = terrain.height(A[:, 1], A[:, 2])
+    A = np.concatenate([A, np.array([(t, x, y, s, r.uniform(0, 6.283)) for t, x, y, s in T]).reshape(-1, 5)]); nt += len(T); off = np.where(np.isin(A[:, 0], [SN.index(k) for k in LOW]), .12, .02); z = terrain.height(A[:, 1], A[:, 2])
     if os.path.exists(f'{CACHE}/gridz.npz'): import gridz; h = gridz.hz(A[:, 1], A[:, 2]); z = np.where(np.abs(h - z) < 4, np.minimum(h, z + .3), z)      # 현관 앞에서 낮춘 바닥 따라가기
     z = z + off
     np.savez(f'{CACHE}/plants.npz', t=A[:, 0].astype(int), p=np.c_[A[:, 1:3], z], s=A[:, 3], a=A[:, 4]); from collections import Counter; print(nt, 'trees', len(H), 'shrubs', {SN[int(k)]: v for k, v in Counter(A[:, 0]).items()})
@@ -68,7 +68,7 @@ def clear():
     if L.get('stadf'):                                      # 대운동장 관람석 뒤 나무 줄(이미 있으면 그대로)
         import stad as ST; q = np.array([ST.at(L['stadf'], *v) for v in ST.trees()]); d = min(np.hypot(*(P[:, :2] - v).T).min() for v in q)
         if d > 3: r = np.random.RandomState(5); k = np.array([SN.index(n) for n in ('zelkova1', 'zelkova2', 'cherry2')])[r.randint(0, 3, len(q))]; t = np.r_[t, k]; P = np.r_[P, np.c_[q, 0 * q[:, 0]]]; s = np.r_[s, r.uniform(.8, 1.02, len(q))]; a = np.r_[a, r.uniform(0, 6.28, len(q))]; n0 = len(t); keep = np.ones(n0, bool); print('대운동장 나무', len(q))
-    small = np.array([k.startswith(('hedge', 'shrub')) for k in SN])[t]; mv = rm = sw = 0
+    small = np.array([k in LOW for k in SN])[t]; mv = rm = sw = 0
     for i in np.nonzero(~small)[0]:
         x, y = P[i, :2]; q = shapely.Point(x, y); j = tr.query(q, predicate='dwithin', distance=1.05)
         if len(j):

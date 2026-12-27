@@ -1,7 +1,7 @@
 """캠퍼스 바닥을 재질별 2D 구획으로 분할한다 (실측 도로/보도/녹지/건물)."""
 from common import *
 from terrain import road_width, usable, height, under
-import pickle, stad as ST, changes, plaza as PZ
+import pickle, stad as ST, changes, plaza as PZ, landmark as LM
 CAMPUS = None
 def campus():
     global CAMPUS
@@ -23,6 +23,7 @@ def simp(g):
 def build():
     C = campus(); D = C.buffer(48).intersection(box(X0 + 8, Y0 + 8, X1 - 8, Y1 - 8))   # 상세 구역
     ZN = PZ.zone(); segs = [(h, p) for g, p in load('segment') if usable(p) and g.intersects(D) and not (under(g, p) and g.intersects(ZN)) for h in (PZ.keep(g) if g.intersects(ZN) else [g])]          # 넉넉한터와 진입로 안의 길은 plaza.py 가 따로 그린다
+    segs = [(h, p) for g, p in segs for h in [LM.moved(g, p)] if h is not None]                      # 정원과 무지개문 둘레의 길 고치기
     bl = [(g, p) for g, p in load('building') if g.intersects(D)]
     from btable import B as BT
     def cut(i, g):                                                  # 바닥을 도려낼 윤곽: 동네 건물은 facade.town 의 벽 윤곽에서 30 cm 안쪽(벽 밑에 틈이 안 생기게), 안 그리는 작은 건물은 도려내지 않는다
@@ -33,10 +34,10 @@ def build():
         f = flags(p); w = road_width(p)
         if 'is_bridge' in f: bridge.append((g, p, w)); continue
         if under(g, p): tun.append(g); continue                 # 지하차도는 땅 위에 그리지 않는다
-        if p['class'] == 'steps': q = simp(g); steps.append((q, 2.4 if len(q.coords) > 4 else w)); continue          # 지그재그 계단은 좁게
+        if p['class'] == 'steps': q = simp(g); q = LM.step(q, 2.4 if len(q.coords) > 4 else w); steps += [q] if q else []; continue          # 지그재그 계단은 좁게
         if p.get('subclass') == 'crosswalk': cross.append((g, w)); continue
         (road if p['class'] in CAR else path if p['class'] == 'path' else walk).append(g.buffer(w / 2, cap_style=1 if p['class'] in CAR else 3, join_style=1, quad_segs=5))
-    walk += [LineString(q).buffer(w / 2, cap_style=2, join_style=1) for q, w in changes.WALK]
+    walk += [LineString(q).buffer(w / 2, cap_style=2, join_style=1) for q, w in changes.WALK]; steps += LM.STEPS
     infra = load('infrastructure')
     park = [q for g, p in infra if p.get('class') in ('parking', 'motorcycle_parking') and g.geom_type != 'Point' and g.intersects(D) for q in polys(g.difference(ZN)) if q.area > 8]
     slots = [g for g, p in infra if p.get('class') == 'parking_space' and g.geom_type == 'Polygon' and g.intersects(D) and not g.intersects(ZN)]
@@ -62,7 +63,7 @@ def build():
         nonlocal A
         g = clean(g.intersection(A), .03); g = unary_union([q for q in polys(g) if q.area > .25])
         out[nm] = unary_union([out[nm], g]) if nm in out else g; A = A.difference(g)
-    for nm, g in PZ.regions(): take(nm, g)
+    for nm, g in [*PZ.regions(), *LM.regions()]: take(nm, g)
     take('steps', S)
     take('pitch', P.difference(B))
     take('road', R)
@@ -87,7 +88,7 @@ def build():
                 segs=[(g, p['class'], p.get('subclass'), road_width(p), sorted(flags(p)), name(p)) for g, p in segs if not under(g, p)], stad=stad, stadf=SF)
     pickle.dump(info, open(f'{CACHE}/layout.pkl', 'wb')); return info
 def get(): return pickle.load(open(f'{CACHE}/layout.pkl', 'rb'))
-COL = dict(pz_wall='#111', pz_field='#4a4', pz_court='#4a8', pz_key='#275', pz_gr='#ddd', pz_gd='#777', pz_ge='#999', pz_sett='#cba', pz_settd='#654', pz_br='#c74', pz_bd='#654', pz_pe='#eb9', pz_gb='#ac8', pz_sl='#ccc', pz_wt='#9ac', steps='#c0f', ramp='#222', pitch='#3a7', road='#555', water='#38f', walk='#c9b48a', track='#b54', path='#a86', forest='#274', grass='#7b5', apron='#cbb', grass2='#9c6', block='#ddd', pave='#bba')
+COL = dict(gd_sand='#d94', gd_bed='#742', gd_slab='#cc9', gd_slate='#788', gd_peb='#dca', gd_mix='#aaa', gd_riv='#5bd', pz_wall='#111', pz_field='#4a4', pz_court='#4a8', pz_key='#275', pz_gr='#ddd', pz_gd='#777', pz_ge='#999', pz_sett='#cba', pz_settd='#654', pz_br='#c74', pz_bd='#654', pz_pe='#eb9', pz_gb='#ac8', pz_sl='#ccc', pz_wt='#9ac', steps='#c0f', ramp='#222', pitch='#3a7', road='#555', water='#38f', walk='#c9b48a', track='#b54', path='#a86', forest='#274', grass='#7b5', apron='#cbb', grass2='#9c6', block='#ddd', pave='#bba')
 if __name__ == '__main__':
     import time; t = time.time(); L = build(); print(round(time.time() - t, 1), 's', {k: (len(polys(v)), round(v.area)) for k, v in L['regions'].items()})
     import matplotlib; matplotlib.use('Agg'); import matplotlib.pyplot as plt

@@ -6,7 +6,7 @@ var D: Dictionary; var fine := {}; var fimp := {}; var coarse := {}; var imp := 
 var jobs: Array[Callable] = []; var G := {}; var near := {}; var newimp := {}; var bbox := AABB()
 func setup(w):
 	D = load("res://gen/plants.res").d; var buf: PackedFloat32Array = D.buf; var typ: PackedByteArray = D.typ; mt.l = w.mat("leaf", {leaf = "leaf", env_tex = "env"}); mt.b = w.mat("bark", {ta = "bark_a", tn = "bark_n", env_tex = "env"}); mt.i = w.mat("imp", {imp = "imp", env_tex = "env"}); var iw := []
-	for i in D.names.size(): small[i] = D.names[i] in ["shrub1", "hedge1"]; iw.append(float(D.info[D.names[i]].W))
+	for i in D.names.size(): small[i] = float(D.info[D.names[i]].H) < 1.5; iw.append(float(D.info[D.names[i]].W))
 	for i in typ.size():
 		var t := typ[i]; var r := buf.slice(i * 20, i * 20 + 20); var f := Vector2i(floori(r[3] / FC), floori(r[11] / FC))
 		if not fine.has(f): fine[f] = {}

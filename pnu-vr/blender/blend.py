@@ -13,7 +13,7 @@ def img(nm, data=False):
     """질감을 줄여 담는다"""
     p = f'{TMP}/{nm}.jpg'
     if nm in bpy.data.images: return bpy.data.images[nm]
-    if not os.path.exists(p): os.makedirs(TMP, exist_ok=True); im = Image.open(f'{TX}/{nm}.png').convert('RGB'); s = min(1, (N_ if not data else N_ // 2) / max(im.size)); im.resize((round(im.width * s), round(im.height * s)), Image.LANCZOS).save(p, quality=84)
+    if not os.path.exists(p) or os.path.getmtime(p) < os.path.getmtime(f'{TX}/{nm}.png'): os.makedirs(TMP, exist_ok=True); im = Image.open(f'{TX}/{nm}.png').convert('RGB'); s = min(1, (N_ if not data else N_ // 2) / max(im.size)); im.resize((round(im.width * s), round(im.height * s)), Image.LANCZOS).save(p, quality=84)
     i = bpy.data.images.load(p); i.name = nm; i.colorspace_settings.name = 'Non-Color' if data else 'sRGB'; i.pack(); return i
 def paint():
     """차 도장: 색은 물체마다(Object Color)"""
@@ -29,6 +29,7 @@ def glass(g):
 def mat(st, i):
     """질감 재질: 색 x 팔레트, 요철(R,G), 거칠기(B)"""
     if st == 'interior' and i == 254: return paint()
+    if st == 'interior' and 60 <= i < 76: return mat('ground', i - 60)
     if i >= 1000: return glass(i - 1000)
     k = f'bay_{i:03d}' if st == 'bay' else f'{"dec" if CLEAR else "odec"}_{i - 100:02d}' if st == 'interior' and 100 <= i < 255 else f'{st}_{i:02d}'
     if k in M_: return M_[k]
@@ -70,7 +71,7 @@ def mesh(nm, P, U, C, F, st, leaf=False, tint=None):
     if not leaf and st == 'interior': ly = np.where(fa[:, 0, 3] == 220, 254, ly)
     if not leaf and st == 'facade' and not CLEAR: ly = np.where(ly == 255, 1000 + fa[:, 0, 1], ly)
     ids, mi = np.unique(ly, return_inverse=True); me = bpy.data.meshes.new(nm); me.vertices.add(len(P)); me.vertices.foreach_set('co', P.ravel()); me.loops.add(F.size); me.loops.foreach_set('vertex_index', F.ravel()); me.polygons.add(len(F)); me.polygons.foreach_set('loop_start', np.arange(0, F.size, 3, dtype=np.int32)); me.polygons.foreach_set('material_index', mi.astype(np.int32).ravel())
-    if st == 'interior' and not leaf: z = np.array([mats.SIZE['interior'].get(x[0], 1.) for x in mats.SETS['interior']] + [1.] * 300); U = U / z[np.clip(q[:, 0], 0, 299)][:, None]      # 소품 UV 는 미터
+    if st == 'interior' and not leaf: z = np.array([mats.SIZE['interior'].get(x[0], 1.) for x in mats.SETS['interior']] + [1.] * 300); z[60:76] = [x[2] for x in mats.SETS['ground']]; U = U / z[np.clip(q[:, 0], 0, 299)][:, None]      # 소품 UV 는 미터
     u = me.uv_layers.new(name='UV'); u.data.foreach_set('uv', np.asarray(U, 'f4')[F].ravel())
     if not leaf: a = me.attributes.new('tint', 'FLOAT_COLOR', 'POINT'); c = np.ones((len(P), 4), 'f4'); c[:, :3] = np.clip(np.where((q[:, 0] == 255)[:, None], 1., (PAL[np.clip(q[:, 3], 0, 255)] if tint is None else tint) if st != 'bay' else 1.), 0, 2); a.data.foreach_set('color', c.ravel())
     for i in ids: me.materials.append(leafmat(int(i)) if leaf else mat(st, int(i)))
