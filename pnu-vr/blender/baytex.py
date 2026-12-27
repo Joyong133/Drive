@@ -3,7 +3,7 @@ from common import *
 import kit, mats, concurrent.futures as cf
 from PIL import Image
 N = 256; TEX = f'{WORK}/tex'
-TINT = np.array([(.80, .86, .84), (.52, .74, .66), (.42, .58, .74), (.50, .41, .33), (.30, .33, .37)])
+TINT = np.array([(.80, .86, .84), (.52, .74, .66), (.42, .58, .74), (.50, .41, .33), (.30, .33, .37), (.20, .42, .80), (.22, .62, .50), (.30, .12, .12)])
 _L = {}
 def lay(i):
     if i not in _L:
@@ -40,10 +40,6 @@ def rooms_tmp():
         y, x = np.mgrid[0:256, 0:256] / 255.; X, Y = x * 2 - 1, 1 - y * 2; s = .42; m = np.maximum(abs(X), abs(Y)); im = np.zeros((256, 256, 3)); r = np.random.RandomState(i); im[:] = (.5, .49, .46); fl = (Y < 0) & (abs(Y) >= abs(X)); im[fl] = (.3, .25, .2); ce = (Y > 0) & (abs(Y) >= abs(X)); im[ce] = (.62, .62, .6)
         ba = m < s; im[ba] = (.42, .41, .38); im *= (.25 + .75 * np.clip((m - .2) / .8, 0, 1))[..., None]; Image.fromarray((np.sqrt(im) * 255).astype('u1')).save(f'{TEX}/room_{i:02d}_a.png')
 if __name__ == '__main__':
-    J = []
-    for s in kit.STY:
-        for k in kit.KINDS:
-            if k == 'win2' and not kit.STY[s].get('ac'): continue
-            J.append((len(J), s, k))
+    J = sorted((v['id'], *k.rsplit('_', 1)) for k, v in json.load(open(f'{WORK}/export/kit.json')).items() if v['id'] >= 0); [os.remove(f'{TEX}/{f}') for f in os.listdir(TEX) if f.startswith('bay_')]          # 쓰인 모듈만
     with cf.ProcessPoolExecutor(4) as ex: list(ex.map(one, J, chunksize=4))
     rooms_tmp(); print(len(J), 'bay textures')

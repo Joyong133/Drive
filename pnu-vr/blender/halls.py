@@ -1,7 +1,7 @@
 """실제 크기로 짓는 큰 공간(도서관/체육관/공연장/공장/식당/박물관)과 작은 날개용 방(nook).
 좌표: x = 날개 길이 s, y = 띠 안의 깊이 t - t0, z = 그 층 바닥 0. 가구는 같은 부품을 여러 번 놓는 방식(pl)."""
 from rooms import *
-import pickle, plan
+import pickle, plan, kit, slots
 KJ = json.load(open(f'{WORK}/export/kit.json'))
 def ceilh(H): return 2.7 + (H - 3.6) * .6
 # ---------------------------------------------------------------- 반복 부품
@@ -43,7 +43,15 @@ def panelbd(k=0): g = G(); g.b((-.6, -.02, .0), (.6, .02, 2.1), 'metal', 'offwhi
 def frame(k=0): g = G(); g.b((-.55, -.04, 1.05), (.55, 0, 1.95), 'veneer_dark', 'none', 'Y'); g.q((-.50, -.041), (.50, -.041), 1.10, 1.90, d(DPAINT), uv=cell(k % 16)); return g
 def stele(): g = G(); g.b((-.55, -.35, 0), (.55, .35, .25), 'concrete_in', 'grey'); g.rb((-.38, -.14, .25), (.38, .14, 1.9), .05, 'marble', 'grey'); return g
 def bigjar(): g = G(); g.b((-.45, -.45, 0), (.45, .45, .45), 'plastic', 'char'); g.lathe([(.15, 0), (.20, .02), (.36, .35), (.38, .55), (.26, .82), (.20, .88), (.24, .95), (.22, .95), (.17, .88), (0, .86)], 'concrete_in', 'rust', 26, (0, 0, .45)); return g
-PR = dict(stack0=lambda: libstack(3.6, 0), stack1=lambda: libstack(3.6, 1), stack2=lambda: libstack(3.6, 2), rtp=lambda: readtable(3.2, True), rtl=lambda: readtable(3.2, False, True), chw=lambda: chair_w(), cho=lambda: chair_o('seatgrey', False), chs=lambda: chair_s(), pc=pcdesk, sofa3=lambda: sofa(3, 'orange', 'fabric'), sofa2=lambda: sofa(2, 'seatblue', 'fabric'), sofa1=lambda: sofa(1, 'seatgrey', 'fabric'), tbl=lambda: table(1.1, .6, .42, 'veneer', 'oakl'), trd=lambda: tround(.42), pl0=lambda: plant(0), pl1=lambda: plant(1), pl2=lambda: plant(2), cnt=lambda: counter(3.0, 'wood', 'marble', 1.05), cntw=lambda: counter(2.4, 'white', 'marble', .95, True), cafe=cafeset, vend0=lambda: vending(0), vend1=lambda: vending(1), bin=bin2, puri=purifier, turn=turnst, news=newsr, cata=catal, asign=aisle_sign, shelf=lambda: shelf_b(.9, 2.1, .32, 6, 31), bl=bleach, seat=audseat, vit0=lambda: vitrine(1.8, 2.1, 0), vit1=lambda: vitrine(1.8, 2.1, 1), vit2=lambda: vitrine(1.8, 2.1, 2), jar=bigjar, stele=stele, fr0=lambda: frame(0), fr1=lambda: frame(1), fr2=lambda: frame(2), fr3=lambda: frame(4), fr4=lambda: frame(6), pb0=lambda: panelbd(0), pb1=lambda: panelbd(17), bench=lambda: bench(1.6), benchb=lambda: bench(1.8, True), gond0=lambda: gondola(1.8, 1), gond1=lambda: gondola(1.8, 5), show0=lambda: showcase(2.4, 0), show1=lambda: showcase(2.4, 2), wb0=lambda: workbench(2.0, 1), wb1=lambda: workbench(2.0, 2), lath=lathe_m, lath2=lambda: lathe_m('bluegrey'), cnc=cnc, drill=drillp, rs0=lambda: rackshelf(1.8, 2., .55, 7), rs1=lambda: rackshelf(1.8, 2., .55, 8), gasg=gascyl, gasb=lambda: gascyl('bluegrey'), pump=pump, pumpg=lambda: pump('pipe_g'), tnk=lambda: tankv(.7, 2.6), tnk2=lambda: tankv(.6, 2.2, 'pipe_b'), pan=lambda: panelb(.8, 2., 3), drm=drum, drm2=lambda: drum('yellow'), pal0=lambda: pallet(1), pal1=lambda: pallet(4), press=press, hbay=highbay, pend=pendant, hoop=hoop, ball=ball, tv=lambda: tv(1.4, 3), mstand=mstand, piano=piano, lock=lambda: lockers(4, 'bluegrey'), ext=exting, clk=clock)
+def pcar(kind, p):
+    """주차장 안의 차: 야외 차를 실내 재질 규칙(표시 1, 그림 없는 번호판)으로"""
+    import outprop as o; P, D = o.CARP, o.d; o.CARP, o.d = p, lambda *a, **k: c('plastic', 'offwhite')
+    try: g = o.car(kind, 1)
+    finally: o.CARP, o.d = P, D
+    for q in g.C: q[:, 1] = 1 / 255.
+    return g
+PR = dict(stack0=lambda: libstack(3.6, 0), stack1=lambda: libstack(3.6, 1), stack2=lambda: libstack(3.6, 2), rtp=lambda: readtable(3.2, True), rtl=lambda: readtable(3.2, False, True), chw=lambda: chair_w(), cho=lambda: chair_o('seatgrey', False), chs=lambda: chair_s(), pc=pcdesk, sofa3=lambda: sofa(3, 'orange', 'fabric'), sofa2=lambda: sofa(2, 'seatblue', 'fabric'), sofa1=lambda: sofa(1, 'seatgrey', 'fabric'), tbl=lambda: table(1.1, .6, .42, 'veneer', 'oakl'), trd=lambda: tround(.42), pl0=lambda: plant(0), pl1=lambda: plant(1), pl2=lambda: plant(2), cnt=lambda: counter(3.0, 'wood', 'marble', 1.05), cntw=lambda: counter(2.4, 'white', 'marble', .95, True), cafe=cafeset, vend0=lambda: vending(0), vend1=lambda: vending(1), bin=bin2, puri=purifier, turn=turnst, news=newsr, cata=catal, asign=aisle_sign, shelf=lambda: shelf_b(.9, 2.1, .32, 6, 31), bl=bleach, seat=audseat, vit0=lambda: vitrine(1.8, 2.1, 0), vit1=lambda: vitrine(1.8, 2.1, 1), vit2=lambda: vitrine(1.8, 2.1, 2), jar=bigjar, stele=stele, fr0=lambda: frame(0), fr1=lambda: frame(1), fr2=lambda: frame(2), fr3=lambda: frame(4), fr4=lambda: frame(6), pb0=lambda: panelbd(0), pb1=lambda: panelbd(17), bench=lambda: bench(1.6), benchb=lambda: bench(1.8, True), gond0=lambda: gondola(1.8, 1), gond1=lambda: gondola(1.8, 5), show0=lambda: showcase(2.4, 0), show1=lambda: showcase(2.4, 2), wb0=lambda: workbench(2.0, 1), wb1=lambda: workbench(2.0, 2), lath=lathe_m, lath2=lambda: lathe_m('bluegrey'), cnc=cnc, drill=drillp, rs0=lambda: rackshelf(1.8, 2., .55, 7), rs1=lambda: rackshelf(1.8, 2., .55, 8), gasg=gascyl, gasb=lambda: gascyl('bluegrey'), pump=pump, pumpg=lambda: pump('pipe_g'), tnk=lambda: tankv(.7, 2.6), tnk2=lambda: tankv(.6, 2.2, 'pipe_b'), pan=lambda: panelb(.8, 2., 3), drm=drum, drm2=lambda: drum('yellow'), pal0=lambda: pallet(1), pal1=lambda: pallet(4), press=press, hbay=highbay, pend=pendant, hoop=hoop, ball=ball, tv=lambda: tv(1.4, 3), mstand=mstand, piano=piano, lock=lambda: lockers(4, 'bluegrey'), ext=exting, clk=clock,
+    car0=lambda: pcar('sedan', 'white'), car1=lambda: pcar('suv', 'char'), car2=lambda: pcar('mini', 'silver'), car3=lambda: pcar('sedan', 'navy'), car4=lambda: pcar('suv', 'offwhite'), car5=lambda: pcar('sedan', 'dgrey'))
 @lru_cache(None)
 def pbox(nm): a = PR[nm]().arrays()['pos']; q = a[(a[:, 2] < 1.6)]; q = q if len(q) else a; return (*q.min(0)[:2], *q.max(0)[:2], a[:, 2].max())
 class Hall(Room):
@@ -56,7 +64,7 @@ class Hall(Room):
             for q in range(nf):
                 kd = f.get('kd', {}).get(k + q)
                 if kd is None: continue
-                J = KJ.get(f'{b.style}_{kd}') or KJ[f'{b.style}_win']; e = f['w_'] / J['bw']; rev = f['side'] in (1, 2)
+                J = KJ[kit.inner(slots.modname(b, f, k + q, kd))]; e = f['w_'] / J['bw']; rev = f['side'] in (1, 2)
                 for h in J['holes']:
                     a0, a1 = f['a'] + h[0] * e, f['a'] + h[1] * e
                     if rev: a0, a1 = f['c'] - h[1] * e, f['c'] - h[0] * e
@@ -225,6 +233,29 @@ def tank(b, wi, band, k, nf):
     for i in range(18):
         for j in range(2): x, y = L * (i + .5) / 18, D * (.25 + .5 * j); s.P('pend', x, y, 0, H - .95, False); s.lamps.append((x - .58, y - .08, x + .58, y + .08, H - .96))
     s.lpow = 2.2; return s
+def deck(b, wi, band, k):
+    """철골 주차장 한 층: 콘크리트 바닥, H형강 기둥과 보, 칸 선, 세워 둔 차"""
+    s = Hall(b, wi, band, k, 1, 6.); s.box(('concrete_in', 'cool'), wl='concrete_in', wall='none', ceil='metal', cp='offwhite', cd=3., wd=5.); L, D, H = s.W, s.D, s.H; s.nm = 50; s.name = '주차장'; r = random.Random(b.id); two = D > 29; W = 2.5; Lb = 5.0
+    rows = [(s.y0 + .15, 1), (s.y1 - .15 - Lb, -1)] + ([(D / 2 - Lb - .1, -1), (D / 2 + .1, 1)] if two else []); n = int((L - 3.6) / W); x0 = (L - n * W) / 2; free = lambda x, y: not any((sd < 2 and g0 - 1.6 < x < g1 + 1.6 and abs(y - (s.y0 if sd == 0 else s.y1)) < 6.5) or (sd > 1 and g0 - 2.4 < y < g1 + 2.4 and abs(x - (s.x0 if sd == 2 else s.x1)) < 5.) for sd, g0, g1 in s.gates); cx = [x0 + i * 3 * W for i in range(n // 3 + 1)]
+    for y, sg in rows:
+        ok = [free(x0 + (i + .5) * W, y + Lb / 2) for i in range(n)]
+        for i in range(n + 1):
+            if (i < n and ok[i]) or (i and ok[i - 1]): s.g(lambda g: [g.flat(x0 + i * W - .05, y + q * Lb / 2, x0 + i * W + .05, y + (q + 1) * Lb / 2, .004, c('plastic', 'white')) for q in (0, 1)])
+        for i in range(n):
+            if not ok[i]: continue
+            x = x0 + (i + .5) * W; ye = y + .55 if sg > 0 else y + Lb - .55; s.g(lambda g: [g.b((x + q - .28, ye - .07, 0), (x + q + .28, ye + .07, .10), 'plastic', 'black' if False else 'yellow') for q in (-.5, .5)])
+            if r.random() < .62: s.P(f'car{r.choice([0, 0, 1, 1, 2, 3, 4, 4, 5])}', x + r.uniform(-.12, .12), y + Lb / 2 + sg * .12, (0 if sg > 0 else 180) + r.uniform(-1.5, 1.5))
+    ys = [s.y0 + Lb + .2, s.y1 - Lb - .2] + ([D / 2] if two else [])
+    for x in cx:                                              # 기둥과 보
+        for y in ys:
+            if not free(x, y): continue
+            s.g(lambda g: ([g.b((x - .15, y + q * .14 - .012, 0), (x + .15, y + q * .14 + .012, H - .3), 'metal', 'offwhite', 'zZ') for q in (-1, 1)], g.b((x - .01, y - .14, 0), (x + .01, y + .14, H - .3), 'metal', 'offwhite', 'zZ'), [g.b((x - .17, y - .17, .12 + q * .22), (x + .17, y + .17, .34 + q * .22), 'plastic', ('yellow', 'black')[q % 2], 'zZ') for q in range(4)], g.b((x - .2, y - .2, 0), (x + .2, y + .2, .12), 'concrete_in', 'grey')), True)
+        s.g(lambda g: [g.b((x - .10, s.y0 + (D - .6) * q / 6, H - .34), (x + .10, s.y0 + (D - .6) * (q + 1) / 6, H - .001), 'metal', 'offwhite', 'yYZ') for q in range(6)])
+    ay = [(s.y0 + Lb + (D / 2 - Lb)) / 2, (D / 2 + Lb + s.y1 - Lb) / 2] if two else [D / 2]
+    for y in ay:
+        for x in np.arange(s.x0 + 2.4, s.x1 - 1.4, 4.8): s.lamp(x, y, 1.2, .14, H - .02)
+        for x, a in ((L * .3, 1), (L * .7, 1)): s.g(lambda g: (g.flat(x - 1.1, y - .07, x + .5, y + .07, .004, c('plastic', 'white')), g.quads(np.array([[(x + .5, y - .3, .004), (x + 1.2, y, .004), (x + 1.2, y, .004), (x + .5, y + .3, .004)]], float), c('plastic', 'white'))))
+    s.lpow = 1.3; [s.P('ext', x, s.y0 + .12, 180, 0, False) for x in (s.x0 + .4, s.x1 - .4)]; return s
 # ---------------------------------------------------------------- 꺾인 모퉁이 로비(다각형)
 class PolyHall(Room):
     """plan.PolyW 하나. 좌표 = 둘러싼 사각형의 (s, t). 벽 차트 i = 변 i, u 는 안쪽 꼭짓점 i 에서 잰다"""
@@ -232,9 +263,9 @@ class PolyHall(Room):
         w = b.wings[wi]; Room.__init__(s, w.L, w.W, H=ceilh(b.H)); s.b, s.w, s.wi = b, w, wi; s.dens = dens; s.nf = 1; s.pl = []; s.hf = []; s.zs = 2; s.nm = 40; s.vis = 1; s.bk = G(); s.hs = True; s.pol = True; s.win = []; s.wch = {}
         s.E = np.stack(w.st(w.E), 1); s.I = np.stack(w.st(w.I), 1); s.n = len(s.E); d = np.roll(s.E, -1, 0) - s.E; s.d = d / np.hypot(*d.T)[:, None]; s.nn = np.c_[s.d[:, 1], -s.d[:, 0]]; s.eo, s.il = w.eo, w.il; s.x0, s.y0 = s.I.min(0); s.x1, s.y1 = s.I.max(0); s.poly = Polygon(s.I)
         for f in b.fb:
-            kd = f.get('kd', {}).get(b.kmax)
+            kd = f.get('kd', {}).get(w.kt)
             if f['w'] != wi or kd is None: continue
-            J = KJ.get(f'{b.style}_{kd}') or KJ[f'{b.style}_win']; e = f['w_'] / J['bw']; s.win += [(f['side'] - 4, f['a'] + h[0] * e, f['a'] + h[1] * e, max(0, h[2] * b.H / 3.6), min(s.H, h[3] * b.H / 3.6)) for h in J['holes']]
+            J = KJ[kit.inner(slots.modname(b, f, w.kt, kd))]; e = f['w_'] / J['bw']; s.win += [(f['side'] - 4, f['a'] + h[0] * e, f['a'] + h[1] * e, max(0, h[2] * b.H / 3.6), min(s.H, h[3] * b.H / 3.6)) for h in J['holes']]
         s.gates = [(sd - 4, a, c_) for sd, a, c_ in w.gate]
     def pt(s, e, a, off=0.): return s.E[e] + s.d[e] * a - s.nn[e] * (.3 + off)
     def flat(s, z, up, l, p, dens):
@@ -298,9 +329,10 @@ def spec(bs):
                         for v in sorted(set(V.values())): kk = [k for k in F if V[k] == v]; add(f'{t}_{v}', kk, lambda b=b, wi=wi, i=i, k=max(kk), v=v: lib(b, wi, i, k, v), b, wi)
                     elif b.use == 'cafe': add(t, F, lambda b=b, wi=wi, i=i: cafet(b, wi, i, F[-1] if False else 0, b.id), b, wi)
                     elif b.use == 'museum': [add(f'{t}_{q}', [k for k in F if (k % 2) == q], lambda b=b, wi=wi, i=i, q=q: museum(b, wi, i, q if q in b.floors else 0, q), b, wi) for q in (0, 1)]
+                    elif b.use == 'deck': add(t, F, lambda b=b, wi=wi, i=i: deck(b, wi, i, max(b.floors)), b, wi)
                     else: add(t, F, lambda b=b, wi=wi, i=i: shopb(b, wi, i, 0), b, wi)
                 if x[0] == 'hall':
-                    nf = b.kmax + 1; f = dict(gym=arena, gym2=gym2, hall=audit, plant=plantb, tank=tank).get(b.use); add(t, [0], (lambda b=b, wi=wi, i=i, nf=nf, f=f: f(b, wi, i, 0, nf)) if f else (lambda b=b, wi=wi, i=i, nf=nf: factory(b, wi, i, 0, nf, 0 if b.id == 228 else 1)), b, wi)
+                    nf = w.kt + 1; f = dict(gym=arena, gym2=gym2, hall=audit, plant=plantb, tank=tank).get(b.use); add(t, [0], (lambda b=b, wi=wi, i=i, nf=nf, f=f: f(b, wi, i, 0, nf)) if f else (lambda b=b, wi=wi, i=i, nf=nf: factory(b, wi, i, 0, nf, 0 if b.id == 9109 else 1)), b, wi)
     return R, U
 def bld(): return pickle.load(open(f'{CACHE}/bld.pkl', 'rb'))
 # ---------------------------------------------------------------- 작은 날개(nook): 칸 수 nL x nW (4 m 칸), 네 벽 모두 창이 있을 수 있음

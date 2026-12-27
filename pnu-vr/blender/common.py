@@ -9,6 +9,7 @@ LON0, LAT0 = 129.0795, 35.2335
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROJ = os.path.dirname(HERE)
 WORK = os.environ.get('PNU_WORK', '/home/user/work')
+LMW, LMH, LMC = 4096, 4096, 16                          # 외벽 라이트맵: 가로, 세로, 칸 하나(4 m x 한 층)의 점 수. fac_core.gdshaderinc 의 LMS 와 같아야 한다
 DATA = os.path.join(WORK, 'data'); OUT = os.path.join(WORK, 'out'); CACHE = os.path.join(WORK, 'cache')
 for _d in (DATA, OUT, CACHE): os.makedirs(_d, exist_ok=True)
 _crs = CRS.from_proj4(f'+proj=tmerc +lat_0={LAT0} +lon_0={LON0} +k=1 +x_0=0 +y_0=0 +ellps=WGS84 +units=m')
@@ -22,6 +23,7 @@ def load(typ):
     r = [(tolocal(f['geometry']), f['properties']) for f in fs]
     if typ == 'segment': r = [q for x in r for q in parts(*x)]
     if typ == 'building' and os.path.exists(f'{DATA}/infill.json'): r += infill()      # 뒤에 붙이므로 기존 번호는 그대로
+    if typ == 'building': import changes; r = changes.apply(r)
     return r
 def parts(g, p):
     """다리/터널 같은 표시는 길의 일부 구간(between)에만 붙는다. 구간마다 잘라 따로 돌려준다"""

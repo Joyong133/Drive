@@ -46,7 +46,7 @@ func floor_on(b: String, k: int, now := false):
 	if R == null: return null
 	var n := Node3D.new(); add_child(n); var z := zof(b, k); var H := float(info[b].H); var bb: AABB = info[b].aabb; bb.position.y = z - .4; bb.size.y = H + .8; bb = bb.grow(.5)
 	var F := {n = n, R = R, b = b, k = k, z = z, H = H, bb = bb, rooms = {}, halls = {}, t = Time.get_ticks_msec(), doors = [], leaf = {}, row = int(bld[b].row)}; fl[key] = F; shutvis(b, k, false); var jobs: Array[Callable] = []
-	if R.has("mesh"): jobs.append(func(): var c := MeshInstance3D.new(); c.mesh = mesh("c_%s_%d" % [b, k]); c.material_override = mt.corr; c.position.y = z; c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.add_child(c))
+	if R.has("mesh"): jobs.append(func(): var c := MeshInstance3D.new(); c.mesh = mesh("c_%s_%d" % [b, int(R.mesh)]); c.material_override = mt.corr; c.position.y = z; c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.add_child(c))
 	for g in R.g: jobs.append(func(): group(g, bb, n))
 	jobs.append(func(): doors(F))
 	for j in jobs:
@@ -89,7 +89,9 @@ func doors(F: Dictionary):
 			D.L.append([nm, G[nm].size() / 20, s, lw / {a = .95, b = .80, g = .80, x = .95}[nm], lw]); G[nm].append_array(leafrow(D, D.L[-1], F))
 		F.doors.append(D); i += 1
 	for e in bld[F.b].evs.size():          # 승강기 문
-		var q = bld[F.b].evs[e]; var ox := v3(q.X, 0.).normalized(); var iy := v3(q.Y, 0.).normalized(); var D := {c = v3(q.O, F.z) + v3(q.X, 0.) * 2. + iy * .08, ox = ox, iy = iy, w = .95, ty = 4, t = 0., room = -1, L = [], i = i, ev = e}
+		var q = bld[F.b].evs[e]
+		if F.k > int(q.t): continue
+		var ox := v3(q.X, 0.).normalized(); var iy := v3(q.Y, 0.).normalized(); var D := {c = v3(q.O, F.z) + v3(q.X, 0.) * 2. + iy * .08, ox = ox, iy = iy, w = .95, ty = 4, t = 0., room = -1, L = [], i = i, ev = e}
 		for s in [-1, 1]:
 			if not G.has("e"): G["e"] = PackedFloat32Array()
 			D.L.append(["e", G["e"].size() / 20, s, 1., .475]); G["e"].append_array(leafrow(D, D.L[-1], F))
@@ -174,7 +176,7 @@ func locate(p: Vector3) -> Array:          # 블렌더식 위치 -> [건물, 층
 		var q := Vector2(p.x, -p.z); var R = bld[b].floors[str(k)]
 		for r in R.rooms + R.halls: if inside_quad(r.q, q): return [b, k]
 		var hole: bool = bld[b].get("vf", []).any(func(v): return int(v) == k); var pas: Array = bld[b].get("pas", []).map(func(v): return int(v))       # 1층이 뚫린 필로티 밑은 바깥이다
-		for i in bld[b].wings.size(): if inside_quad(bld[b].wings[i], q) and not (hole and pas.has(i)): return [b, k]
+		for i in bld[b].wings.size(): if k <= int(bld[b].wt[i]) and inside_quad(bld[b].wings[i], q) and not (hole and pas.has(i)): return [b, k]
 	return []
 # ---------------------------------------------------------------- 승강기 칸
 var cab := {}
@@ -198,7 +200,7 @@ func preview_at(p: Vector3):
 	var F = floor_on(a[0], a[1], true)
 	for D in F.doors: 
 		if D.c.distance_to(p - Vector3(0, 1.6, 0)) < 3.2: D.t = 1.; move_door(F, D)
-	for e in bld[a[0]].evs.size(): cab_at(a[0], e, F.z)
+	for e in bld[a[0]].evs.size(): if a[1] <= int(bld[a[0]].evs[e].t): cab_at(a[0], e, F.z)
 	refresh(F, p)
 	for k in [a[1] - 1, a[1] + 1]:
 		var G = floor_on(a[0], k, true)

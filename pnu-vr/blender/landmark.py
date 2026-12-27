@@ -5,9 +5,6 @@ ARCH = (304.2, -369.0); CLOCK = (399.0, -211.6); GATE = (427.5, -211.9)
 def road_dir(o, p):
     from shapely.geometry import Point
     s = min((s for s in o.L['segs'] if s[1] in o.CAR), key=lambda s: s[0].distance(Point(p))); g = s[0]; a = g.project(Point(p)); q = np.array(g.interpolate(a).coords[0]); t = np.array(g.interpolate(min(g.length, a + 2)).coords[0]) - np.array(g.interpolate(max(0, a - 2)).coords[0]); return q, t / np.hypot(*t), s[3]
-def plaza():
-    from shapely.geometry import Point
-    return [Point(CLOCK).buffer(6.5, quad_segs=10)]
 def clear():
     """나무를 심지 않을 자리"""
     from shapely.geometry import Point, LineString

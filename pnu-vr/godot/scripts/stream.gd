@@ -47,7 +47,7 @@ func floors(p2: Vector2, pos: Vector3, ins: bool, now := false):
 	var need := {}; var ms := Time.get_ticks_msec()
 	if ins:
 		need["%s:%d" % [w.b, w.k]] = 2; var near: bool = tall.has(w.b)
-		for s in I.bld[w.b].stairs: var l: Vector2 = w.loc(s.O, s.X, s.Y, p2); if l.x > -5. and l.x < 9. and l.y > -6. and l.y < float(s.D) + 1.: near = true
+		for s in I.bld[w.b].stairs: var l: Vector2 = w.loc(s.O, s.X, s.Y, p2); if w.k <= int(s.t) + 1 and l.x > -5. and l.x < 9. and l.y > -6. and l.y < float(s.D) + 1.: near = true
 		if near: for q in [w.k - 1, w.k + 1]: need["%s:%d" % [w.b, q]] = 1
 		if tall.has(w.b): for q in I.bld[w.b].floors: need["%s:%s" % [w.b, q]] = maxi(1, need.get("%s:%s" % [w.b, q], 0))
 		if w.cab != null: var c = cabs.get("%s:%d" % [w.b, w.cab.e]); if c != null: need["%s:%d" % [w.b, c.to]] = 1
@@ -96,7 +96,7 @@ func play(n: String, at: Vector3, vol := 0.): if sfx: sfx.at(n, at + Vector3(0, 
 # ---------------------------------------------------------------- 승강기: 문 앞에 서면 오고, 안에서 층을 누르면 간다
 func cab_of(b: String, e: int) -> Dictionary:
 	var key := "%s:%d" % [b, e]
-	if not cabs.has(key): var ks: Array = I.bld[b].floors.keys().map(func(q): return int(q)); ks.sort(); var k0: int = w.k; cabs[key] = {b = b, e = e, k = k0, to = k0, y = I.zof(b, k0), t = 0., st = "idle", wait = 0., ks = ks}; I.cab_at(b, e, cabs[key].y)
+	if not cabs.has(key): var ks: Array = I.bld[b].floors.keys().map(func(q): return int(q)).filter(func(q): return q <= int(I.bld[b].evs[e].t)); ks.sort(); var k0: int = w.k; cabs[key] = {b = b, e = e, k = k0, to = k0, y = I.zof(b, k0), t = 0., st = "idle", wait = 0., ks = ks}; I.cab_at(b, e, cabs[key].y)
 	return cabs[key]
 func press(c: Dictionary, k: int):
 	if c.st == "move" or k == c.k: c.st = "open" if c.st != "move" else c.st; return

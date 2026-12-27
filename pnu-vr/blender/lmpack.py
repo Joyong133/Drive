@@ -3,7 +3,7 @@ from common import *
 import OpenEXR, cv2, pickle, sys
 from PIL import Image
 from scipy.ndimage import map_coordinates
-AW, AH, CELL = 4096, 3072, 16; SUN_L = np.array([1, .93, .82]) * 2.05; EXP = f'{WORK}/export'
+AW, AH, CELL = LMW, LMH, LMC; SUN_L = np.array([1, .93, .82]) * 2.05; EXP = f'{WORK}/export'
 _a, _e = np.radians(138.), np.radians(46.); SUN = np.array([np.sin(_a) * np.cos(_e), np.cos(_a) * np.cos(_e), np.sin(_e)])
 rd = lambda n: list(OpenEXR.File(f'{CACHE}/lm_{n}.exr').channels().values())[0].pixels.astype('f4')
 def fill(a, m, it=(2, 4, 8, 16)):

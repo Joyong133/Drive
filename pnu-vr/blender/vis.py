@@ -7,7 +7,7 @@ def grid():
     if _H is None:
         from rasterio.features import rasterize; from affine import Affine
         W, H = int(X1 - X0), int(Y1 - Y0); T = Affine(1, 0, X0, 0, 1, Y0); gx, gy = np.meshgrid(X0 + np.arange(W) + .5, Y0 + np.arange(H) + .5); g = terrain.height(gx.ravel(), gy.ravel()).reshape(H, W); L = []; bs = pickle.load(open(f'{CACHE}/bld.pkl', 'rb'))
-        for b in bs.values(): L.append((b.poly, b.zt + 1.1))
+        L = sorted(((w.poly, w.zt + 1.1) for b in bs.values() for w in b.wings), key=lambda q: q[1])          # 낮은 것부터: 높은 날개가 덮어쓴다
         for r in pickle.load(open(f'{CACHE}/faclm.pkl', 'rb'))['roofs']:
             if len(r) > 9: L.append((box(r[3][0], r[3][1], r[3][0] + r[6], r[3][1] + r[7]).buffer(-.8), r[8] + 1))
         _H = np.maximum(g, rasterize(L, (H, W), fill=-99, transform=T, dtype='float32'))

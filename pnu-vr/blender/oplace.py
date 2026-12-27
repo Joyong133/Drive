@@ -1,12 +1,12 @@
 """야외 배치: 노면 표시(바닥 메시에 맞춰 잘라 붙임) + 소품. porch.py 다음에 실행.
 출력 export/mark/k_*.bin, export/oprop/place.json + place.dat(행마다 16 float: 변환 12, 해, 하늘, 색/칸, 난수), cache/oplace.pkl"""
 from common import *
-import pickle, cv2, layout, ground, gridz, vis, trees, halls, shutil
+import pickle, cv2, layout, ground, gridz, vis, trees, halls, shutil, slots
 from shapely.strtree import STRtree
 from meshlib import *
 from mats import PNAME, IDX
 from outprop import OMARK
-RES = .25; W_, H_ = int((X1 - X0) / RES), int((Y1 - Y0) / RES); rs = np.random.RandomState(11); G_ = IDX['ground']; ROADL = [G_[k] for k in ('asphalt', 'asphalt_new')]; PAVL = [G_[k] for k in ('paver_i', 'paver_grey', 'paver_sq', 'paver_red', 'granite', 'concrete')]
+RES = .25; W_, H_ = int((X1 - X0) / RES), int((Y1 - Y0) / RES); rs = np.random.RandomState(11); G_ = IDX['ground']; ROADL = [G_[k] for k in ('asphalt', 'asphalt_new')]; PAVL = [G_[k] for k in ('grassblock', 'paver_grey', 'paver_sq', 'paver_red', 'granite', 'concrete')]
 L = layout.get(); ground.wingcut(L); R = L['regions']; C = L['C']; D = L['D']; CAR = layout.CAR; hz = gridz.hz
 # ---------------------------------------------------------------- 자리 표(구획 번호 + 차지함)
 KN = ['none', *R]; kind = np.zeros((H_, W_), 'u1'); occ = np.zeros((H_, W_), bool)
@@ -237,15 +237,17 @@ def street(XW, segs, node):
 def doorside(ids):
     """건물 출입구 둘레: 이름 표지, 간판, 자전거, 쓰레기통, 게시판"""
     KJ = json.load(open(f'{WORK}/export/kit.json')); bs = halls.bld(); D_ = ground.doors(); nb = 0; prot = {}
-    def out(st):                                              # 정문 칸에서 처마가 튀어나온 정도
-        if st not in prot:
+    def out(k):                                               # 정문 칸에서 처마가 튀어나온 정도
+        if k not in prot:
             from bake_ext import readbin
-            k = f'{st}_main'; prot[st] = 0. if k not in KJ else max(0., -float((lambda q: q[(q[:, 2] > 3.0) & (q[:, 2] < 3.6), 1].min() if ((q[:, 2] > 3.0) & (q[:, 2] < 3.6)).any() else 0)(readbin(f'{WORK}/export/kit/{k}.bin')['pos'])))
-        return prot[st]
+            prot[k] = 0. if k not in KJ else max(0., -float((lambda q: q[(q[:, 2] > 3.0) & (q[:, 2] < 3.6), 1].min() if ((q[:, 2] > 3.0) & (q[:, 2] < 3.6)).any() else 0)(readbin(f'{WORK}/export/kit/{k}.bin')['pos'])))
+        return prot[k]
     for x, y, nx, ny, w, z, mn, bid, k in sorted(D_, key=lambda d: not d[6]):
         b = bs[bid]; n = np.array([nx, ny]); u = np.array([ny, -nx]); p = np.array([x, y]); f = face(n); stamp(ground.rectp(x, y, nx, ny, -w / 2 - .4, w / 2 + .4, 0, 7 if mn else 4)); cc = float(ids.index(bid)) if bid in ids else -1.
         if mn and cc >= 0:
-            q = p + n * (out(b.style) + .02); put('plate', *q, f, z=z + 3.02 * b.H / 3.6, c2=cc)
+            can = getattr(b, 'can', None)                     # 처마가 있으면 이름판은 처마 앞 끝에
+            if can and can[0] > .3: put('plate', *(p + n * (can[0] + .03) - u * can[2]), f, z=can[1] - .30, c2=cc)
+            else: put('plate', *(p + n * (out(slots.modname(b, b.main, k, 'main')) + .02)), f, z=can[1] - .18 if can else z + 3.02 * b.H / 3.6, c2=cc)
             for d, s in [(d, s) for d in (5.5, 4.5, 7., 8.5) for s in (w / 2 + 2.4, -w / 2 - 2.4, w / 2 + 4, -w / 2 - 4)]:
                 if put('totem', *(p + n * d + u * s), f, (1.1, .12), WALK, c2=cc): break
         s = rs.choice([-1, 1])
@@ -264,7 +266,7 @@ def doorside(ids):
             for d, sg in ((4., -s), (4., s), (6.5, -s), (6.5, s)):
                 if put('oboard', *(p + n * d + u * sg * (w / 2 + 5.5)), f, (1.45, .3), WALK): break
         if mn: put('ssmoke', *(p + n * 1.2 + u * s * (w / 2 + .9)), f, (.3, .1), PAVE)
-        if b.use in ('dorm', 'union', 'cafe', 'lib') if hasattr(b, 'use') else False: put('vend', *(p + n * .6 - u * s * (w / 2 + 3.)), f, (.55, .4), PAVE)
+        if b.use in ('dorm', 'guest', 'union', 'cafe', 'lib'): put('vend', *(p + n * .6 - u * s * (w / 2 + 3.)), f, (.55, .4), PAVE)
     print('자전거', nb)
 def special():
     bs = halls.bld(); nm = {b.name: b for b in bs.values() if b.name}; DD = ground.doors(); md = {}

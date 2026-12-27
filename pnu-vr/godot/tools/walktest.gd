@@ -29,7 +29,7 @@ func stairs():
 	var ok := 0; var n := 0; var bad := []
 	for b in inner.bld:
 		for s in inner.bld[b].stairs:
-			var ks: Array = inner.bld[b].floors.keys().map(func(q): return int(q)); ks.sort(); n += 1; var X := Vector2(s.X[0], s.X[1]); var Y := Vector2(s.Y[0], s.Y[1]); var O := Vector2(s.O[0], s.O[1]); var at := func(x, y): return O + X * x + Y * y
+			var ks: Array = inner.bld[b].floors.keys().map(func(q): return int(q)).filter(func(q): return q <= int(s.t)); ks.sort(); n += 1; var X := Vector2(s.X[0], s.X[1]); var Y := Vector2(s.Y[0], s.Y[1]); var O := Vector2(s.O[0], s.O[1]); var at := func(x, y): return O + X * x + Y * y
 			w.mode = w.IN; w.b = b; w.k = ks[0]; w.cab = null; w.reset(); w.p = at.call(3., .8); w.foot = inner.zof(b, ks[0]); var good := true; var top := float(s.yb) + .5
 			for k in ks.slice(0, -1):
 				for q in [[3., top], [1., top], [1., .8], [3., .8]]: for i in 40: w.go((at.call(q[0], q[1]) - w.p).limit_length(.25))

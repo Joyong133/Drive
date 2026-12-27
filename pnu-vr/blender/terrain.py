@@ -139,8 +139,11 @@ def main():
     np.savez_compressed(f'{CACHE}/terrain.npz', z=z.astype('f4'), zlow=zlow.astype('f4'), xs=xs, ys=ys, step=STEP, gx=gx, gy=gy, zl=zl.astype('f4'))
     return z, zlow
 _T = None
-def height(x, y):
-    """지형 높이 (쌍선형)"""
+def height(x, y, lay=None):
+    """지형 높이. 넉넉한터와 정문 진입로는 plaza.py 가 정한 높이(lay = 옹벽 아래 진입로 쪽 값을 쓸 점)"""
+    import plaza; return plaza.fix(x, y, base(x, y), lay)
+def base(x, y):
+    """실측 지형 (쌍선형)"""
     global _T
     if _T is None: d = np.load(f'{CACHE}/terrain.npz'); _T = (d['z'].astype(float),)
     x = np.asarray(x, float); y = np.asarray(y, float)

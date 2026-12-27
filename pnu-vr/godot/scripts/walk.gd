@@ -84,8 +84,8 @@ func near_walls(q: Vector2):                      # 칸이 바뀌면 그 칸의 
 	nst = []; nev = []; nex = []
 	for s in I.bld[b].stairs:
 		var l := loc(s.O, s.X, s.Y, q)
-		if l.x > -6. and l.x < 10. and l.y > -6. and l.y < float(s.D) + 6.: nst.append(s)
-	for e in I.bld[b].evs.size(): if evloc(e, q).length() < 7.: nev.append(e)
+		if k <= int(s.t) and l.x > -6. and l.x < 10. and l.y > -6. and l.y < float(s.D) + 6.: nst.append(s)
+	for e in I.bld[b].evs.size(): if k <= int(I.bld[b].evs[e].t) and evloc(e, q).length() < 7.: nev.append(e)
 	for di in [-4, 4]:
 		for dj in [-4, 4]:
 			for E in exc.get(Vector2i(floori((q.x + di) / 8.), floori((q.y + dj) / 8.)), []): if E.b == b and E.k == k and not nex.has(E): nex.append(E)
@@ -105,7 +105,7 @@ func inz(q: Vector2) -> float:
 		if l.y <= float(s.ya): return zk if absf(foot - zk) < Hh * .6 else z0 + round((foot - z0) / Hh) * Hh
 		var r := clampf((l.y - float(s.ya)) / (float(s.yb) - float(s.ya)), 0., 1.); var best := 1e9
 		for m in range(k - 1, k + 1):
-			if not I.bld[b].floors.has(str(m)) or not I.bld[b].floors.has(str(m + 1)): continue
+			if not I.bld[b].floors.has(str(m)) or m + 1 > int(s.t): continue
 			var z := z0 + m * Hh + r * Hh * .5 if l.x > 2. else z0 + (m + 1) * Hh - r * Hh * .5
 			if absf(z - foot) < absf(best - foot): best = z
 		return best if best < 1e8 else zk

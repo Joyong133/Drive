@@ -3,8 +3,9 @@ uniform sampler2DArray rm : filter_linear_mipmap, repeat_disable;     // 창 너
 uniform sampler2D lm : filter_linear, repeat_disable;                // 밝기 제곱근 + 햇빛(A)
 uniform sampler2D lc : filter_linear, repeat_disable;                // 빛의 색 / 밝기 / 2 (4분의 1 크기)
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
-const vec2 LMS = vec2(4096.0, 3072.0);
-const vec3 TINT[5] = { vec3(.80, .86, .84), vec3(.52, .74, .66), vec3(.42, .58, .74), vec3(.50, .41, .33), vec3(.30, .33, .37) };
+const vec2 LMS = vec2(4096.0, 4096.0);
+// 유리 색: 맑은, 청록, 파랑, 갈색, 짙은 회색, 진한 파랑, 에메랄드, 적갈색 (baytex.py 의 TINT 와 같다)
+const vec3 TINT[8] = { vec3(.80, .86, .84), vec3(.52, .74, .66), vec3(.42, .58, .74), vec3(.50, .41, .33), vec3(.30, .33, .37), vec3(.20, .42, .80), vec3(.22, .62, .50), vec3(.30, .12, .12) };
 // 방 그림 번호: [종류 * 4 + 칸수 - 1]. blender/winview.py 의 VIEW 순서와 같다
 const int RL[56] = { 13, 13, 13, 13, 1, 4, 5, 5, 0, 2, 3, 3, 6, 6, 7, 7, 8, 8, 8, 8, 9, 9, 9, 9, 10, 10, 10, 10, 11, 15, 15, 15, 12, 12, 12, 12, 15, 15, 15, 15, 15, 15, 15, 15, 16, 16, 16, 16, 17, 17, 17, 17, 18, 18, 18, 18 };
 const float RD[19] = { 5.1, 5.1, 5.1, 6.5, 5.1, 5.1, 5.1, 6.5, 2.3, 5.1, 5.1, 4.9, 6.3, 5.1, 6.5, 6.5, 6.5, 5.7, 5.1 };
@@ -13,7 +14,7 @@ vec4 lmap(vec2 uv) { vec4 l = textureLod(lm, uv, 0.0); return vec4(textureLod(lc
 // n: 벽 법선, v: 카메라->표면, bp: 칸 안 위치(0..1), size: 칸 크기 m, code: 방 그림 + 16*칸번호 + 64*(칸수-1)
 vec3 glass(vec3 n, vec3 v, vec2 bp, vec2 size, int code, int tint, float sd, vec3 ind, float sun, bool far) {
 	bool sp = tint >= 16; vec3 tc = TINT[tint & 15]; float nv = clamp(dot(n, -v), 0.0, 1.0);
-	float f0 = 0.09 + 0.07 * float(tint & 15) * 0.5; float F = f0 + (1.0 - f0) * pow(1.0 - nv, 5.0);
+	float f0 = 0.09 + 0.07 * float(min(tint & 15, 5)) * 0.5; float F = f0 + (1.0 - f0) * pow(1.0 - nv, 5.0);
 	vec3 r = reflect(v, n + vec3(h11(sd + 3.0) - 0.5, h11(sd + 5.0) - 0.5, h11(sd + 7.0) - 0.5) * 0.012); float az = atan(r.x, -r.z); float hz = 0.10 + 0.17 * textureLod(noise, vec2(az * 0.35 + n.x * 0.3, 0.3 + n.z * 0.17), 2.0).r; vec3 e = env(r, 0.05);
 	e = mix(vec3(0.17, 0.19, 0.15) * (0.6 + 0.8 * textureLod(noise, vec2(az * 1.7, r.y * 2.0), 1.0).g), e, smoothstep(hz - 0.03, hz + 0.05, r.y));
 	vec3 sunin = ind * 0.8 + SUNL * max(dot(n, SUN), 0.0) * sun; vec3 c;

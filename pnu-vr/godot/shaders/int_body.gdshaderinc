@@ -27,7 +27,7 @@ void vertex() {
 void fragment() {
 	vec3 vd = wp - CAMERA_POSITION_WORLD; float dist = length(vd); vd /= dist; vec3 N = normalize(wn); int l = lf.x, f = lf.y; vec3 c; float lampon = 1.0, sky = 1.0, sun = 0.0; vec2 L = vec2(0.15, 0.05); float refl = 0.0; vec3 rc = vec3(0.0);
 #ifdef INNER
-	lampon = ia.w; int sq = int(ia.y + 0.5); sun = float(sq & 15) / 15.0; sky = float(sq >> 4) / 63.0 * 1.4;
+	lampon = ia.w; int sq = int(ia.y + 0.5); sun = float(sq & 15) / 15.0; sky = float((sq >> 4) & 63) / 63.0 * 1.4;
 #endif
 #ifdef PANEL
 	{ int sq = int(ia.w + 0.5); sun = float(sq & 15) / 15.0; sky = float((sq >> 4) & 63) / 63.0 * 1.4; }
@@ -72,7 +72,7 @@ void fragment() {
 #ifdef INNER
 		{ // 창으로 들어온 햇빛: 자국 + 튕긴 빛
 			int zz = int(ia.z + 0.5); float D = float(zz & 127) / 8.0, W = float(zz >> 7) * 4.0; vec3 s = vec3(dot(SUN, ex), SUN.y, -dot(SUN, ez)); 
-			if (sun > 0.02 && s.z > 0.04 && zz > 0) { ind += vec3(1.25, 1.02, 0.78) * (L.y * sun * s.z * 1.3); float t = (D - 0.14 - lp.z) * ib.z / s.z; vec2 h = vec2(lp.x * ib.x + s.x * t, lp.y + s.y * t); float hh = lp.y + s.y * t; if (h.y < 3.3 && t > 0.0) { float bx = h.x / ib.x; if (bx > 0.0 && bx < W) { int ws = (int(ia.x + 0.5) >> 4) & 31; vec2 q = vec2(mod(bx, 4.0), hh); float b = 0.012 + t * 0.006; float m = max(hole(q, WHOLE[ws * 2], b), hole(q, WHOLE[ws * 2 + 1], b)); float cen = (WHOLE[ws * 2].x + WHOLE[ws * 2].y) * 0.5; m *= smoothstep(0.02, 0.02 + b * 2.0, abs(q.x - cen)); dsun = SUNL * (0.82 * m * sun * max(dot(n, SUN), 0.0)); } } }
+			if (sun > 0.02 && s.z > 0.04 && zz > 0) { ind += vec3(1.25, 1.02, 0.78) * (L.y * sun * s.z * 1.3); float t = (D - 0.14 - lp.z) * ib.z / s.z; vec2 h = vec2(lp.x * ib.x + s.x * t, lp.y + s.y * t); float hh = lp.y + s.y * t; if (h.y < 3.3 && t > 0.0) { float bx = h.x / ib.x; if (bx > 0.0 && bx < W) { int ws = ((int(ia.x + 0.5) >> 4) & 31) + 32 * (int(ia.y + 0.5) >> 10); vec2 q = vec2(mod(bx, 4.0), hh); float b = 0.012 + t * 0.006; float m = max(hole(q, WHOLE[ws * 2], b), hole(q, WHOLE[ws * 2 + 1], b)); float cen = (WHOLE[ws * 2].x + WHOLE[ws * 2].y) * 0.5; m *= smoothstep(0.02, 0.02 + b * 2.0, abs(q.x - cen)); dsun = SUNL * (0.82 * m * sun * max(dot(n, SUN), 0.0)); } } }
 		}
 #endif
 #ifdef PANEL

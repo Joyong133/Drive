@@ -3,8 +3,10 @@ from common import *
 from meshlib import *
 import pickle, kit, slots, plan, layout, terrain, triangle, sys
 from kit import m, STY, KINDS, BH
+from slots import sty, modname
 from slots import MOD
-AW, AH, CELL = 4096, 3072, 16
+from btable import T as T_
+AW, AH, CELL = LMW, LMH, LMC
 class Atlas:
     """두 번 돌린다: 1회차는 크기만 모으고, 높이순으로 채운 뒤 2회차에 같은 순서로 자리를 돌려준다."""
     def __init__(s, pos=None): s.q = []; s.pos = pos; s.i = 0
@@ -23,9 +25,15 @@ def slotmap(b):
         for wi, i, j, n, md in S:
             for q in range(n): M[k, wi, i, j + q] = (md, q, n)
     return M
+class Ids:
+    """모듈 이름 -> 번호. 1회차에 쓰인 이름만 모아 다시 번호를 매긴다"""
+    def __init__(s): s.used = set(); s.id = None
+    def __getitem__(s, nm): s.used.add(nm); return s.id[nm] if s.id else 0
+    def fix(s): s.id = {nm: i for i, nm in enumerate(q for q in ('_'.join(q) for q in kit.names()) if q in s.used)}; assert len(s.id) == len(s.used), s.used - set(s.id); return s
+def reg(S, kd): return 'win' if kd == 'small' and S.get('reg') or kd == 'stair' and S.get('reg') == 2 else kd        # reg 1: 화장실도 같은 창, 2: 계단실까지
 def bayfloor(b, f, k, M, dm, rnd):
-    """(종류, 방코드) 또는 None(땅속)"""
-    z = b.z0 + k * b.H; g = f['g']; w = b.wings[f['w']]; x = w.bands[f['band']]; H = b.H; cv = STY[b.style].get('curtain')
+    """(종류, 방코드[, 밖에서만 창으로 보이는 벽인가]) 또는 None(땅속)"""
+    z = b.z0 + k * b.H; g = f['g']; w = b.wings[f['w']]; x = w.bands[f['band']]; H = b.H
     if not slots.here(b, f, k) or w.pas and k < min(w.vf): return None
     if (id(f), k) in dm: e = dm[id(f), k]; return ('main' if e['main'] and f['w_'] > 3 else 'cdoor' if f['w_'] < 3.1 else 'door'), ('lobby3', 1, 3)
     if g > z + H - .25: return None
@@ -40,12 +48,13 @@ def bayfloor(b, f, k, M, dm, rnd):
         if bur: return 'blank', None
         return ('corr' if f['side'] > 1 or f['w_'] < 3.1 else 'win'), ('corr', 0, 1)
     if x[0] == 'open': return ('blank', None) if bur else ('win', ('open', 0, 1))
-    if x[0] == 'hall': return ('blank', None) if bur or (k == b.kmin and len(b.floors) > 1) else ('win', ('hall', 0, 1))
-    if f['side'] > 1: return 'blank', None                  # 방 옆벽
+    if x[0] == 'hall': return ('blank', None) if bur or (k == b.kmin and len(b.floors) > 1 and not STY[sty(b, f, k)].get('lo')) else ('win', ('hall', 0, 1))
+    if f['side'] > 1: return ('blank', None) if bur else ('blank', None, True)       # 방 옆벽
     j = next((j for j, q in enumerate(w.grid[f['band']]) if abs(q[0] - f['a']) < .02), None); s = M.get((k, f['w'], f['band'], j))
     if s is None or s[0] in ('dead',) or bur: return 'blank', s
     md = s[0]
-    if md in ('ev1', 'serv1', 'clean2'): return 'blank', s
+    if md in ('ev1', 'serv1', 'clean2'): return 'blank', s, True
+    if md == 'link1' and f['w_'] < 3.1: return 'corr', s
     if md == 'store1': return ('small' if rnd.random() < .6 else 'win'), s
     if md == 'wc2': return 'small', s
     if md == 'stair1': return 'stair', s
@@ -73,20 +82,24 @@ def obox(mb, o, u, v, L, W, z0, z1, mat, uv2=None, skip='z', us=.5):
     """방향 상자"""
     M = np.eye(4); M[:3, 0] = (*u, 0); M[:3, 1] = (*v, 0); M[:3, 3] = (*o, 0); mb.box((0, 0, z0), (L, W, z1), mat, skip=skip, us=us, M=M)
     if uv2 is not None: k = len(mb.P) - 1; mb.L[k][:] = uv2(mb.P[k][:, :2])
-def rooftop(b, mb, uvr, rnd, ztop):
+def roofsty(b, wi):
+    """그 날개 맨 위층에서 가장 많이 쓰인 양식"""
+    from collections import Counter; w = b.wings[wi]; c = Counter(sty(b, f, w.kt) for f in b.fb if f['w'] == wi and slots.here(b, f, w.kt)); return c.most_common(1)[0][0] if c else b.style
+def rooftop(b, mb, uvr, rnd):
     """옥탑, 실외기, 물탱크, 배관"""
-    wl, wp = STY[b.style]['wall']; mt = m(wl, wp); H = b.H; used = []
-    for (wi, i, j) in b.stairs + b.evs:
-        w = b.wings[wi]; g = w.grid[i][j]; x = w.bands[i]; ev = (wi, i, j) in b.evs; h = 3.9 if ev else 2.9; d0, d1 = x[1] + .15, x[2] - .15
+    H = b.H; used = []
+    for (wi, i, j) in b.stairs + b.evs if not b.opt.get('flat') else []:
+        w = b.wings[wi]; ztop = w.zt + .02; wl, wp = b.opt.get('pent') or STY[roofsty(b, wi)]['wall']; mt = m(wl, wp); g = w.grid[i][j]; x = w.bands[i]; ev = (wi, i, j) in b.evs; h = 3.9 if ev else 2.9; d0, d1 = x[1] + .15, x[2] - .15
         if ev: d1 = min(d1, d0 + 4.2) if x[3] < 0 else d1; d0 = d0 if x[3] < 0 else max(d0, d1 - 4.2)
+        g = (max(g[0], .6), min(g[1], w.L - .6)); d0, d1 = max(d0, .6), min(d1, w.W - .6)      # 외벽·난간과 겹치지 않게 안쪽으로
         obox(mb, w.p(g[0], d0), w.u, w.v, g[1] - g[0], d1 - d0, ztop, ztop + h, mt, uvr(wi), us=.33); obox(mb, w.p(g[0] - .2, d0 - .2), w.u, w.v, g[1] - g[0] + .4, d1 - d0 + .4, ztop + h, ztop + h + .18, m('concrete_wall'), uvr(wi), skip=''); used.append(Polygon([w.p(g[0], d0), w.p(g[1], d0), w.p(g[1], d1), w.p(g[0], d1)]).buffer(.8))
     U = unary_union(used) if used else Polygon()
     for wi, w in enumerate(b.wings):
-        if w.W < 8 or w.L < 10: continue
-        k = int(w.L * w.W / 130); s = 3.
+        if w.W < 8 or w.L < 10 or b.opt.get('bare') and (b.opt['bare'] is True or wi in b.opt['bare']): continue
+        k = int(w.L * w.W / 130); s = 3.; ztop = w.zt + .02
         for q in range(k):
             t = w.W * .5 + rnd.uniform(-.2, .2) * w.W; s = rnd.uniform(2.5, w.L - 4.5); n = rnd.choice((2, 3, 4)); ty = rnd.random(); P = Polygon([w.p(s, t), w.p(s + n * 1.15, t), w.p(s + n * 1.15, t + .9), w.p(s, t + .9)])
-            if P.buffer(.5).intersects(U) or not w.poly.buffer(-1.5).contains(P): continue
+            if P.buffer(.5).intersects(U) or not w.poly.buffer(-1.5).contains(P) or any(o.kt > w.kt and o.poly.intersects(P) for o in b.wings): continue
             U = U.union(P.buffer(.5))
             if ty < .72:
                 obox(mb, w.p(s - .1, t - .05), w.u, w.v, n * 1.15 + .1, 1.0, ztop, ztop + .18, m('concrete_wall'), uvr(wi), skip='z')
@@ -100,19 +113,29 @@ def rooftop(b, mb, uvr, rnd, ztop):
                     o = w.p(s + e * 1.15, t - .4); a, bb = np.array(o), np.array(w.p(s + e * 1.15 + 1.05, t - .4)); d = w.v * 1.5
                     if w.v[1] < 0: a, bb, d = a + w.v * 1.5, bb + w.v * 1.5, -d
                     mb.face([(*a, ztop + .35), (*bb, ztop + .35), (*(bb + d), ztop + 1.2), (*(a + d), ztop + 1.2)], m('panel_dark', 'navy'), (0, 0, 1)); mb.L[-1][:] = uvr(wi)(mb.P[-1][:, :2]); mb.face([(*a, ztop + .33), (*bb, ztop + .33), (*(bb + d), ztop + 1.18), (*(a + d), ztop + 1.18)], m('metal_paint', 'grey'), (0, 0, -1)); mb.L[-1][:] = uvr(wi)(mb.P[-1][:, :2])
-def corners(b, mb, z0, z1, uvw):
-    """볼록 모서리 기둥으로 돌출부 틈을 메움"""
-    S = STY[b.style]; pr = max([S['col'][3] if 'col' in S else 0, S['band'][3] if 'band' in S else 0]); mt = S['col'] if 'col' in S else S.get('band')
-    if pr < .03 or S.get('curtain'): return
-    for P in polys(b.poly):
-        for r in [P.exterior, *P.interiors]:
-            c = np.array(r.coords)[:-1]; n = len(c); sg = 1 if r.is_ccw else -1
-            for i in range(n):
-                a, q, d = c[i - 1], c[i], c[(i + 1) % n]; e, f = q - a, d - q
-                if np.hypot(*e) < .5 or np.hypot(*f) < .5: continue
-                e = e / np.hypot(*e); f = f / np.hypot(*f); cr = e[0] * f[1] - e[1] * f[0]
-                if cr < .7: continue
-                h = terrain.height(np.array([q[0]]), np.array([q[1]]))[0] - .4; obox(mb, q - f * 0 - e * 0 + np.array([0, 0]), e, -f, pr, pr, max(h, z0 - 6), z1, m(mt[0], mt[1]), lambda p, u=uvw: np.tile(u(q), (len(p), 1)), skip='zxY', us=.33)
+def corners(b, mb, uvw, PAR):
+    """볼록 모서리 기둥으로 돌출부 틈을 메움(층 묶음마다)"""
+    lv = sorted({w.dt for w in b.wings}, reverse=True); r_ = .15 if b.man else .02
+    for q_, d in enumerate(lv):
+        ks = [k for k in b.floors if k <= b.kmax - d and (q_ == 0 or k > b.kmax - lv[q_ - 1])]
+        if not ks: continue
+        S_ = [w for w in b.wings if w.dt <= d]; U = b.poly if len(S_) == len(b.wings) else unary_union([w.poly.buffer(r_, join_style=2) for w in S_]).buffer(-r_, join_style=2)
+        for P in polys(U):
+            for r in [P.exterior, *P.interiors]:
+                c = np.array(r.coords)[:-1]; n = len(c)
+                for i in range(n):
+                    a, q, d_ = c[i - 1], c[i], c[(i + 1) % n]; e, f = q - a, d_ - q
+                    if np.hypot(*e) < .5 or np.hypot(*f) < .5: continue
+                    e = e / np.hypot(*e); f = f / np.hypot(*f); cr = e[0] * f[1] - e[1] * f[0]
+                    if cr < .7: continue
+                    wi = min(range(len(b.wings)), key=lambda j: (b.wings[j].poly.exterior.distance(Point(q)) if b.wings[j] in S_ else 99, j)); w = b.wings[wi]; L = {}
+                    for k in ks: L.setdefault(sty(b, dict(w=wi, n=np.array([e[1], -e[0]]), **dict(zip(('u', 'ul'), slots.upos(w, q - e * .5, np.array([e[1], -e[0]]))))), k), []).append(k)
+                    for sn, kk in L.items():
+                        S = STY[sn]; pr = max([S['col'][3] if 'col' in S else 0, S['band'][3] if 'band' in S else 0]); mt = S['col'] if 'col' in S else S.get('band')
+                        if pr < .03 or S.get('curtain') or S.get('nocorner'): continue
+                        kk = sorted(kk); z0 = b.z0 + kk[0] * b.H; z1 = b.z0 + (kk[-1] + 1) * b.H + (PAR if kk[-1] == w.kt else 0)
+                        if kk[0] == b.kmin: z0 = max(terrain.height(np.array([q[0]]), np.array([q[1]]))[0] - .4, z0 - 6)
+                        obox(mb, q, e, -f, pr, pr, z0, z1, m(mt[0], mt[1]), lambda p, u=uvw: np.tile(u(q), (len(p), 1)), skip='zxY', us=.33)
 DRS = []                                                                 # 모든 바깥문 (x, y, 문턱 높이, 반폭): ground.pads 가 문 앞 땅을 깎아 내린 만큼 기단도 내린다
 def cutz(p):
     c = 1e9
@@ -121,73 +144,77 @@ def cutz(p):
         if d < 15.: q = max(0., d - r); c = min(c, z - .035 + .16 * q + .1 * q * q)
     return c
 def build(b, at, KID, out):
-    rnd = __import__('random').Random(b.id * 7 + 1); M = slotmap(b); dm = {(id(e['f']), e['k']): e for e in b.doors}; H = b.H; st = MB(); l1 = MB(); inst = {}; walls = []; S = STY[b.style]; wl, wp = S['wall']
-    kt = b.kmax; zt = b.z0 + (kt + 1) * H; PAR = 1.15 if b.use not in ('factory', 'plant', 'gym2') else .5; runs = []
-    FB = sorted(b.fb, key=lambda f: (f['w'], f['side'], np.dot(f['p0'], np.array([-f['n'][1], f['n'][0]]))))
+    rnd = __import__('random').Random(b.id * 7 + 1); M = slotmap(b); dm = {(id(e['f']), e['k']): e for e in b.doors}; H = b.H; st = MB(); l1 = MB(); inst = {}; walls = []; W = b.wings
+    PAR = b.opt.get('par', 1.15 if b.use not in ('factory', 'plant', 'gym2') else .5); runs = []
+    for w in W: w.zt = b.z0 + (w.kt + 1) * H
+    FB = sorted(b.fb, key=lambda f: (f['w'], f['side'], f['u']))
     for f in FB:
-        if runs and runs[-1][-1]['w'] == f['w'] and runs[-1][-1]['side'] == f['side'] and np.hypot(*(runs[-1][-1]['p1'] - f['p0'])) < .05: runs[-1].append(f)
+        o = runs[-1][-1] if runs else None
+        if o and o['w'] == f['w'] and o['side'] == f['side'] and o.get('hc') == f.get('hc') and bool(o.get('only')) == bool(f.get('only')) and np.hypot(*(o['p1'] - f['p0'])) < .05: runs[-1].append(f)
         else: runs.append([f])
-    nf = len(b.floors); rects = {}; pasr = []
-    for wi, w in enumerate(b.wings): rects[wi] = at.get(w.L * 2 + 2, w.W * 2 + 2)
+    rects = {}; pasr = []
+    for wi, w in enumerate(W): rects[wi] = at.get(w.L * 2 + 2, w.W * 2 + 2)
     def uvr(wi):
-        w = b.wings[wi]; X, Y = rects[wi]
+        w = W[wi]; X, Y = rects[wi]
         def f(p): s, t = w.st(p); return np.stack([(X + 1 + np.clip(s, 0, w.L) * 2) / AW, (Y + 1 + np.clip(t, 0, w.W) * 2) / AH], -1)
         return f
-    def edge(f, u2, low, L):
-        """기단(땅 밑까지) + 난간벽"""
-        low = zt if low is None else low; gmin = min(f['g'], f['g2'], *terrain.height(np.array([f['p0'][0], f['p1'][0]]), np.array([f['p0'][1], f['p1'][1]])), cutz(f['p0']), cutz(f['p1'])) - .5
-        if gmin < low and not b.wings[f['w']].pas:                    # 기단
-            q = quadgrid(f['p0'], f['p1'], gmin, low); d = L; uv = np.array([(d, gmin), (d + f['w_'], gmin), (d + f['w_'], low), (d, low)]) / 2.6; h = np.clip((low - gmin) / H, 0, 1); fr = b.floors.index(int(round((low - b.z0) / H))) if low < zt - .1 else nf
-            st.quads(q[None], m('granite_wall', 'grey'), uv[None]); st.L[-1][:] = u2(fr + 1 - h, fr + 1); 
-            if low - gmin < 3: q2 = q.copy(); off = np.array([*f['n'], 0]) * .05
-        if f.get('only'): return                      # 필로티 옆벽에는 난간이 없다
-        # 난간벽
+    def edge(f, u2, low, L, k0, k1, base, par):
+        """기단(땅 밑까지) + 난간벽. k0..k1: 이 벽면 라이트맵의 층 범위"""
+        w = W[f['w']]; zt = w.zt; low = zt if low is None else low
+        if base and not w.pas:                             # 기단
+            gmin = min(f['g'], f['g2'], *terrain.height(np.array([f['p0'][0], f['p1'][0]]), np.array([f['p0'][1], f['p1'][1]])), cutz(f['p0']), cutz(f['p1'])) - .5
+            if gmin < low:
+                q = quadgrid(f['p0'], f['p1'], gmin, low); d = L; uv = np.array([(d, gmin), (d + f['w_'], gmin), (d + f['w_'], low), (d, low)]) / 2.6; h = np.clip((low - gmin) / H, 0, 1); fr = int(round((low - b.z0) / H)) - k0 if low < zt - .1 else k1 - k0 + 1
+                st.quads(q[None], m(*b.opt.get('base', ('granite_wall', 'grey'))), uv[None]); st.L[-1][:] = u2(fr + 1 - h, fr + 1)
+        if not par: return                                 # 필로티 옆벽에는 난간이 없다
+        S = STY[sty(b, f, w.kt)]; wl, wp = b.opt.get('top') or S.get('top') or (S['wall'] if not S.get('curtain') else ('panel_alu', 'white')); r0 = k1 - k0 + 2
         q = quadgrid(f['p0'], f['p1'], zt, zt + PAR); uv = np.stack([np.array([0, f['w_'], f['w_'], 0]) + L, np.array([0, 0, PAR, PAR])], 1) / kit.SIZE['facade'][wl]
-        st.quads(q[None], m(wl, wp) if not S.get('curtain') else m('panel_alu', 'white'), uv[None]); st.L[-1][:] = u2(nf + 1, nf + 1.3); e = (f['p1'] - f['p0']) / f['w_']; n3 = np.array([*f['n'], 0])
-        ext = .06; a, c = np.array([*f['p0'], 0]), np.array([*f['p1'], 0]); top = zt + PAR
-        st.quads(np.array([[a + n3 * ext + [0, 0, top], c + n3 * ext + [0, 0, top], c - n3 * .26 + [0, 0, top + .02], a - n3 * .26 + [0, 0, top + .02]], [a + n3 * ext + [0, 0, top - .09], c + n3 * ext + [0, 0, top - .09], c + n3 * ext + [0, 0, top], a + n3 * ext + [0, 0, top]], [c - n3 * .2 + [0, 0, zt], a - n3 * .2 + [0, 0, zt], a - n3 * .2 + [0, 0, top], c - n3 * .2 + [0, 0, top]]]), m('concrete_wall', 'offwhite') if wl != 'corrugated' else m('metal_paint', 'grey')); st.L[-1][:] = np.tile(u2(nf + 1.05, nf + 1.25), (3, 1))
+        st.quads(q[None], m(wl, wp), uv[None]); st.L[-1][:] = u2(r0, r0 + .3); n3 = np.array([*f['n'], 0]); ext = .06; a, c = np.array([*f['p0'], 0]), np.array([*f['p1'], 0]); top = zt + PAR
+        st.quads(np.array([[a + n3 * ext + [0, 0, top], c + n3 * ext + [0, 0, top], c - n3 * .26 + [0, 0, top + .02], a - n3 * .26 + [0, 0, top + .02]], [a + n3 * ext + [0, 0, top - .09], c + n3 * ext + [0, 0, top - .09], c + n3 * ext + [0, 0, top], a + n3 * ext + [0, 0, top]], [c - n3 * .2 + [0, 0, zt], a - n3 * .2 + [0, 0, zt], a - n3 * .2 + [0, 0, top], c - n3 * .2 + [0, 0, top]]]), m(*b.opt.get('cope', ('concrete_wall', 'offwhite') if wl != 'corrugated' else ('metal_paint', 'grey')))); st.L[-1][:] = np.tile(u2(r0 + .05, r0 + .25), (3, 1))
+    def cell(X, Y, cl): return lambda r0, r1: np.array([(X / AW, (Y + r0 * cl) / AH), ((X + cl) / AW, (Y + r0 * cl) / AH), ((X + cl) / AW, (Y + r1 * cl) / AH), (X / AW, (Y + r1 * cl) / AH)])
     for R in runs:
-        X, Y = at.get(len(R) * CELL, (nf + 2) * CELL); L = 0.
-        if R[0].get('only'): pasr.append((X, Y, R))
-        walls.append((b.id, X, Y, [(f['p0'], f['p1'], f['n']) for f in R], b.z0 + (b.kmin - 1) * H, H, nf + 2))
+        w = W[R[0]['w']]; hc = R[0].get('hc'); on = R[0].get('only'); k1 = min(w.kt, max(w.vf)) if on else w.kt; k0 = min(w.vf) if on else b.kmin if hc is None else b.kmax - hc + 1; nr = k1 - k0 + 3
+        X, Y = at.get(len(R) * CELL, nr * CELL); L = 0.
+        if on: pasr.append((X, Y, R, k0))
+        walls.append((b.id, X, Y, [(f['p0'], f['p1'], f['n']) for f in R], b.z0 + (k0 - 1) * H, H, nr))
         for bi, f in enumerate(R):
-            u2 = lambda r0, r1: np.array([((X + bi * CELL) / AW, (Y + r0 * CELL) / AH), ((X + (bi + 1) * CELL) / AW, (Y + r0 * CELL) / AH), ((X + (bi + 1) * CELL) / AW, (Y + r1 * CELL) / AH), ((X + bi * CELL) / AW, (Y + r1 * CELL) / AH)])
-            low = None
-            for fi, k in enumerate(b.floors):
-                r = bayfloor(b, f, k, M, dm, rnd); z = b.z0 + k * H
+            u2 = cell(X + bi * CELL, Y, CELL); low = None
+            for k in range(k0, k1 + 1):
+                r = bayfloor(b, f, k, M, dm, rnd); z = b.z0 + k * H; fi = k - k0
                 if r is None: continue
-                low = z if low is None else low; kd, sl = r; nm = f'{b.style}_{kd}'; nm = nm if nm in KID else f'{b.style}_win'; f.setdefault('kd', {})[k] = kd
-                bw = 2.6 if kd in ('corr', 'cdoor') else 4.0; e = (f['p1'] - f['p0']) / f['w_']; sx = f['w_'] / bw; sz = H / BH; X_ = np.array([*e * sx, 0]); Y_ = np.array([*-f['n'], 0]); Z_ = np.array([0, 0, sz]); o = np.array([*f['p0'], z])
+                low = z if low is None else low; kd, sl = r[:2]; S = STY[sty(b, f, k)]; kd = reg(S, kd); f.setdefault('kd', {})[k] = kd; vk = S['fw'] if len(r) > 2 and S.get('fw') else kd; nm = modname(b, f, k, vk); sl = ('off2', 0, 1) if vk != kd else sl
+                bw = 2.6 if nm.endswith(('_corr', '_cdoor')) else 4.0; e = (f['p1'] - f['p0']) / f['w_']; sx = f['w_'] / bw; sz = H / BH; X_ = np.array([*e * sx, 0]); Y_ = np.array([*-f['n'], 0]); Z_ = np.array([0, 0, sz]); o = np.array([*f['p0'], z])
                 gv = lambda v: np.array([v[0], v[2], -v[1]]); B = np.stack([gv(X_), gv(Z_), -gv(Y_), gv(o)], 1)
                 code = roomlayer(sl[0] if sl else None) + 16 * ((sl[1] if sl else 0) % 4) + 64 * ((min(sl[2], 4) if sl else 1) - 1); sd = rnd.randrange(1024)
                 flip = np.dot(e, w_u(b, f)) < 0
                 if flip and sl: code = roomlayer(sl[0]) + 16 * (min(sl[2], 4) - 1 - sl[1] % 4) + 64 * (min(sl[2], 4) - 1)
                 if k in f.get('thru', ()): f['kd'].pop(k); continue            # 옆 날개로 뚫린 자리
-                inst.setdefault(KID[nm], []).append(np.r_[B.ravel(), (X + bi * CELL) / 4, (Y + (fi + 1) * CELL) / 4, code, sd + (2048 if bw < 3 else 0)])
-                q = quadgrid(f['p0'], f['p1'], z, z + H); l1.quads(q[None], ((KID[nm]) / 255., (sd % 256) / 255., code / 255., 0), np.array([[(0, 0), (1, 0), (1, 1), (0, 1)]], float), L=u2(fi + 1, fi + 2)[None].reshape(1, 4, 2) if False else None); l1.L[-1][:] = u2(fi + 1, fi + 2)
-            edge(f, u2, low, L); L += f['w_']
+                q_ = KID[nm]; inst.setdefault(q_, []).append(np.r_[B.ravel(), (X + bi * CELL) / 4, (Y + (fi + 1) * CELL) / 4, code, sd + (2048 if bw < 3 else 0)])
+                l1.quads(quadgrid(f['p0'], f['p1'], z, z + H)[None], (q_ % 256 / 255., (sd % 256) / 255., code / 255., q_ // 256 / 255.), np.array([[(0, 0), (1, 0), (1, 1), (0, 1)]], float)); l1.L[-1][:] = u2(fi + 1, fi + 2)
+            edge(f, u2, low, L, k0, k1, hc is None and not on, not on); L += f['w_']
+    PC = {}
     for f in b.fx:                                                         # 자투리 벽
-        cl = CELL if f['w_'] > 1.2 else 8; X, Y = at.get(cl, (nf + 2) * cl); walls.append((b.id, X, Y, [(f['p0'], f['p1'], f['n'])], b.z0 + (b.kmin - 1) * H, H, nf + 2, cl)); low = None; A = kit.piece(b.style, f['w_']); e = (f['p1'] - f['p0']) / f['w_']
-        u2 = lambda r0, r1: np.array([(X / AW, (Y + r0 * cl) / AH), ((X + cl) / AW, (Y + r0 * cl) / AH), ((X + cl) / AW, (Y + r1 * cl) / AH), (X / AW, (Y + r1 * cl) / AH)])
-        for fi, k in enumerate(b.floors):
-            z = b.z0 + k * H; w = b.wings[f['w']]
-            if not w.here(k) or w.pas and k < min(w.vf) or f['g'] > z + H - .25 or f['ks'] and k not in f['ks']: continue
-            low = z if low is None else low; p = A['pos']; n = A['nrm']; Q = np.c_[f['p0'] + np.outer(p[:, 0], e) - np.outer(p[:, 1], f['n']), z + p[:, 2] * H / BH]; st.add(Q, np.c_[np.outer(n[:, 0], e) - np.outer(n[:, 1], f['n']), n[:, 2]], A['uv'], A['idx'], A['col'], np.c_[(X + np.clip(p[:, 0] / f['w_'], 0, 1) * cl) / AW, (Y + (fi + 1 + p[:, 2] / BH) * cl) / AH])
-            kb = KID[f'{b.style}_blank']; l1.quads(quadgrid(f['p0'], f['p1'], z, z + H)[None], (kb / 255., 7 / 255., 0, 0), np.array([[(0, 0), (f['w_'] / 4, 0), (f['w_'] / 4, 1), (0, 1)]], float)); l1.L[-1][:] = u2(fi + 1, fi + 2)
-        if not f['ks']: edge(f, u2, low, 0.)
-    rf = m('roof_green') if b.style not in ('factory', 'curtain', 'glass_lib', 'hq', 'gym', 'stone', 'inmun') else m('roof_grey')
+        cl = CELL if f['w_'] > 1.2 else 8; w = W[f['w']]; k0, k1 = min(f['ks']), max(f['ks']); nr = k1 - k0 + 3; X, Y = at.get(cl, nr * cl); walls.append((b.id, X, Y, [(f['p0'], f['p1'], f['n'])], b.z0 + (k0 - 1) * H, H, nr, cl)); low = None; e = (f['p1'] - f['p0']) / f['w_']; u2 = cell(X, Y, cl)
+        for k in sorted(f['ks']):
+            z = b.z0 + k * H; fi = k - k0
+            if not w.here(k) or w.pas and k < min(w.vf) or f['g'] > z + H - .25: continue
+            sn = sty(b, f, k); key = (sn, round(f['w_'], 3)); A = PC.get(key) or PC.setdefault(key, kit.piece(sn, f['w_'])); low = z if low is None else low; p = A['pos']; n = A['nrm']; Q = np.c_[f['p0'] + np.outer(p[:, 0], e) - np.outer(p[:, 1], f['n']), z + p[:, 2] * H / BH]; st.add(Q, np.c_[np.outer(n[:, 0], e) - np.outer(n[:, 1], f['n']), n[:, 2]], A['uv'], A['idx'], A['col'], np.c_[(X + np.clip(p[:, 0] / f['w_'], 0, 1) * cl) / AW, (Y + (fi + 1 + p[:, 2] / BH) * cl) / AH])
+            kb = KID[slots.mod(sn, 'blank')]; l1.quads(quadgrid(f['p0'], f['p1'], z, z + H)[None], (kb % 256 / 255., 7 / 255., 0, kb // 256 / 255.), np.array([[(0, 0), (f['w_'] / 4, 0), (f['w_'] / 4, 1), (0, 1)]], float)); l1.L[-1][:] = u2(fi + 1, fi + 2)
+        edge(f, u2, low, 0., k0, k1, f['base'], f['par'])
+    rf = m('roof_' + b.opt['roof']) if 'roof' in b.opt else m('roof_green') if b.style not in ('factory', 'curtain', 'glass_lib', 'hq', 'gym', 'stone', 'inmun') else m('roof_grey')
     done = Polygon()
-    for wi, w in enumerate(b.wings):
-        P = (w.poly.buffer(.15, join_style=2).intersection(b.poly) if plan.ispol(w) else w.poly).difference(done); done = done.union(w.poly.buffer(.01)); roofmesh(st, P, zt + .02, rf, uvr(wi), 4.0)
-    if b.use not in ('small',): rooftop(b, st, uvr, rnd, zt + .02)
-    for w in b.wings:
+    for wi in sorted(range(len(W)), key=lambda i: -W[i].kt):               # 높은 날개부터: 낮은 지붕은 탑 자리를 뺀다
+        w = W[wi]; P = (w.poly.buffer(.15, join_style=2).intersection(b.poly) if plan.ispol(w) else w.poly).difference(done); done = done.union(w.poly.buffer(.01)); roofmesh(st, P, w.zt + .02, rf, uvr(wi), 4.0)
+    if b.use not in ('small',): rooftop(b, st, uvr, rnd)
+    for w in W:
         if w.pas: pilotis(b, w, st, pasr)
-    u0 = walls[0][1:3]; corners(b, st, b.z0 + b.kmin * H, zt + PAR, lambda q: np.array([(rects[0][0] + 2) / AW, (rects[0][1] + 2) / AH]))
-    b.zt = zt; b.rects = rects; out['walls'] += walls; out['roofs'] += [(b.id, wi, rects[wi], w.o, w.u, w.v, w.L, w.W, zt + .02) for wi, w in enumerate(b.wings)]
+    corners(b, st, lambda q: np.array([(rects[0][0] + 2) / AW, (rects[0][1] + 2) / AH]), PAR)
+    b.zt = b.z0 + (b.kmax + 1) * H; b.rects = rects; import parts; out['roofs'] += parts.make(b, st, at, walls, uvr, PAR)
+    out['walls'] += walls; out['roofs'] += [(b.id, wi, rects[wi], w.o, w.u, w.v, w.L, w.W, w.zt + .02) for wi, w in enumerate(W)]
     return st, l1, inst
 def pilotis(b, w, st, pasr):
     """길이 지나가는 자리: 천장(윗층 바닥 밑), 보, 둥근 기둥. 빛은 옆벽 라이트맵에서 빌린다"""
-    H = b.H; k = max(w.vf); zc = b.z0 + (k + 1) * H; fi = b.floors.index(k); wl, wp = STY[b.style]['wall']; mt = m(wl, wp); c = np.array(w.poly.centroid.coords[0]); X, Y, R = max(pasr, key=lambda r: (-min(np.hypot(*((f['p0'] + f['p1']) / 2 - c)) for f in r[2]), len(r[2]))); o, e = R[0]['p0'], R[-1]['p1'] - R[0]['p0']; ln = np.hypot(*e); e = e / ln; cs = np.r_[0, np.cumsum([f['w_'] for f in R])]
+    H = b.H; k = max(w.vf); zc = b.z0 + (k + 1) * H; wl, wp = STY[b.style]['wall']; mt = m(wl, wp); c = np.array(w.poly.centroid.coords[0]); X, Y, R, k0_ = max(pasr, key=lambda r: (-min(np.hypot(*((f['p0'] + f['p1']) / 2 - c)) for f in r[2]), len(r[2]))); fi = k - k0_; o, e = R[0]['p0'], R[-1]['p1'] - R[0]['p0']; ln = np.hypot(*e); e = e / ln; cs = np.r_[0, np.cumsum([f['w_'] for f in R])]
     def lm(q, r):                                          # q: (n,2) 세계 좌표, r: 벽 아래에서 몇 층째 높이
         t = np.clip((np.asarray(q, float) - o) @ e, .05, cs[-1] - .05); i = np.clip(np.searchsorted(cs, t) - 1, 0, len(R) - 1); return np.stack([(X + (i + (t - cs[i]) / (cs[i + 1] - cs[i])) * CELL) / AW, np.full(len(t), (Y + (fi + 1 + r) * CELL) / AH)], 1)
     n = max(2, int(round(w.W / 1.2))); g = np.linspace(0, w.W, n + 1); nz = (0, 0, -1.)
@@ -200,7 +227,7 @@ def pilotis(b, w, st, pasr):
         for q in range(j, len(st.P)): st.L[q][:] = np.where((st.P[q][:, 2:3] > (lo + zc) / 2), lm(st.P[q][:, :2], .7), lm(st.P[q][:, :2], .15))
 def w_u(b, f): w = b.wings[f['w']]; return w.u if f['side'] < 2 else w.v
 def main():
-    KJ = json.load(open(f'{WORK}/export/kit.json')); KID = {k: v['id'] for k, v in KJ.items()}; bs = slots.run(); E = f'{WORK}/export/fac'; os.makedirs(E, exist_ok=True); [os.remove(f'{E}/{f}') for f in os.listdir(E)]
+    KID = Ids(); bs = slots.run(); on = os.environ.get('ONLY', '').split(); bs = {k: b for k, b in bs.items() if not on or T_[k][0] in on or str(k) in on}; E = f'{WORK}/export/fac'; os.makedirs(E, exist_ok=True); [os.remove(f'{E}/{f}') for f in os.listdir(E)]
     DRS[:] = [(*((e['f']['p0'] + e['f']['p1']) / 2), b.z0 + e['k'] * b.H, float(np.hypot(e['f']['w_'] / 2 + .3, 2.2))) for b in bs.values() for e in b.doors]
     at = Atlas()
     for pas in (0, 1):
@@ -211,9 +238,9 @@ def main():
             save(f'{E}/s_{k}.bin', weld(st.arrays()), dict(id=k)); save(f'{E}/l_{k}.bin', weld(l1.arrays()), dict(id=k))
             for q, r in sorted(inst.items()): a = np.array(r, '<f4'); g.append([q, len(blob), len(a)]); blob += a.tobytes(); ni += len(a)
             c = b.poly.envelope.bounds; J[k] = dict(name=b.name, use=b.use, z0=round(b.z0, 3), H=b.H, kmin=b.kmin, kmax=b.kmax, inst=g, box=[round(v, 2) for v in (c[0], c[1], b.z0 + b.kmin * b.H, c[2], c[3], b.zt + 1.2)]); nt += st.tris
-        town(at, KID, out, E if pas else None)
-        if not pas: at = at.pack()
-    open(f'{E}/inst.dat', 'wb').write(bytes(blob)); json.dump(J, open(f'{E}/bld.json', 'w'), ensure_ascii=False); pickle.dump(bs, open(f'{CACHE}/bld.pkl', 'wb')); pickle.dump(out, open(f'{CACHE}/faclm.pkl', 'wb')); print('inst', ni, 'static tris', nt, 'blob MB', round(len(blob) / 1e6, 2))
+        if not on: town(at, KID, out, E if pas else None)            # ONLY="101 306": 미리보기용으로 그 건물만
+        if not pas: at = at.pack(); KID.fix()
+    open(f'{E}/inst.dat', 'wb').write(bytes(blob)); json.dump(J, open(f'{E}/bld.json', 'w'), ensure_ascii=False); kit.export(KID.id); pickle.dump(bs, open(f'{CACHE}/bld.pkl', 'wb')); pickle.dump(out, open(f'{CACHE}/faclm.pkl', 'wb')); print('inst', ni, 'static tris', nt, 'blob MB', round(len(blob) / 1e6, 2))
 def board(st, p0, p1, nn, z0, z1, dp, r, lm, back=False):
     """간판 상자. r = signs.rect, 앞면(back 이면 뒷면도)에 그림"""
     q, u0, v0, u1, v1 = r; mt = m(q); n3 = np.array([*nn, 0]); a, b = np.array([*p0, 0]), np.array([*p1, 0]); z = lambda v: np.array([0, 0, v]); f = n3 * dp; k = [(u0 + .004, v0 + .004)] * 4
@@ -256,9 +283,9 @@ def town(at, KID, out, E):
                     z = z0 + k * H
                     if gh > z + H - .3:                                       # 거의 묻힌 칸: 비탈 낮은 쪽이 드러나면 막힌 벽으로 채운다(난수는 쓰지 않아 다른 건물이 안 바뀐다)
                         if gl > z + H + .05: continue
-                        l1.quads(quadgrid(p0, p1, z, z + H)[None], (KID[f'{sn}_blank'] / 255., .3, 2 / 255., 0), np.array([[(0, 0), (1, 0), (1, 1), (0, 1)]], float)); l1.L[-1][:] = np.array([((X + t * C2) / AW, (Y + fi * C2) / AH), ((X + (t + 1) * C2) / AW, (Y + fi * C2) / AH), ((X + (t + 1) * C2) / AW, (Y + (fi + 1) * C2) / AH), ((X + t * C2) / AW, (Y + (fi + 1) * C2) / AH)]); continue
+                        l1.quads(quadgrid(p0, p1, z, z + H)[None], (KID[f'{sn}_blank'] % 256 / 255., .3, 2 / 255., KID[f'{sn}_blank'] // 256 / 255.), np.array([[(0, 0), (1, 0), (1, 1), (0, 1)]], float)); l1.L[-1][:] = np.array([((X + t * C2) / AW, (Y + fi * C2) / AH), ((X + (t + 1) * C2) / AW, (Y + fi * C2) / AH), ((X + (t + 1) * C2) / AW, (Y + (fi + 1) * C2) / AH), ((X + t * C2) / AW, (Y + (fi + 1) * C2) / AH)]); continue
                     s2 = 'curtain' if k == 0 and g.area < 1500 and (shop or rnd.random() < .25) else sn; kd = 'blank' if gh > z + 1 or (ln < 2.2) or (k > 0 and rnd.random() < .12) else 'win2' if rnd.random() < .3 and STY[s2].get('ac') and k > 0 else 'win'; K2 = KID[f'{s2}_{kd}']; u = np.array([((X + t * C2) / AW, (Y + fi * C2) / AH), ((X + (t + 1) * C2) / AW, (Y + fi * C2) / AH), ((X + (t + 1) * C2) / AW, (Y + (fi + 1) * C2) / AH), ((X + t * C2) / AW, (Y + (fi + 1) * C2) / AH)])
-                    l1.quads(quadgrid(p0, p1, z, z + H)[None], (K2 / 255., rnd.randrange(256) / 255., (sk[t // 2] + 16 * (t % 2) + 64 if k == 0 and s2 == 'curtain' else 2) / 255., 0), np.array([[(0, 0), (1, 0), (1, 1), (0, 1)]], float)); l1.L[-1][:] = u
+                    l1.quads(quadgrid(p0, p1, z, z + H)[None], (K2 % 256 / 255., rnd.randrange(256) / 255., (sk[t // 2] + 16 * (t % 2) + 64 if k == 0 and s2 == 'curtain' else 2) / 255., K2 // 256 / 255.), np.array([[(0, 0), (1, 0), (1, 1), (0, 1)]], float)); l1.L[-1][:] = u
             ut = np.array([(X / AW, (Y + fl * C2 + 1) / AH), ((X + nb * C2) / AW, (Y + fl * C2 + 1) / AH), ((X + nb * C2) / AW, (Y + fl * C2 + 4) / AH), (X / AW, (Y + fl * C2 + 4) / AH)]); n3 = np.array([*nn, 0]); A, Q = np.array([*a, 0]), np.array([*q, 0])
             st.quads(quadgrid(a, q, zt, zt + 1.)[None], m(wl, wp), (np.array([[(0, 0), (ln, 0), (ln, 1), (0, 1)]]) / 2.)); st.L[-1][:] = ut; st.quads(np.array([[A + n3 * .05 + [0, 0, zt + 1], Q + n3 * .05 + [0, 0, zt + 1], Q - n3 * .2 + [0, 0, zt + 1], A - n3 * .2 + [0, 0, zt + 1]], [Q - n3 * .2 + [0, 0, zt], A - n3 * .2 + [0, 0, zt], A - n3 * .2 + [0, 0, zt + 1], Q - n3 * .2 + [0, 0, zt + 1]]]), m('concrete_wall', 'offwhite')); st.L[-1][:] = np.tile(ut, (2, 1)); lo = h.min() - 1
             st.quads(quadgrid(a, q, lo, z0 + kmin * H)[None], m('concrete_wall'), np.array([[(0, 0), (ln, 0), (ln, 3), (0, 3)]]) / 3.); st.L[-1][:] = ut * [1, 0] + [0, (Y + 1) / AH]

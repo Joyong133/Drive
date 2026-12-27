@@ -27,12 +27,12 @@ def building(b):
         if not len(T): return
         for r in DAT[g[1]:g[1] + g[2]]: M = r[:12].reshape(3, 4); Q = T @ M[:, :3].T + M[:, 3]; Q = Q[:, ::-1] if np.linalg.det(M[:, :3]) < 0 else Q; put(Q, O, tag + g[0])
     for ks, R in J['floors'].items():
-        k = int(ks); z = b.z0 + k * b.H; f = f'{E}/int/c_{b.id}_{k}.bin'
+        k = int(ks); z = b.z0 + k * b.H; f = f"{E}/int/c_{b.id}_{R.get('mesh', 99)}.bin"
         if os.path.exists(f): P, I, F = raw(f); put((P + [0, z, 0])[I], np.zeros(len(I), bool), f'{k}:corr')
         for g in R['g']: group(g, f'{k}:')
         for r in R['rooms'] + R['halls']: [group(g, f'{k}:') for g in r['g']]
         for d in R['doors']: X = np.array(d[2:4]) * d[6] / 2; c = np.array(d[:2]); a, e = c - X, c + X; h = d[7]; q = [(a[0], z, -a[1]), (e[0], z, -e[1]), (e[0], z + h, -e[1]), (a[0], z + h, -a[1])]; put(np.array([[q[0], q[1], q[2]], [q[0], q[2], q[3]]], 'f4'), np.ones(2, bool), f'{k}:door')
-        for e in J['evs']: X = np.array(e['X']); c = np.array(e['O']) + X * 2 + np.array(e['Y']) * .08; X = X / np.hypot(*X) * .5; a, e_ = c - X, c + X; q = [(a[0], z, -a[1]), (e_[0], z, -e_[1]), (e_[0], z + 2.2, -e_[1]), (a[0], z + 2.2, -a[1])]; put(np.array([[q[0], q[1], q[2]], [q[0], q[2], q[3]]], 'f4'), np.ones(2, bool), f'{k}:ev')
+        for e in [e for e in J['evs'] if k <= e['t']]: X = np.array(e['X']); c = np.array(e['O']) + X * 2 + np.array(e['Y']) * .08; X = X / np.hypot(*X) * .5; a, e_ = c - X, c + X; q = [(a[0], z, -a[1]), (e_[0], z, -e_[1]), (e_[0], z + 2.2, -e_[1]), (a[0], z + 2.2, -a[1])]; put(np.array([[q[0], q[1], q[2]], [q[0], q[2], q[3]]], 'f4'), np.ones(2, bool), f'{k}:ev')
     return np.concatenate(TT).astype('f4'), np.concatenate(OO), np.concatenate(NM), names, J
 def origins(b, J):
     L = []

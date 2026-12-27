@@ -113,7 +113,7 @@ def main():
                 if solid.intersects(a): dead[f'{b}:{k}:{i}'] = 1
     print('막힌 문', dead)
     for b, J in JJ.items():
-        C += [tuple(c) for c in J.get('cols', [])]; U = unary_union([Polygon(w).buffer(.01, join_style=2) for w in GW(J)]); g = unary_union([LineString(r.simplify(.03).coords) for P in polys(U) for r in (P.exterior, *P.interiors)]); cut = []
+        C += [tuple(c) for c in J.get('cols', [])]; S += [tuple(q) for q in J.get('sol', [])]; U = unary_union([Polygon(w).buffer(.01, join_style=2) for w in GW(J)]); g = unary_union([LineString(r.simplify(.03).coords) for P in polys(U) for r in (P.exterior, *P.interiors)]); cut = []
         for k, F in J['floors'].items():
             for i, e in enumerate(F.get('ext', [])):
                 if f'{b}:{k}:{i}' in dead: continue

@@ -5,7 +5,7 @@ from common import *
 import bpy, mats, trees, kit
 from meshlib import *
 X = {}; ARG = sys.argv[1:]; WHAT = ARG[0] if ARG else 'all'; SC = float(ARG[1]) if len(ARG) > 1 else 1.; SPP = int(ARG[2]) if len(ARG) > 2 else 48
-SUN_AZ, SUN_EL = 138., 46.; SUN_L = 2.05; AW, AH, CELL = 4096, 3072, 16
+SUN_AZ, SUN_EL = 138., 46.; SUN_L = 2.05; AW, AH, CELL = LMW, LMH, LMC
 def reset():
     bpy.ops.wm.read_factory_settings(use_empty=True); s = bpy.context.scene; s.render.engine = 'CYCLES'; c = s.cycles; c.device = 'CPU'; c.samples = SPP; c.use_adaptive_sampling = False; c.max_bounces = 4; c.diffuse_bounces = 3; c.glossy_bounces = 0; c.transmission_bounces = 0; c.transparent_max_bounces = 2; c.caustics_reflective = False; c.caustics_refractive = False; c.sample_clamp_indirect = 6; c.use_denoising = False
     s.render.threads_mode = 'AUTO'; s.view_settings.view_transform = 'Standard'; w = bpy.data.worlds.new('w'); s.world = w
@@ -40,7 +40,8 @@ def scene():
     s = reset(); t0 = time.time(); E = f'{WORK}/export'; g = pickle.load(open(f'{CACHE}/ground.pkl', 'rb'))
     P, I, C = cat([(d, albedo(d['col'], 'ground')) for d in g['ch'].values()]); X['ground'] = [mesh('ground', P, I, C)]; F = [(d, albedo(d['col'], 'facade') * 0 + .3) for d in g['met'].values()]; P, I, C = cat(F); X['ground'].append(mesh('met', P, I, C))
     X['bcol'] = bpy.data.collections.new('b'); s.collection.children.link(X['bcol']); X['tcol'] = bpy.data.collections.new('t'); s.collection.children.link(X['tcol'])
-    P, I, C = cat([(d, albedo(d['col'], 'facade')) for d in (readbin(f) for f in glob.glob(f'{E}/fac/s_*.bin') + glob.glob(f'{E}/fac/ts_*.bin'))]); o = mesh('stat', P, I, C, link=False); X['bcol'].objects.link(o)
+    def opaque(d): r, g = (np.round(d['col'][d['idx'][:, 0], q] * 255) for q in (0, 1)); return dict(d, idx=d['idx'][(r < 255) | (g >= 16)])      # 비치는 유리는 그늘을 만들지 않는다(뒤쪽 벽과 방이 까매지는 것 방지)
+    P, I, C = cat([(opaque(d), albedo(d['col'], 'facade')) for d in (readbin(f) for f in glob.glob(f'{E}/fac/s_*.bin') + glob.glob(f'{E}/fac/ts_*.bin'))]); o = mesh('stat', P, I, C, link=False); X['bcol'].objects.link(o)
     L = []                                                    # 동네 LOD1: 칸 텍스처 평균색
     for f in glob.glob(f'{E}/fac/tl_*.bin'): d = readbin(f); L.append((d, np.full((len(d['pos']), 3), .32)))
     P, I, C = cat(L); o = mesh('town', P, I, C, link=False); X['bcol'].objects.link(o)

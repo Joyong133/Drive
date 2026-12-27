@@ -20,9 +20,16 @@ def paint():
     if 'paint' not in M_:
         m = bpy.data.materials.new('차 도장'); m.use_nodes = True; t = m.node_tree; b = next(q for q in t.nodes if q.type == 'BSDF_PRINCIPLED'); o = t.nodes.new('ShaderNodeObjectInfo'); t.links.new(o.outputs['Color'], b.inputs['Base Color']); b.inputs['Roughness'].default_value = .32; b.inputs['Metallic'].default_value = .25; b.inputs['Coat Weight'].default_value = .7; b.inputs['Coat Roughness'].default_value = .06; M_['paint'] = m
     return M_['paint']
+TINT = [tuple(float(v) for v in q.split(',')) for q in __import__('re').findall(r'vec3\(([^)]+)\)', next(l for l in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../godot/shaders/fac_core.gdshaderinc')) if 'TINT[8]' in l).split('=', 1)[1])]
+def glass(g):
+    """창 유리: 앱과 같은 색. 16 을 더한 것은 뒤가 막힌 유리판(층 사이)"""
+    k = f'glass{g}'
+    if k in M_: return M_[k]
+    m = bpy.data.materials.new(f'유리 {g % 16}{" 막힘" if g >= 16 else ""}'); m.use_nodes = True; b = next(q for q in m.node_tree.nodes if q.type == 'BSDF_PRINCIPLED'); t = np.array(TINT[min(g % 16, 7)]); c = t * (.30 if g >= 16 else .10); b.inputs['Base Color'].default_value = (*c, 1); b.inputs['Roughness'].default_value = .05; b.inputs['IOR'].default_value = 1.75; b.inputs['Specular Tint'].default_value = (*(t ** .6), 1); m.diffuse_color = (*c, 1); M_[k] = m; return m
 def mat(st, i):
     """질감 재질: 색 x 팔레트, 요철(R,G), 거칠기(B)"""
     if st == 'interior' and i == 254: return paint()
+    if i >= 1000: return glass(i - 1000)
     k = f'bay_{i:03d}' if st == 'bay' else f'{"dec" if CLEAR else "odec"}_{i - 100:02d}' if st == 'interior' and 100 <= i < 255 else f'{st}_{i:02d}'
     if k in M_: return M_[k]
     nm = mats.SETS[st][i][0] if st in mats.SETS and i < len(mats.SETS[st]) else k; m = bpy.data.materials.new(f'{st} {nm}'); m.use_nodes = True; t = m.node_tree; n = t.nodes; L = t.links; b = next(q for q in n if q.type == 'BSDF_PRINCIPLED'); M_[k] = m
@@ -61,10 +68,11 @@ def mesh(nm, P, U, C, F, st, leaf=False, tint=None):
     P = np.asarray(P, 'f4'); F = np.asarray(F, np.int32); q = np.round(C * 255).astype(int); fa = q[F]; ly = fa[:, 0, 0]
     if not leaf and st in ('ground', 'facade'): ly = np.where((C[F][:, :, 2].mean(1) > .5) & (ly != 255), fa[:, 0, 1], ly)
     if not leaf and st == 'interior': ly = np.where(fa[:, 0, 3] == 220, 254, ly)
+    if not leaf and st == 'facade' and not CLEAR: ly = np.where(ly == 255, 1000 + fa[:, 0, 1], ly)
     ids, mi = np.unique(ly, return_inverse=True); me = bpy.data.meshes.new(nm); me.vertices.add(len(P)); me.vertices.foreach_set('co', P.ravel()); me.loops.add(F.size); me.loops.foreach_set('vertex_index', F.ravel()); me.polygons.add(len(F)); me.polygons.foreach_set('loop_start', np.arange(0, F.size, 3, dtype=np.int32)); me.polygons.foreach_set('material_index', mi.astype(np.int32).ravel())
     if st == 'interior' and not leaf: z = np.array([mats.SIZE['interior'].get(x[0], 1.) for x in mats.SETS['interior']] + [1.] * 300); U = U / z[np.clip(q[:, 0], 0, 299)][:, None]      # 소품 UV 는 미터
     u = me.uv_layers.new(name='UV'); u.data.foreach_set('uv', np.asarray(U, 'f4')[F].ravel())
-    if not leaf: a = me.attributes.new('tint', 'BYTE_COLOR', 'POINT'); c = np.ones((len(P), 4), 'f4'); c[:, :3] = np.clip(np.where((q[:, 0] == 255)[:, None], 1., (PAL[np.clip(q[:, 3], 0, 255)] if tint is None else tint) if st != 'bay' else 1.), 0, 1); a.data.foreach_set('color', c.ravel())
+    if not leaf: a = me.attributes.new('tint', 'FLOAT_COLOR', 'POINT'); c = np.ones((len(P), 4), 'f4'); c[:, :3] = np.clip(np.where((q[:, 0] == 255)[:, None], 1., (PAL[np.clip(q[:, 3], 0, 255)] if tint is None else tint) if st != 'bay' else 1.), 0, 2); a.data.foreach_set('color', c.ravel())
     for i in ids: me.materials.append(leafmat(int(i)) if leaf else mat(st, int(i)))
     me.update(); me.validate(); return me
 def coll(nm, par=None): c = bpy.data.collections.new(nm); (par or bpy.context.scene.collection).children.link(c); return c

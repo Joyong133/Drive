@@ -6,7 +6,7 @@ render_mode unshaded, fog_disabled, shadows_disabled;
 uniform sampler2DArray ba : filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2DArray bn : filter_linear_mipmap_anisotropic, repeat_disable;
 varying vec3 wp; varying vec3 wn; varying flat vec3 cd;
-void vertex() { wp = VERTEX; wn = NORMAL; cd = floor(COLOR.rgb * 255.0 + 0.5); }
+void vertex() { wp = VERTEX; wn = NORMAL; vec4 k = floor(COLOR * 255.0 + 0.5); cd = vec3(k.r + k.a * 256.0, k.gb); }
 void fragment() {
 	vec3 vd = wp - CAMERA_POSITION_WORLD; float dist = length(vd); vd /= dist; vec3 N = normalize(wn); vec4 L = lmap(UV2); vec2 u = vec2(UV.x, 1.0 - UV.y);
 	vec3 a = texture(ba, vec3(u, cd.x)).rgb; vec3 q = texture(bn, vec3(u, cd.x)).rgb; a *= a; float g = 1.0 - smoothstep(0.03, 0.20, q.z); vec3 rt = normalize(cross(-N, vec3(0.0, 1.0, 0.0))); vec2 t = q.xy * 2.0 - 1.0; vec3 n = normalize(N * sqrt(max(1.0 - dot(t, t), 0.1)) + rt * t.x + vec3(0.0, t.y, 0.0));

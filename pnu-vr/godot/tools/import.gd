@@ -118,7 +118,7 @@ func noise() -> Texture:
 
 const DataRes = preload("res://scripts/datares.gd")
 func inst():          # 건물별 LOD0 인스턴스 버퍼 + 정보
-	var J: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("%s/export/fac/bld.json" % W)); var B := FileAccess.get_file_as_bytes("%s/export/fac/inst.dat" % W); var K: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("%s/export/kit.json" % W)); var names := []; names.resize(K.size())
+	var J: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("%s/export/fac/bld.json" % W)); var B := FileAccess.get_file_as_bytes("%s/export/fac/inst.dat" % W); var K: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("%s/export/kit.json" % W)); var names := {}
 	for k in K: names[int(K[k].id)] = k
 	for b in J:
 		var r := []

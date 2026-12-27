@@ -45,12 +45,13 @@ def bestrect(R, th, tol=1.4):
     return best
 class Wing:
     vf = frozenset(); pas = False; cols = ()                # pas: 1층을 뚫고 길이 지나가는 필로티 날개. vf: 그 날개가 비어 있는 층들
-    def here(w, k): return not (w.pas and k in w.vf)
+    dt = 0; kt = 99                                         # dt: 건물 꼭대기보다 몇 층 낮은 날개인가(탑 + 낮은 채). kt: 그 날개의 맨 위층
+    def here(w, k): return k <= w.kt and not (w.pas and k in w.vf)
     def ends(w, k):
-        """층 k 에서 이어지는 복도 끝(그 층에 없는 필로티 쪽은 뺀다)"""
-        return w.endopen - w.vend if k in w.vf else w.endopen
+        """층 k 에서 이어지는 복도 끝(그 층에 옆 날개가 없으면 뺀다)"""
+        return {e for e in w.endopen if any(a.here(k) for a in w.enb.get(e, ()))}
     """o: 원점(세계), u: 길이 방향, v: 폭 방향. (s,t) -> o+u*s+v*t"""
-    def __init__(w, o, th, L, W): w.o = np.array(o, float); w.th = th; a = np.radians(th); w.u = np.array([np.cos(a), np.sin(a)]); w.v = np.array([-np.sin(a), np.cos(a)]); w.L = L; w.W = W; w.links = []; w.bands = []; w.vend = set()
+    def __init__(w, o, th, L, W): w.o = np.array(o, float); w.th = th; a = np.radians(th); w.u = np.array([np.cos(a), np.sin(a)]); w.v = np.array([-np.sin(a), np.cos(a)]); w.L = L; w.W = W; w.links = []; w.bands = []; w.enb = {}
     def p(w, s, t): return w.o + w.u * np.asarray(s, float)[..., None] + w.v * np.asarray(t, float)[..., None] if np.ndim(s) or np.ndim(t) else w.o + w.u * s + w.v * t
     def st(w, q): d = np.asarray(q, float) - w.o; return d @ w.u, d @ w.v
     @property
@@ -111,10 +112,10 @@ def decompose(P, minw=3.4, mina=24):
         if R.is_empty or R.area < 14: break
     return out, ths
 
-def corr_w(W, use): return (1.9 if use == 'dorm' else 2.3 if W < 16 else 2.7 if W < 20 else 3.0)
+def corr_w(W, use): return (1.9 if use in ('dorm', 'guest') else 2.3 if W < 16 else 2.7 if W < 20 else 3.0)
 def mkbands(w, use, align=None):
     """띠: (종류, t0, t1, 앞면방향) 앞면 = 복도에 닿는 쪽(-1: t0, +1: t1)"""
-    W = w.W; c = corr_w(W, use); small = use in ('dorm', 'research')
+    W = w.W; c = corr_w(W, use); small = use in ('dorm', 'guest', 'research')
     if (W < 6.4 or (W < 9 and w.L < 13) or w.L < 9) and not w.pas: return [('one', 0, W, 0)]
     if W < 9.4 or (W < 12.2 and not (small and W > 11.4)):       # 편복도
         c = min(c, 2.2) if W < 9.4 else c; s = align if align is not None and (align < .2 * W or align > .8 * W) else None
@@ -145,21 +146,35 @@ def snap(Ws):
                 elif side == 2: w.W += far
                 else: w.o = w.o - w.u * far; w.L += far
     return Ws
-def bridge(a, sa, tb, w, Ws): pass
+def split(Ws, S):
+    """길이 방향으로 자르기. S = {날개: [(길이, 낮은 층수), ...]} 마지막 길이는 남는 만큼"""
+    R = []
+    for i, w in enumerate(Ws):
+        if i not in S: R.append(w); continue
+        s = 0.
+        for j, (l, dt) in enumerate(S[i]): l = w.L - s if j == len(S[i]) - 1 else l; q = Wing(w.p(s, 0), w.th, l, w.W); q.dt = dt; R.append(q); s += l
+    return R
 class Bld: pass
 def mrr(g, wmin):
     """같은 넓이의 최소 회전 사각형"""
     c = np.array(g.minimum_rotated_rectangle.exterior.coords)[:4]; e = np.diff(np.r_[c, c[:1]], axis=0); l = np.hypot(e[:, 0], e[:, 1]); i = int(l[0] < l[1]); L = l[i]; th = np.degrees(np.arctan2(e[i][1], e[i][0]))
     W = max(wmin, g.area / L); m = np.array(g.centroid.coords[0]); a = np.radians(th); u = np.array([np.cos(a), np.sin(a)]); v = np.array([-u[1], u[0]]); return Wing(m - u * L / 2 - v * W / 2, th, L, W)
-OPENUSE = {'gym', 'gym2', 'lib', 'hall', 'factory', 'plant', 'museum', 'cafe', 'store', 'clean', 'tank', 'small'}
+OPENUSE = {'gym', 'gym2', 'lib', 'hall', 'factory', 'plant', 'museum', 'cafe', 'store', 'clean', 'tank', 'small', 'deck'}
 def make(k, D):
     nm, use, nf, nb, H, style, opt = BT[k]; b = Bld(); b.id = k; b.name = nm; b.use = use; b.style = style; b.H = H; b.opt = opt; g = max(polys(D[k][0]), key=lambda q: q.area); b.foot = g; b.nf = nf; b.nb = nb
-    if opt.get('mrr') or k in (106, 108): Ws = [mrr(g, 12.0)]
+    ws = opt.get('ws')                                      # 손으로 정한 날개: (x, y, 방향, 길이, 폭[, 낮은 층수[, 복도 자리 t]])
+    if ws: Ws = [Wing(q[:2], *q[2:5]) for q in ws]; [setattr(w, 'dt', q[5]) for w, q in zip(Ws, ws) if len(q) > 5]; [setattr(w, 'al', q[6]) for w, q in zip(Ws, ws) if len(q) > 6]
+    elif opt.get('mrr'): Ws = [mrr(g, 12.0)]
     else: Ws, _ = decompose(g)
     if not Ws: Ws = [mrr(g, 2.4)]
-    mn = manual(k, g, Ws); b.man = mn is not None
-    if b.man: Ws = mn
-    else: Ws = [q for w in Ws for q in (ring(w) if w.W > 31.5 and use not in OPENUSE and not opt.get('noring') else [w])]; snap(Ws)
+    mn = None if ws else manual(k, g, Ws); b.man = mn is not None or 'pas' in opt
+    if mn is not None: Ws = mn
+    elif not ws: Ws = [q for w in Ws for q in (ring(w) if w.W > 31.5 and use not in OPENUSE and not opt.get('noring') else [w])]; snap(Ws)
+    if opt.get('split'): Ws = split(Ws, opt['split'])
+    for i, d in opt.get('dt', {}).items(): Ws[i].dt = d
+    for i, c in opt.get('pas', {}).items(): Ws[i].pas = True; Ws[i].cols = c          # 기둥만 남기고 뚫린 아래층(필로티): {날개: [(s, t) 기둥, ...]}
+    m_ = min(w.dt for w in Ws)
+    for w in Ws: w.dt -= m_
     b.wings = Ws
     A = [w.poly.area for w in Ws]; order = sorted(range(len(Ws)), key=lambda i: -A[i]); done = []
     for i in order:
@@ -184,7 +199,8 @@ def reach(w, t, s):
 def connect(b):
     """날개 사이 통로. w.links: (띠번호, s0, s1), w.endopen: 복도 끝 열림, w.sideopen"""
     Ws = b.wings; E = []
-    for w in Ws: w.links = []; w.endopen = set(); w.vend = set(); w.gate = []
+    for w in Ws: w.links = []; w.endopen = set(); w.enb = {}; w.gate = []
+    def end(w, e, a): w.endopen.add(e); w.enb.setdefault(e, []).append(a)          # 복도 끝 e 가 날개 a 로 이어진다
     def link(a, side, s0, s1):                            # a 의 side(0: t=0, 1: t=W) 에서 가장 가까운 복도까지 뚫기
         n = len(a.bands); rng = range(n) if side == 0 else range(n - 1, -1, -1)
         if a.bands[0][0] == 'one': a.gate.append((side, s0, s1)); return
@@ -204,12 +220,12 @@ def connect(b):
                     if not (-.3 < sa < a.L + .3 and -.3 < ta < a.W + .3): continue
                     cs = abs(np.dot(d, a.v)); hw = (c[2] - c[1]) / 2 / max(cs, .5)
                     if cs > .55:
-                        side = 0 if np.dot(d, a.v) > 0 else 1; s0 = float(np.clip(sa - hw, 0, a.L - 2 * hw)); link(a, side, s0, s0 + 2 * hw); w.endopen.add((e, c[1])); w.vend |= {(e, c[1])} if a.pas else set(); ok = True
+                        side = 0 if np.dot(d, a.v) > 0 else 1; s0 = float(np.clip(sa - hw, 0, a.L - 2 * hw)); link(a, side, s0, s0 + 2 * hw); end(w, (e, c[1]), a); ok = True
                     else:
                         i2 = reach(a, ta, sa)
                         x = a.bands[i2]; g0, g1 = max(ta - hw, x[1] + .3), min(ta + hw, x[2] - .3)
-                        if a.open and x[0] in ('open', 'hall') and g1 - g0 > 1.2: a.gate.append((2 if sa < a.L / 2 else 3, g0, g1)); w.endopen.add((e, c[1])); ok = True
-                        elif x[0] == 'corr': a.endopen.add((0 if sa < a.L / 2 else 1, a.bands[i2][1])); w.endopen.add((e, c[1])); w.vend |= {(e, c[1])} if a.pas else set(); a.vend |= {(0 if sa < a.L / 2 else 1, a.bands[i2][1])} if w.pas else set(); ok = True
+                        if a.open and x[0] in ('open', 'hall') and g1 - g0 > 1.2: a.gate.append((2 if sa < a.L / 2 else 3, g0, g1)); end(w, (e, c[1]), a); ok = True
+                        elif x[0] == 'corr': end(a, (0 if sa < a.L / 2 else 1, a.bands[i2][1]), w); end(w, (e, c[1]), a); ok = True
             if ok: E.append((min(i, j), max(i, j)))
     ed = set(E)
     for i, w in enumerate(Ws):                              # 옆면끼리 닿는 경우
@@ -229,12 +245,12 @@ def connect(b):
             p = next((p for p in cp if okp(w, r[0][0], p) and okp(a, r[1][0], p)), None)
             if p is None: continue
             r = [(r[0][0], *w.st(p)), (r[1][0], *a.st(p))]
-            for q, (sd, s, t) in zip((w, a), r):
+            for q, o_, (sd, s, t) in zip((w, a), (a, w), r):
                 hw = min(1.3, ln / 2 - .3)
                 if sd < 2: s0 = float(np.clip(s - hw, .0, q.L - 2 * hw)); link(q, sd, s0, s0 + 2 * hw)
                 else:
                     c = next((c for c in corrs(q) if c[1] + .45 < t < c[2] - .45), None)
-                    if c: q.endopen.add((sd - 2, c[1]))
+                    if c: end(q, (sd - 2, c[1]), o_)
                     else: q.gate.append((sd, t - hw, t + hw))
             ed.add((i, j))
     for i, w in enumerate(Ws):                              # 다각형 로비: 맞닿은 변마다 상대 복도로 뚫는다
@@ -249,12 +265,13 @@ def connect(b):
                     elif sd > 1:
                         for x in corrs(a):
                             u, v = max(lo, x[1]), min(hi, x[2])
-                            if v - u > 1.2: op.append((u, v)); a.endopen.add((sd - 2, x[1]))
+                            if v - u > 1.2: op.append((u, v)); end(a, (sd - 2, x[1]), w)
                     elif hi - lo > 4: op = [(c - 1.15, c + 1.15)]; link(a, sd, c - 1.15, c + 1.15)
                     for u, v in op: g = sorted(float(np.dot(Q0 + d2 * q - P0, d)) for q in (u, v)); g = [max(g[0], w.eo[e] + .06), min(g[1], w.eo[e] + w.il[e] - .06)]; w.gate.append((4 + e, *map(float, g))); ed.add((min(i, j), max(i, j)))
     return sorted(ed)
-def comps(b):
-    import networkx as nx; G = nx.Graph(); G.add_nodes_from(range(len(b.wings))); G.add_edges_from(b.adj); return list(nx.connected_components(G))
+def comps(b, ks=None):
+    """이어진 날개 묶음(ks: 볼 날개만)"""
+    import networkx as nx; G = nx.Graph(); ks = set(range(len(b.wings)) if ks is None else ks); G.add_nodes_from(sorted(ks)); G.add_edges_from(e for e in b.adj if e[0] in ks and e[1] in ks); return list(nx.connected_components(G))
 def allb(): D = load('building'); return {k: make(k, D) for k in BT}
 CB = dict(room='#9cc4e4', corr='#f6e3a1', core='#c9b6e4', open='#b9e0b0', one='#ddd')
 def draw(bs, fn, lab=None, c=10, sz=2.3):

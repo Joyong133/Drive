@@ -10,6 +10,6 @@ def fbm(n=256, seed=0, beta=1.7, lo=2):
 Image.fromarray((np.stack([fbm(seed=1), fbm(seed=2, beta=1.4), 0 * fbm()], 2) * 255).astype('u1')).save(f'{EXP}/noise.png')
 json.dump([[list(map(float, c)) for c in r] for r in paltable()], open(f'{EXP}/pal.json', 'w'))
 # 창 모양 표(햇빛 자국용): 양식별 'win' 칸의 구멍 최대 2개
-K = json.load(open(f'{EXP}/kit.json')); S = sorted({x.rsplit('_', 1)[0] for x in K}); W = [(K[f'{s}_win']['holes'] + [[0, 0, 0, 0]] * 2)[:2] for s in S]
+W = json.load(open(f'{EXP}/whole.json'))
 f = lambda h: 'vec4(' + ', '.join(f'{v:.2f}' for v in h) + ')'
-open(f'{PROJ}/godot/shaders/winhole.gdshaderinc', 'w').write(f'// 자동 생성(misc_tex.py): 양식별 창 구멍 x0,x1,z0,z1\nconst vec4 WHOLE[{len(S) * 2}] = {{ ' + ', '.join(f(h) for w in W for h in w) + ' };\n')
+open(f'{PROJ}/godot/shaders/winhole.gdshaderinc', 'w').write(f'// 자동 생성(misc_tex.py): 양식별 창 구멍 x0,x1,z0,z1\nconst vec4 WHOLE[{len(W) * 2}] = {{ ' + ', '.join(f(h) for w in W for h in w) + ' };\n')
