@@ -144,6 +144,7 @@ def moved(g, p):
 def step(q, w):
     """지도의 계단 고치기. None = 뺀다"""
     if q.distance(Point(USO)) < .5 and q.length < 14: return USN
+    if q.distance(Point(50.9, 228.3)) < .5 and q.length < 14: return LineString([q.coords[0], (51.3, 232.5)]), w          # 금정회관 북서쪽: 끝이 벽돌 별채에 물린다. 별채를 비켜 찻길 쪽으로
     return q, w
 STEPS = [US, HST]                                                                # 더 놓는 계단
 # ---------------------------------------------------------------- 넉넉한터 남쪽 찻길: 가운데 철쭉 화단(2016 년 사진)
@@ -188,7 +189,7 @@ def bridge(mb, mx, c, z, W, up=.02):
     def bar(a, b, t): x = (b - a) / np.linalg.norm(b - a); y = np.array([*n[0], 0.]); w = np.cross(x, y); w /= np.linalg.norm(w); M = np.eye(4); M[:3, 0], M[:3, 1], M[:3, 2], M[:3, 3] = x, y, w, a; mx.box((0, -t / 2, -t / 2), (np.linalg.norm(b - a), t / 2, t / 2), S, '', 1 / 2., M=M)
     for sg in (-1, 1):
         o = sg * (W / 2 + .10); T_ = [at_(v, o, k) for v, k in zip(q, h)]; B_ = [at_(v, o, .20) for v in q]; [bar(a, b, .11) for a, b in zip(T_[:-1], T_[1:])]; [bar(a, b, .09) for a, b in zip(B_[:-1], B_[1:])]; [bar(B_[i], T_[i], .16 if i in (0, m) else .06) for i in range(m + 1)]; [bar(B_[i] if i % 2 else T_[i], T_[i + 1] if i % 2 else B_[i + 1], .05) for i in range(m)]
-def build(met):
+def build(met, L):
     """met['stairs'](밟는 돌계단), met['rampx'](담·난간)에 넣고 부딪히는 선과 기둥을 돌려준다"""
     from ground import col, rail, G; from meshlib import MB; from mats import PNAME; from terrain import height
     ms, mx = met.setdefault('stairs', MB()), met.setdefault('rampx', MB()); H = lambda p: float(height(np.array([p[0]]), np.array([p[1]]))[0]); T = lambda a, t: col(a, a, 0, PNAME[t]); R = []; add = lambda P: R.extend((*a, *b) for a, b in zip(np.asarray(P)[:-1].tolist(), np.asarray(P)[1:].tolist()))
@@ -201,7 +202,9 @@ def build(met):
     # 진리의 뜰: 누런 자연석 담
     c = curve([(152.6, -235.6), (153.7, -240.4), (155.9, -246.2)]); q = np.array([c.interpolate(v).coords[0][:2] for v in np.linspace(0, c.length, 22)]); zz = height(*q.T) + .13; wall(mx, q, .46, zz + .78, T('stonewall', 'ochst'), T('stonewall', 'ochst'), 0, 0); add(q[::3])
     # 무지개문 북쪽 보도 바깥 난간, 콰이강의 다리 어귀 난간
-    C = (G['concrete'] / 255., G['concrete'] / 255., 0, PNAME['char'] / 255.); q = [rq(s, 8.55) for s in np.arange(36, 61.5, 2.5)]; rail(mx, [(*p, H(p) + .13) for p in q], 1.0, .022, 2.4); add(q)
+    C = (G['concrete'] / 255., G['concrete'] / 255., 0, PNAME['char'] / 255.); W_ = L['regions']['walk'].union(L['regions']['pave']).buffer(.35)
+    for l in lines(LineString([rq(s, 8.55) for s in np.arange(36, 61.5, 2.5)]).difference(W_)):          # 보도를 가로지르는 데는 끊는다
+        if l.length > 6: q = [np.array(l.interpolate(v).coords[0]) for v in np.linspace(0, l.length, int(round(l.length / 2.4)) + 1)]; rail(mx, [(*p, H(p) + .13) for p in q], 1.0, .022, 2.4); add(q)
     for P in KRAIL: rail(mx, [(*p, H(p) + .13) for p in P], 1.02, .026, 2.2, C); add(P)
     R += court.build(met, wall, rail, T, H); print('정원: 숲 돌계단', n, '단, 담·난간 선', len(R)); return dict(rails=R, posts=[])
 KW = (V(-25.7, -23.7), V(-27.9, -45.6)); KD = unit(KW[1] - KW[0]); KRAIL = [[at(KW[0], KD, -.3, s * 1.2), at(KW[0], KD, -2.2, s * 2.2), at(KW[0], KD, -4.4, s * 4.6)] for s in (1, -1)] + [[at(KW[1], KD, .3, s * 1.2), at(KW[1], KD, 2., s * 2.3), at(KW[1], KD, 3.6, s * 4.4)] for s in (1, -1)]

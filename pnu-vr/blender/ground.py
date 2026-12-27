@@ -461,6 +461,6 @@ def stands(L, met):
     rail(mx, [Q(-S.SL + .1, S.VB - .12, top), Q(S.SL - .1, S.VB - .12, top)], 1.05, post=2.); L['stand'] = dict(z=top, zb=zb); print('관람석 높이', round(zb, 2), '->', round(top, 2))
 if __name__ == '__main__':
     import time; t = time.time(); L, ch, _ = build(); met = {}; st = stairs(ch, L, met); br = bridges(L, met); un = underpass(L, met); stands(L, met); 
-    for pz in (plaza.build(met), landmark.build(met)): un['rails'] += pz['rails']; un['posts'] += pz['posts']
+    for pz in (plaza.build(met), landmark.build(met, L)): un['rails'] += pz['rails']; un['posts'] += pz['posts']
     print('chunks', len(ch), 'tris', sum(m.tris for m in ch.values()), {k: m.tris for k, m in met.items()}, 'stairs', len(st), [(b['name'], len(b['pts'])) for b in br], round(time.time() - t, 1), 's')
     pickle.dump(dict(ch={k: weld(m.arrays()) for k, m in ch.items()}, met={k: weld(m.arrays()) for k, m in met.items()}, stairs=st, bridges=br, under=un, far=L['far'], stand=L.get('stand')), open(f'{CACHE}/ground.pkl', 'wb'))

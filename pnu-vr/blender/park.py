@@ -105,9 +105,10 @@ def cars():
 COLS = [(a, b) for a in CA for b in CB if H.buffer(-.55).contains(Point(a, b)) and not (abs(a - 9.35) < .1 and b > 103) and not any(z.buffer(-.02).intersects(box(a - .28, b - .28, a + .28, b + .28)) for z, _ in ROWS)]
 LA, LB = 9.35 + 2.025, 102.9                                      # 등 격자의 기준: a 4.05 m, b 8.1 m 간격(ground.gdshader 의 바닥 비침과 같다)
 LAMPS = [(LA + 4.05 * i, LB - 8.1 * j) for i in range(-4, 20) for j in range(-1, 11) if H.buffer(-.75).contains(Point(LA + 4.05 * i, LB - 8.1 * j))]
+MOUTH = {}                                                        # 굴마다 입구 면의 바깥 방향(build 가 채운다)
 def zcorr(i, v, zp):
     """차 입구 굴의 바닥 높이"""
-    c, e = CORR[i]; l = np.hypot(*(e - c)); s = np.clip((np.asarray(v, float) - c) @ (e - c) / l / l, 0, 1); s = s * s * (3 - 2 * s) * .35 + s * .65; return zp + (ZH - zp) * s
+    c, e = CORR[i]; v = np.asarray(v, float); l = np.hypot(*(e - c)); s = np.clip((v - c) @ (e - c) / l / l, 0, 1); s = s * s * (3 - 2 * s) * .35 + s * .65; return zp + (ZH - zp) * s * np.clip((c - v) @ MOUTH[i] / 1.6, 0, 1)          # 입구 면이 굴 방향과 비스듬해도 그 면에서는 길 높이와 꼭 같다
 def tz(v, zp):
     """바닥 높이: 주차장은 평평, 굴은 비탈"""
     v = np.asarray(v, float); z = np.full(len(v), ZH); inn = shapely.contains_xy(HW_.buffer(.02), v[:, 0], v[:, 1]); q = shapely.points(v); D = np.array([shapely.distance(LineString([c, e]), q) for c, e in CORR]); k = D.argmin(0)
@@ -173,7 +174,7 @@ def build(met, port):
     from meshlib import MB, Rz, T as Tr
     from mats import PNAME, IDX, SIZE
     G = IDX['ground']; GS = SIZE['ground']; C = lambda lay, pal, fl=0: ((G[lay] if lay else 255) / 255., fl / 255., 0, PNAME[pal] / 255.); D = lambda lay, pal: (G[lay] / 255., G[lay] / 255., 0, PNAME[pal] / 255.)          # C: park.gdshader, D: ground.gdshader
-    mu, mt, mk = met.setdefault('park', MB()), met.setdefault('tunnel', MB()), met.setdefault('plug', MB()); zp = [float(z) for *_, z in port]; CO = corridors(port); wl = []; HX = shapely.geometry.polygon.orient(HW_)
+    MOUTH.update({i: np.asarray(d, float) for i, (_, d, _) in enumerate(port)}); mu, mt, mk = met.setdefault('park', MB()), met.setdefault('tunnel', MB()), met.setdefault('plug', MB()); zp = [float(z) for *_, z in port]; CO = corridors(port); wl = []; HX = shapely.geometry.polygon.orient(HW_)
     lh = np.c_[W(*np.array(LAMPS).T), np.full(len(LAMPS), ZH + 2.93)]; lc = []
     for i, (c, e) in enumerate(CORR): n = max(2, int(np.hypot(*(e - c)) // 4)); lc += [(*(c + (e - c) * t), float(zcorr(i, (c + (e - c) * t)[None], zp[i])[0]) + TH - .12) for t in (np.arange(n) + .5) / n]
     lc = np.array(lc); LL = np.concatenate([lh, lc]); lit = lambda p, n: light(p, n, LL, port); up, dn = np.array([0, 0, 1.]), np.array([0, 0, -1.])
@@ -235,7 +236,7 @@ def build(met, port):
         rg = np.array(gx.segmentize(1.1).coords)[:-1]; n = len(rg); t = triangle.triangulate(dict(vertices=rg, segments=np.array([(j, (j + 1) % n) for j in range(n)])), 'pq25a1.2YQ'); v, I = t['vertices'], ccw(t['vertices'], t['triangles']); x = np.c_[v, zf(v)]; mt.add(x, up, v / GS['asphalt'], I, D('asphalt', 'white') if False else (G['asphalt'] / 255., G['asphalt_new'] / 255., .4, 0), L=np.c_[li(x + [0, 0, .03], up), 0 * x[:, 0]]); y = np.c_[v, x[:, 2] + TH]; mt.add(y, dn, v / GS['concrete'], I[:, ::-1], D('concrete', 'pzwall'), L=np.c_[li(y - [0, 0, .03], dn) + .04, 0 * x[:, 0]])
         for q, vn in runs(gx, o2, 1.1):
             wl.append((*q[0], *q[-1])); zz = zf(q)
-            for a, b, m_, gs in ((0, 1.05, D('granite', 'offwhite'), 2.), (1.05, 2.1, D('granite', 'offwhite'), 2.), (2.1, TH, D('concrete', 'pzwall'), GS['concrete'])): strip(mt, q, vn, zz + a, zz + b, m_, gs, li)
+            for a, b, m_, gs in ((0, 1.05, D('granite', 'offwhite'), 2.), (1.05, 2.1, D('granite', 'offwhite'), 2.), (2.1, TH, D('concrete', 'pzwall'), GS['concrete'])): strip(mt, q, vn, zz + (a or -.03), zz + b, m_, gs, li)
             strip(mt, q + vn * .012, vn, zz + 2.06, zz + 2.14, D('concrete', 'yellow'), 2.4, li)
         for (x, y, zl) in lc[np.array([shapely.distance(g, Point(q[:2])) < .1 for q in lc])]:
             u, s = frame(CORR[i][1] - CORR[i][0]); sl = float(np.diff(zf(np.array([[x, y], [x, y]]) + np.outer((-.65, .65), u)))[0]) / 1.3; q = lambda a, b, dz: (*(np.array([x, y]) + u * a + s * b), zl + .02 + sl * a + dz); mt.face([q(-.65, -.14, 0), q(.65, -.14, 0), q(.65, .14, 0), q(-.65, .14, 0)], D('granite', 'offwhite'), (0, 0, -1.)); mt.L[-1][:] = (9., 0)

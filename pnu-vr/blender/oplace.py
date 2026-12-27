@@ -68,11 +68,19 @@ def strip(dr, ln, w, col, step=2.5, dash=None, lay=ROADL):
             if dash and (S[i] % (dash * 2)) >= dash: continue
             dr.add([c[i] - nn[i], c[i + 1] - nn[i + 1], c[i + 1] + nn[i + 1], c[i] + nn[i]], col, None, lay)
 def quad(p, t, w, l): r = np.array([t[1], -t[0]]); p = np.asarray(p); return [p - r * w / 2, p + r * w / 2, p + r * w / 2 + t * l, p - r * w / 2 + t * l]     # t = 읽는 사람이 가는 방향
+def words(dr, TX, segs, J, XW):
+    """길바닥 글자(천천히, 30)는 제 차로에서 길 방향으로만 쓴다. 교차로 안, 횡단보도 위, 먼저 쓴 글자 위에 걸리는 것은 뺀다"""
+    busy = [Polygon(q).buffer(.3) for q, col, uv, _ in dr.Q if uv is not None and col == DC()]; no = unary_union(J + [LineString([a, b]).buffer(2.4, cap_style=2) for a, b, *_ in XW]); road = R['road']; G = [s[0] for s in segs]; T = STRtree(G); n = 0
+    for q, uv, t in TX:
+        P = Polygon(q); g = G[T.nearest(P.centroid)]; s = np.clip(g.project(P.centroid), .5, max(g.length - .5, .5)); u = np.array(g.interpolate(s + .5).coords[0]) - g.interpolate(s - .5).coords[0]; u /= np.hypot(*u) + 1e-9
+        if abs(u @ t) < .9 or P.intersection(road).area < .97 * P.area or P.intersection(no).area > .1 * P.area or any(P.intersects(o) for o in busy): n += 1; continue
+        busy.append(P.buffer(.3)); dr.add(q, DC(), uv)
+    print('노면 글자', len(TX), '가운데 뺀 것', n)
 def marks(dr):
     segs = [s for s in L['segs'] if s[1] in CAR and s[1] != 'track']; node = {}
     for g, c, sc, w, f, n in segs:
         for q in (g.coords[0], g.coords[-1]): node.setdefault((round(q[0], 1), round(q[1], 1)), []).append(w)
-    J = [Point(k).buffer(max(v) / 2 + 2.2) for k, v in node.items() if len(v) > 2]; XW = []; road = R['road']
+    J = [Point(k).buffer(max(v) / 2 + 2.2) for k, v in node.items() if len(v) > 2]; XW, TX = [], []; road = R['road']
     for g, w in L['cross']:
         for l in lines(g.intersection(road.buffer(.3))):
             if l.length < 3: continue
@@ -80,7 +88,7 @@ def marks(dr):
             for i in range(n): c = a + d * (s0 + i * .9); dr.add([c - p * 2, c + d * .45 - p * 2, c + d * .45 + p * 2, c + p * 2], WH)
             for sg in (1, -1):                                 # 정지선, 천천히
                 t = -p * sg; r_ = np.array([t[1], -t[0]]); m = (a + b) / 2; c = m + r_ * Lc / 4 - t * 3.6; h = Lc / 4 - .35; dr.add([c - r_ * h, c + r_ * h, c + r_ * h + t * .4, c - r_ * h + t * .4], WH)
-                if Lc > 5: dr.add(quad(m + r_ * Lc / 4 - t * 12.5, t, 1.25, 3.4), DC(), cellm(0, 0, 256, 512)); dr.add(quad(m + r_ * Lc / 4 - t * 19, t, 1.5, 2.6), DC(), cellm(0, 512, 256, 768))
+                if Lc > 5: TX.append((quad(m + r_ * Lc / 4 - t * 12.5, t, 1.25, 3.4), cellm(0, 0, 256, 512), t)); TX.append((quad(m + r_ * Lc / 4 - t * 19, t, 1.5, 2.6), cellm(0, 512, 256, 768), t))
             for e, s in ((a, -1), (b, 1)):                     # 점자블록
                 for i in range(13):
                     for j in range(2): c = e + d * s * (.45 + j * .3) + p * (-1.95 + i * .3); dr.add([c - (d + p) * .148, c + (d - p) * .148, c + (d + p) * .148, c - (d - p) * .148], DC(3), cellm(512, 768, 768, 1024), PAVL)
@@ -99,8 +107,8 @@ def marks(dr):
                 for s in np.arange(23, l.length - 18, 62.):
                     q = np.array(l.interpolate(s).coords[0]); t = np.array(l.interpolate(s + .5).coords[0]) - q; t /= np.hypot(*t); r_ = np.array([t[1], -t[0]]); hw = w / 2 - .5
                     for j in range(6): z0 = (j - 3) * .55; [dr.add([q + r_ * u0 + t * (z0 + sk * u0), q + r_ * u1 + t * (z0 + sk * u1), q + r_ * u1 + t * (z0 + .55 + sk * u1), q + r_ * u0 + t * (z0 + .55 + sk * u0)], YE if j % 2 else WH) for u0, u1, sk in ((-hw, 0, .35), (0, hw, -.35))]
-                    for sg in (1, -1): tt = t * sg; rr = np.array([tt[1], -tt[0]]); dr.add(quad(q + rr * w / 4 - tt * 9.5, tt, 1.2, 3.2), DC(), cellm(0, 0, 256, 512))
-    return XW, segs, node
+                    for sg in (1, -1): tt = t * sg; rr = np.array([tt[1], -tt[0]]); TX.append((quad(q + rr * w / 4 - tt * 9.5, tt, 1.2, 3.2), cellm(0, 0, 256, 512), tt))
+    words(dr, TX, segs, J, XW); return XW, segs, node
 # ---------------------------------------------------------------- 주차
 CARW = [('car0', .40), ('car1', .36), ('car2', .16), ('car3', .08)]; CH = dict(car0=(.90, 2.35), car1=(.93, 2.30), car2=(.80, 1.80), car3=(.99, 2.55)); COLP = [.27, .20, .13, .14, .07, .04, .04, .03, .03, .02, .02, .01]
 FOOTP = unary_union([g for g, c, sc, w, f, n in L['segs'] if c not in CAR and sc != 'crosswalk']).buffer(.5); shapely.prepare(FOOTP)       # 보행로 한가운데: 차를 세우지 않는다
@@ -297,6 +305,11 @@ def undercars():
     for i, b in enumerate(K.AI): add('psign2', K.W(7.6, b), -UA); add('psign1' if i < 2 else 'psign2', K.W(76.4, b), UA)
     for (c, e), nm in zip(K.CORR, ('psign1', 'psign1', 'psign0')): u = (e - c) / np.hypot(*(e - c)); add(nm, e + u * 1.2, u)
     return R
+_GL = []
+def shade(p):
+    """처마나 필로티 밑에서는 하늘이 안 보여도 둘레에서 빛이 든다: 발밑 바닥의 구운 간접광을 하늘빛의 몇 배인지로"""
+    if not _GL: import cv2; from PIL import Image; a = np.asarray(Image.open(f'{WORK}/export/ground_lm.png'))[..., :3].astype('f4') / 255; e = a ** 2 * 1.5 @ np.array([.2126, .7152, .0722], 'f4'); _GL.append(cv2.GaussianBlur(e, (0, 0), 2.))
+    e = _GL[0]; H, W = e.shape; j = np.clip(((Y1 - p[:, 1]) / (Y1 - Y0) * H).astype(int), 0, H - 1); i = np.clip(((p[:, 0] - X0) / (X1 - X0) * W).astype(int), 0, W - 1); return np.clip(e[j, i] / .4246 * .85, .14, .8)
 def main():
     P = np.load(f'{CACHE}/plants.npz'); big = ~np.isin(P['t'], [trees.SN.index(k) for k in trees.LOW])
     for (x, y, _), b in zip(P['p'], big): j, i = int((y - Y0) / RES), int((x - X0) / RES); r = 3 if b else 2; occ[max(0, j - r):j + r, max(0, i - r):i + r] = True
@@ -314,6 +327,7 @@ def main():
     for nm in N:
         M = np.array([r[0] for r in PLC[nm]]); p = np.array([r[1] for r in PLC[nm]]); c = np.array([r[2] for r in PLC[nm]]); n = len(p); Q = p + [0, 0, 1.2] if nm != 'plate' else p - M[:, :, 1] * .7 / np.linalg.norm(M[:, :, 1], axis=1, keepdims=True); wat = nm.startswith('wat'); Q = np.concatenate([v[0] for v in monuset.waters(R, gridz.hz)[int(nm[3:])][1]])[::3] + p[0] + [0, 0, .6] if wat else Q; S = vis.sun(Q, 5, .6); K = vis.sky(Q); cc = TR + np.c_[0 * TH, 0 * TH, TH * .66]
         for i in range(0, len(Q), 256): d = cc[None] - Q[i:i + 256, None]; a = d @ vis.SUN; r = np.linalg.norm(d - a[..., None] * vis.SUN, axis=2); S[i:i + 256] *= np.prod(np.where(a > 0, 1 - .78 * np.clip(1.25 - r / (TW * .42), 0, 1), 1), 1); K[i:i + 256] *= np.clip(1 - .55 * (np.exp(-(np.hypot(d[..., 0], d[..., 1]) / (TW * .5)) ** 2)).sum(1), .35, 1)
+        if not wat: K = np.maximum(K, shade(p))
         if wat: S, K = np.full(1, S.mean()), np.full(1, K.mean())          # 물은 넓어서 여러 점의 평균
         X, Y, Z = M[:, :, 0], M[:, :, 1], M[:, :, 2]; g = lambda v: np.stack([v[:, 0], v[:, 2], -v[:, 1]], 1); X, Y, Z, o = g(X), g(Z), -g(Y), g(p); A = np.concatenate([np.stack([X[:, i] for _ in (0,)] + [Y[:, i], Z[:, i], o[:, i]], 1) for i in range(3)], 1); O.append(np.c_[A, S, K, c, rs.rand(n)].astype('<f4')); J[nm] = [off, n]; off += n
     PK = undercars()                                          # 지하주차장 안: 이름 앞에 pk_. 값 = (-1, 등불 밝기, 색, 난수). 바깥 소품의 난수가 안 바뀌게 맨 뒤에
