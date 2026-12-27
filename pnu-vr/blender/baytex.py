@@ -2,7 +2,7 @@
 from common import *
 import kit, mats, concurrent.futures as cf
 from PIL import Image
-N = 256; TEX = f'{WORK}/tex'
+N = 128; TEX = f'{WORK}/tex'
 TINT = np.array([(.80, .86, .84), (.52, .74, .66), (.42, .58, .74), (.50, .41, .33), (.30, .33, .37), (.20, .42, .80), (.22, .62, .50), (.30, .12, .12)])
 _L = {}
 def lay(i):
@@ -32,7 +32,15 @@ def one(a):
             A[y0:y1, x0:x1][ok] = al[vi, ui] * pal[int(round(cl[3] * 255))] * ao; tn = nl[vi, ui]; NN[y0:y1, x0:x1][ok] = np.clip(np.stack([.5 + n[0] * .5 + (tn[:, 0] - .5), .5 + n[2] * .5 + (tn[:, 1] - .5)], 1), 0, 1); R[y0:y1, x0:x1][ok] = np.clip(tn[:, 2], .25, 1)
     e = Z > 8; A[e] = TINT[4]; R[e] = 0
     ds = lambda a: a.reshape(N, S, N, S, -1).mean((1, 3)); A = ds(A); NN = ds(NN); R = ds(R[..., None])
-    Image.fromarray((np.sqrt(np.clip(A, 0, 1)) * 255 + .5).astype('u1')).save(f'{TEX}/bay_{q:03d}_a.png'); Image.fromarray((np.dstack([NN, R]) * 255 + .5).clip(0, 255).astype('u1')).save(f'{TEX}/bay_{q:03d}_n.png')
+    Image.fromarray((np.sqrt(np.clip(A, 0, 1)) * 255 + .5).astype('u1')).save(f'{TEX}/bay1_{q:03d}_a.png'); Image.fromarray((np.dstack([NN, R]) * 255 + .5).clip(0, 255).astype('u1')).save(f'{TEX}/bay1_{q:03d}_n.png')
+def sheet(i):
+    """앱에서 쓰는 묶음: 모듈 넷을 한 장(2x2)에"""
+    for k in 'an':
+        im = Image.new('RGB', (2 * N, 2 * N), (128, 128, 255) if k == 'n' else (90, 90, 90))
+        for j in range(4):
+            f = f'{TEX}/bay1_{4 * i + j:03d}_{k}.png'
+            if os.path.exists(f): im.paste(Image.open(f), (j % 2 * N, j // 2 * N))
+        im.save(f'{TEX}/bay_{i:03d}_{k}.png')
 def rooms_tmp():
     """창 너머 방 그림(임시: 단순 방 상자). 방 모듈이 완성되면 실제 렌더로 바뀐다."""
     for i in range(10):
@@ -40,6 +48,6 @@ def rooms_tmp():
         y, x = np.mgrid[0:256, 0:256] / 255.; X, Y = x * 2 - 1, 1 - y * 2; s = .42; m = np.maximum(abs(X), abs(Y)); im = np.zeros((256, 256, 3)); r = np.random.RandomState(i); im[:] = (.5, .49, .46); fl = (Y < 0) & (abs(Y) >= abs(X)); im[fl] = (.3, .25, .2); ce = (Y > 0) & (abs(Y) >= abs(X)); im[ce] = (.62, .62, .6)
         ba = m < s; im[ba] = (.42, .41, .38); im *= (.25 + .75 * np.clip((m - .2) / .8, 0, 1))[..., None]; Image.fromarray((np.sqrt(im) * 255).astype('u1')).save(f'{TEX}/room_{i:02d}_a.png')
 if __name__ == '__main__':
-    J = sorted((v['id'], *k.rsplit('_', 1)) for k, v in json.load(open(f'{WORK}/export/kit.json')).items() if v['id'] >= 0); [os.remove(f'{TEX}/{f}') for f in os.listdir(TEX) if f.startswith('bay_')]          # 쓰인 모듈만
-    with cf.ProcessPoolExecutor(4) as ex: list(ex.map(one, J, chunksize=4))
-    rooms_tmp(); print(len(J), 'bay textures')
+    J = sorted((v['id'], *k.rsplit('_', 1)) for k, v in json.load(open(f'{WORK}/export/kit.json')).items() if v['id'] >= 0); [os.remove(f'{TEX}/{f}') for f in os.listdir(TEX) if f.startswith(('bay_', 'bay1_'))]          # 쓰인 모듈만
+    with cf.ProcessPoolExecutor(4) as ex: list(ex.map(one, J, chunksize=4)); list(ex.map(sheet, range((len(J) + 3) // 4)))
+    rooms_tmp(); print(len(J), 'bay textures', (len(J) + 3) // 4, 'sheets')

@@ -148,7 +148,7 @@ STY = dict(
  b510t=dict(fam='con', base='b510', wins=[w(.2,3.8,1.5,2.4,3)], d=.4),
  b511=dict(dh=.5, wall=(CG,'white'), wins=[], d=.1, rl=(MP,'white'), fc='frame', slide=False, tint=2, dr=1),
  b511g=dict(dh=.5, fw='win', wall=(CW,'offwhite'), wins=[w(0,4,2.6,H,3)], d=.1, rl=(MP,'frame'), fc='frame', slide=False, tint=2, dr=1),
- b513=dict(fam='con', wall=(CW,'none'), wins=[w(0,4,1.05,3.1,1)], open=1, d=.3, rl=(CW,'none'), rails=(1.4,), fc='frame', tint=4, reg=2, corr=w(0,2.6,1.05,3.1,1), dr=1),
+ b513=dict(fam='con', wall=(CG,'offwhite'), wins=[w(0,4,1.05,3.1,1)], open=1, d=.3, rl=(CG,'offwhite'), rails=(1.4,), fc='frame', tint=4, reg=2, corr=w(0,2.6,1.05,3.1,1), dr=1),
  b514=dict(fam='wht', wins=[w(.35,1.85,.95,2.7,2,(.9,.9)), w(2.15,3.65,.95,2.7,2,(.9,.9))], d=.2, fc='blue3', slide=False, tint=5, reg=2),
  b514r=dict(fam='wht', wins=[w(0,4,1.,2.85,6,(1.1,.7))], d=.1, rl=(MP,'white'), zones=[(0,.95,WP,'redst'),(.95,2.9,WP,'white'),(2.9,H,WP,'redst')], slide=False, tint=1, fc='white', ribbon=1, reg=2, top=(WP,'redst'), dr=1),
  b515=dict(fam='cur', tint=5, fc='white', cw=dict(n=5, cap=.12, hcap=.16, w=.08, hfc='white', z=[(0,.3,'sp'),(.3,3.3,'v'),(3.3,H,'sp')])),

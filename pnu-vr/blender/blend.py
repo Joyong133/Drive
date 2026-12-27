@@ -31,7 +31,7 @@ def mat(st, i):
     if st == 'interior' and i == 254: return paint()
     if st == 'interior' and 60 <= i < 77: return mat('ground', i - 60)
     if i >= 1000: return glass(i - 1000)
-    k = f'bay_{i:03d}' if st == 'bay' else f'{"dec" if CLEAR else "odec"}_{i - 100:02d}' if st == 'interior' and 100 <= i < 255 else f'{st}_{i:02d}'
+    k = f'bay1_{i:03d}' if st == 'bay' else f'{"dec" if CLEAR else "odec"}_{i - 100:02d}' if st == 'interior' and 100 <= i < 255 else f'{st}_{i:02d}'
     if k in M_: return M_[k]
     nm = mats.SETS[st][i][0] if st in mats.SETS and i < len(mats.SETS[st]) else k; m = bpy.data.materials.new(f'{st} {nm}'); m.use_nodes = True; t = m.node_tree; n = t.nodes; L = t.links; b = next(q for q in n if q.type == 'BSDF_PRINCIPLED'); M_[k] = m
     if i == 255 and CLEAR: b.inputs['Base Color'].default_value = (.8, .9, .88, 1); b.inputs['Roughness'].default_value = .02; b.inputs['Alpha'].default_value = .16; m.diffuse_color = (.6, .8, .85, .3); return m
@@ -70,6 +70,7 @@ def mesh(nm, P, U, C, F, st, leaf=False, tint=None):
     if not leaf and st in ('ground', 'facade'): ly = np.where((C[F][:, :, 2].mean(1) > .5) & (ly != 255), fa[:, 0, 1], ly)
     if not leaf and st == 'interior': ly = np.where(fa[:, 0, 3] == 220, 254, ly)
     if not leaf and st == 'facade' and not CLEAR: ly = np.where(ly == 255, 1000 + fa[:, 0, 1], ly)
+    if st == 'bay': ly = fa[:, 0, 0] + 256 * fa[:, 0, 3]          # 멀리 보이는 칸 그림: 모듈 번호가 두 바이트
     ids, mi = np.unique(ly, return_inverse=True); me = bpy.data.meshes.new(nm); me.vertices.add(len(P)); me.vertices.foreach_set('co', P.ravel()); me.loops.add(F.size); me.loops.foreach_set('vertex_index', F.ravel()); me.polygons.add(len(F)); me.polygons.foreach_set('loop_start', np.arange(0, F.size, 3, dtype=np.int32)); me.polygons.foreach_set('material_index', mi.astype(np.int32).ravel())
     if st == 'interior' and not leaf: z = np.array([mats.SIZE['interior'].get(x[0], 1.) for x in mats.SETS['interior']] + [1.] * 300); z[60:77] = [x[2] for x in mats.SETS['ground']]; U = U / z[np.clip(q[:, 0], 0, 299)][:, None]      # 소품 UV 는 미터
     u = me.uv_layers.new(name='UV'); u.data.foreach_set('uv', np.asarray(U, 'f4')[F].ravel())

@@ -158,7 +158,7 @@ def build(met):
     # 진입로 양쪽 옹벽: 윗면은 옆 비탈길보다 30 cm 높고 난간이 선다
     s = np.linspace(0, SE, 23)
     for g in (1, -1):
-        c = np.array([Q(v, g * (HW + WT / 2)) for v in s]); zt = fall(s) + .13 + .30; o = fall(s) - .4; i = ZL - .1; wall(c, WT, zt, o if g > 0 else i, i if g > 0 else o); k = s < SE - 3; rail(mx, np.c_[c, zt][k], 1.0, post=2.); R_.append(c.tolist())
+        c = np.array([Q(v, g * (HW + WT / 2)) for v in s]); zt = fall(s) + .13 + .30; o = fall(s) - .4; i = ZL - .1; wall(c, WT, zt, o if g > 0 else i, i if g > 0 else o); R_.append(c.tolist())          # 위의 유리 난간은 monuset.py 가 세운다
         for v in np.arange(8., SE - 8., 8.): p, q = Q(v, g * (HW - .006)), Q(v + .025, g * (HW - .006)); z1 = fall(v) + .4; mb.face([(*p, ZL), (*q, ZL), (*q, z1), (*p, z1)], DK, (*(-NL * g), 0))
     # 굴 입구 옹벽
     c, h, mh, dp = MA; zt = T0 + .34; zs = ZL + mh; zb = ZL + TH + .25; us = .5; e = (*DL, 0.); tl = lambda v: mb.L[-1].__setitem__(slice(None), (v, 0.))
@@ -199,9 +199,13 @@ def build(met):
         p0, p1 = np.array(p1), np.array(p0); z1 = H(p1 + (p1 - p0) / np.hypot(*(p1 - p0)) * .4) + .13; G = steps(p0, p1, w, T0, z1, 3)
         for g in (1, -1): cheek(p0, p1, g * (w / 2 + .14), .28, G, .34, lambda p, x: H(p) + .2)
     p0, p1 = P(SA0, SB[1] + 1.1), P(SA1 + 1.7, SB[1] + 1.1); z1 = H(P(SA1 + 2.1, SB[1] + 1.1)) + .15; G = steps(p0, p1, 2.2, T0, z1); cheek(p0, p1, 1.1 - .14 if (P(0, 1) - P(0, 0)) @ np.array([-(p1 - p0)[1], (p1 - p0)[0]]) > 0 else -.96, .28, G, .34, lambda p, x: 0.)
+    # 북쪽 승강기 탑 위층에서 뒷길로 나가는 구름다리와 계단
+    z1 = T0 + LTZ; a0, a1 = DECK[0]; b0, b1, b2 = DECK[1]; am = (a0 + a1) / 2; bx((a0, b1, z1 - .26), (a1, b0, z1), GR, ''); bx((a0 + .5, b1 + .2, lo), (a1 - .5, b1 + .55, z1 - .26), SC, 'zZ'); z0 = H(P(am, b2 - .4)) + .13; G = steps(P(am, b2), P(am, b1), a1 - a0, z0, z1); mb.face([(*P(a0, b1), z0 - .6), (*P(a1, b1), z0 - .6), (*P(a1, b1), z1 - .26), (*P(a0, b1), z1 - .26)], SC, (*VB, 0))
+    for a, g in ((a0 - .10, 1), (a1 + .10, -1)): c = np.array([P(a, b2), P(a, b1)]); wall(c, .20, [z0 + .12, z1 + .10], z0 - .9, z0 - .9, WL); wall(np.array([P(a, b1), P(a, b0)]), .20, z1 + .10, z1 - .30, z1 - .30, WL); mb.face([(*P(a - .1, b1), z1 - .30), (*P(a + .1, b1), z1 - .30), (*P(a + .1, b0), z1 - .30), (*P(a - .1, b0), z1 - .30)], WL, (0, 0, -1.)); rail(mx, [(*P(a, b2), z0 + .12), (*P(a, b1), z1 + .10), (*P(a, b0), z1 + .10)], .95, post=1.2, bars=True); R_.append([P(a, b2).tolist(), P(a, b0).tolist()])
     # 승강기 탑 밑바닥
     bx((.4, -7.2, lo - .6), (8.4, -1.4, T0 + .01), GR); bx((SA0, -8.6, lo - .6), (SA1 + .32, -2.5, ZB), WL)
     print('광장 옹벽·관람석 삼각형', mb.tris - n0); return dict(rails=R_, posts=po)
+LTZ = 5.85; DECK = ((2.95, 5.05), (-7.18, -11.9, -13.75))          # 북쪽 승강기 탑: 위층 높이, 구름다리의 a 범위와 b(탑, 다리 끝, 계단 끝)
 ZS, ZB = 41.45, 38.0                                           # 남쪽 승강기 탑: 위 바닥(큰길 높이), 흰 밑동 윗면
 if __name__ == '__main__':
     import sys

@@ -3,7 +3,7 @@ extends Control
 const C_BG := Color(.055, .075, .115, .97); const C_CARD := Color(.115, .15, .215); const C_HOT := Color(.18, .26, .40); const C_ON := Color(.10, .45, .90); const C_T := Color(.95, .97, 1.); const C_D := Color(.66, .73, .84); const MP := Vector2(30, 96)
 var mode := "menu"; var fb: FontFile; var fr: FontFile; var map: Texture2D; var N: Dictionary; var I; var opt := {}; var dirty := Callable(); var acted := Callable()
 var tab := 0; var page := 0; var hot := -1; var hits := []; var pos := Vector2.ZERO; var yaw := 0.; var b := ""; var k := 0; var lst := []; var poly := {}; var byid := {}; var cabs = null; var hotb := ""
-const SPOTS := [["정문", "부산대학로 끝, 캠퍼스 들어가는 길", "gate"], ["무지개문", "김중업이 설계한 1957년 옛 정문", "arch"], ["시계탑과 넉넉한터", "축제가 열리는 잔디 광장", "clock"], ["인문관", "휘어진 유리벽의 옛 본관", 2050], ["새벽벌도서관", "언덕 위의 큰 도서관", 31], ["중앙도서관", "서가와 열람실", 2149], ["10.16기념관", "부마민주항쟁을 기리는 공연장", 1999], ["콰이강의 다리", "미리내골을 건너는 다리", "bridge"], ["대운동장", "산 아래 트랙과 운동장", "field"], ["경암체육관", "실내 체육관", 2172], ["박물관", "유물 전시실", 1934], ["선박예인수조", "100 m 길이의 배 실험 수조", 2008]]
+const SPOTS := [["정문", "부산대학로 끝, 캠퍼스 들어가는 길", "gate"], ["시계탑", "넉넉한터 옆에 새로 세운 탑", "clock"], ["넉넉한터", "축제가 열리는 넓은 광장", "plaza"], ["무지개문", "김중업이 설계한 1957년 옛 정문", "arch"], ["웅비의 탑", "옛 정문 위 언덕의 흰 탑", "tower"], ["인문관", "휘어진 유리벽의 옛 본관", 2050], ["새벽벌도서관", "언덕 위의 큰 도서관", 31], ["중앙도서관", "서가와 열람실", 9510], ["10.16기념관", "부마민주항쟁을 기리는 공연장", 1999], ["콰이강의 다리", "미리내골을 건너는 다리", "bridge"], ["민주언덕", "이름돌이 선 둥근 잔디 언덕", "hill"], ["예원정", "도서관 뒤 숲속 돌 정원", "yew"], ["대운동장", "산 아래 트랙과 운동장", "field"], ["경암체육관", "실내 체육관", 2172], ["박물관", "유물 전시실", 1934], ["선박예인수조", "100 m 길이의 배 실험 수조", 2008]]
 const ROWS := [["이동", "smooth", [["걷기", true], ["순간이동", false]]], ["걷는 속도", "speed", [["천천히", 0], ["보통", 1], ["빠르게", 2]]], ["돌기", "turn", [["30도씩", 0], ["부드럽게", 1]]], ["멀미 줄이기", "vig", [["켬", true], ["끔", false]]], ["앉아서 하기", "seat", [["켬", true], ["끔", false]]], ["소리", "vol", [["끔", 0.], ["작게", .45], ["크게", 1.]]], ["화면 품질", "q", [["자동", 0], ["높음", 1], ["낮음", 2]]]]
 const HELP := [["왼쪽 스틱", "걷기. 누른 채 밀면 달리기"], ["오른쪽 스틱 ← →", "몸 돌리기"], ["오른쪽 스틱 ↑", "가리킨 곳으로 순간이동"], ["A 또는 X", "이 지도 열고 닫기"], ["트리거", "고르기"], ["문", "다가가면 저절로 열려요"], ["승강기", "문 앞에 서면 오고, 타서 층을 눌러요"], ["실제로 걷기", "방 안에서 걸은 만큼 움직여요"]]
 func setup(n: Dictionary, i):
@@ -46,7 +46,7 @@ func menu():
 			btn(Rect2(x, 936, 180, 56), "이전", "page", page - 1); txt(Vector2(x, 973), "%d / %d" % [page + 1, np], 26, C_D, false, HORIZONTAL_ALIGNMENT_CENTER, 587.); btn(Rect2(x + 407, 936, 180, 56), "다음", "page", page + 1)
 		1:
 			for i in SPOTS.size():
-				var r := Rect2(x, 176 + i * 68, 587, 61); btn(r, "", "spot", SPOTS[i][2]); txt(r.position + Vector2(20, 28), SPOTS[i][0], 25, C_T, true); txt(r.position + Vector2(20, 53), SPOTS[i][1], 20, C_D)
+				var r := Rect2(x, 174 + i * 52, 587, 47); btn(r, "", "spot", SPOTS[i][2]); txt(r.position + Vector2(18, 33), SPOTS[i][0], 25, C_T, true); txt(r.position + Vector2(0, 32), SPOTS[i][1], 19, C_D, false, HORIZONTAL_ALIGNMENT_RIGHT, 571.)
 		2:
 			for i in ROWS.size():
 				var y := 184. + i * 108.; txt(Vector2(x + 4, y + 26), ROWS[i][0], 25, C_D); var O: Array = ROWS[i][2]; var bw := (587. - (O.size() - 1) * 10.) / O.size()

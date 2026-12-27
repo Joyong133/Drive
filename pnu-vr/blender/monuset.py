@@ -4,7 +4,7 @@ import numpy as np, math, shapely
 from shapely.geometry import Point, Polygon, LineString
 from shapely.ops import unary_union
 from common import polys, lines
-import landmark as L, plaza as PZ
+import landmark as L, plaza as PZ, court
 from landmark import at, perp, unit, curve, steps_, slab, rq, V
 from plaza import P, Q, UA, VB, DL, NL
 ZT = PZ.ZP + .13                                               # 광장 포장 윗면
@@ -127,7 +127,7 @@ def plazaset(s):
     [s.put('stbol', p, (0, -1)) for p in ((326.6, -255.2), (329.6, -256.4), (332.6, -255.6))]
 def place(o, dr):
     """세울 것을 모두 놓는다. 돌려주는 값: 이동 메뉴에 쓰는 자리"""
-    s = Set(o, dr); gardens(s); plazaset(s); [s.mat(f'wat{i}', np.array([1., 0, 0]), np.array([0, 1., 0]), c) for i, (c, _) in enumerate(waters(o.R, o.hz))]; return dict(arch=[float(v) for v in L.ARCH], clock=[float(v) for v in PZ.K], gate=[float(v) for v in Q(PZ.SE + 1.95, 0)])
+    s = Set(o, dr); gardens(s); plazaset(s); court.place(s, o, dr); [s.mat(f'wat{i}', np.array([1., 0, 0]), np.array([0, 1., 0]), c) for i, (c, _) in enumerate(waters(o.R, o.hz))]; return dict(arch=[float(v) for v in L.ARCH], clock=[float(v) for v in PZ.K], gate=[float(v) for v in Q(PZ.SE + 1.95, 0)])
 # ================================================================ 물 표면(비치는 소품 wat0..wat5)
 def waters(R, hz):
     """[(원점, [(점들, 삼각형, uv, 흐르는가)])] 못은 평평한 판, 개울은 바닥을 따라가는 띠"""
@@ -144,9 +144,10 @@ NW = 6
 def comp(R, p, kinds=('grass', 'grass2', 'forest', 'gd_bed', 'gd_sand', 'gd_peb', 'gd_riv', 'gd_mix', 'gd_slab', 'gd_slate', 'pz_br')):
     """p 가 든 녹지 덩어리"""
     g = unary_union([R[k].buffer(.12) for k in kinds if k in R]); return next(q for q in polys(g) if q.distance(Point(p)) < 1.)
+def deck(): (a0, a1), b = PZ.DECK; return Polygon([PZ.P(a0, b[0] + 6.), PZ.P(a1, b[0] + 6.), PZ.P(a1, b[2] - .6), PZ.P(a0, b[2] - .6)])          # 승강기 탑과 구름다리
 def zones(R):
     """옛 나무를 모두 걷어 내는 곳"""
-    return unary_union([PZ.zone().buffer(.8), PZ.qst(-7, 92, -20, 20), comp(R, L.YC), L.HF.buffer(1.), L.SCB.intersection(comp(R, (140, 104)).buffer(.5)), L.DG.buffer(1.2), comp(R, (128, -262)), L.UP.buffer(3.4), L.USN[0].buffer(2.2), Point(L.ARCH).buffer(11.5), LineString([rq(40, 5.2), rq(63, 5.2), rq(86, 6.)]).buffer(2.2), LineString([rq(44, -5.4), rq(63, -5.2), rq(84, -7.)]).buffer(2.4), unary_union([L.FLF, L.FLG]).buffer(1.6), L.FLP.buffer(2.6), Point(L.GH).buffer(5.6), *L.BAM, LineString(L.MST).buffer(1.9), Point(L.MS).buffer(6.), L.MR.buffer(2.5), L.MQ.buffer(1.8), L.MP.buffer(1.5), L.WR.buffer(1.1), L.POND.buffer(9.5), LineString([L.KW[0], L.KW[1]]).buffer(2.6)])
+    return unary_union([PZ.zone().buffer(.8), deck().buffer(4.4), court.BLOCK.buffer(.5), PZ.qst(-7, 92, -20, 20), comp(R, L.YC), L.HF.buffer(1.), L.SCB.intersection(comp(R, (140, 104)).buffer(.5)), L.DG.buffer(1.2), comp(R, (128, -262)), L.UP.buffer(3.4), L.USN[0].buffer(2.2), Point(L.ARCH).buffer(11.5), LineString([rq(40, 5.2), rq(63, 5.2), rq(86, 6.)]).buffer(2.2), LineString([rq(44, -5.4), rq(63, -5.2), rq(84, -7.)]).buffer(2.4), unary_union([L.FLF, L.FLG]).buffer(1.6), L.FLP.buffer(2.6), Point(L.GH).buffer(5.6), *L.BAM, LineString(L.MST).buffer(1.9), Point(L.MS).buffer(6.), L.MR.buffer(2.5), L.MQ.buffer(1.8), L.MP.buffer(1.5), L.WR.buffer(1.1), L.POND.buffer(9.5), LineString([L.KW[0], L.KW[1]]).buffer(2.6)])
 def plants(R):
     """[(종류, x, y, 크기, 방향, 바닥에서 더 올리는 높이)]"""
     import trees; from plant import poisson

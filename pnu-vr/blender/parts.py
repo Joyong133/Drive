@@ -534,7 +534,15 @@ def p511(s):
     for u, h in ((a + .5, .05), (e - .5, .70)):
         g_ = D.gz(u, 2.) - .3; H = Fr(s, D.p(u, d - .4), -D.n, D.e, 1.) if u > c else Fr(s, D.p(u, .05), D.n, -D.e, 1.); H.gpoly([(0, g_), (d - .45, g_), (d - .45, z + h), (0, z + h)], .0, 1, 1.05, 1.5, 'silver', z0=D.z, lit=D.lit); H2 = Fr(s, D.p(u, .05), D.n, -D.e, 1.) if u > c else Fr(s, D.p(u, d - .4), -D.n, D.e, 1.); H2.gpoly([(0, g_), (d - .45, g_), (d - .45, z + h), (0, z + h)], .0, 1, 1.05, 1.5, 'silver', z0=D.z, lit=D.lit); s.b.sol.append([round(float(v), 3) for v in (*D.p(u, .05), *D.p(u, d - .4))])
     s.sign(E, al='l', h=.6, u=1.1, mat=DG, z=s.b.z0 + 3.5)
-def p513(s): s.b.can = (.1, round(s.door().top, 3), 0.); s.sign(s.best(), al='c', h=.6, mat=(MP, 'yellow'), z=s.k(1) + .30)
+def p513(s):
+    import court
+    w = s.b.wings[0]; z = s.zt; pr = 1.1; PK = (MP, 'pinkst'); s.b.can = (.1, round(s.door().top, 3), 0.); s.sign(s.best(), al='c', h=.6, mat=(MP, 'blue'), z=s.k(1) + .30)
+    for az in (104, 14, 284, 194):                              # 옥상 난간
+        F = s.side(0, az); [F.box(0., F.L, -.20, -.16, z + pr + h, z + pr + h + .035, PK, skip='xX') for h in (.22, .45)]; [F.box(u - .02, u + .02, -.20, -.16, z + pr, z + pr + .47, PK, skip='zZ') for u in np.linspace(.1, F.L - .1, int(F.L / 2.4))]
+    f = s.roof(w.o, w.u, w.v, w.L, w.W, z, .5); Q = []           # 옥상 주차 칸 선
+    for i, j, sg in court.roofbays(w):
+        a, c = court.bay(w, i, j); Q += [[(*w.p(x, y), z + .02) for x, y in ((e - .05, c - 2.45), (e + .05, c - 2.45), (e + .05, c + 2.45), (e - .05, c + 2.45))] for e in ((a - 1.25, a + 1.25) if i == 0 else (a + 1.25,))]
+    k = len(s.st.P); s.st.quads(np.array(Q), m(WP, 'white')); s.uv2(k, f)
 def p514_1996(s): s.canopy(8., 3.4, t=.5, cols=2); s.sign(s.side(0, 139), al='l', mat=(MP, 'blue3')); worldwall(s)
 def p514_1995(s): s.canopy(6., 2.6, t=.4, mat=(WP, 'redst')); s.sign(s.side(0, 141), al='l', mat=(MP, 'white'))
 def p515(s):

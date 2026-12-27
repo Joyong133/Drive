@@ -1,7 +1,7 @@
 """캠퍼스 바닥을 재질별 2D 구획으로 분할한다 (실측 도로/보도/녹지/건물)."""
 from common import *
 from terrain import road_width, usable, height, under
-import pickle, stad as ST, changes, plaza as PZ, landmark as LM
+import pickle, stad as ST, changes, plaza as PZ, landmark as LM, court
 CAMPUS = None
 def campus():
     global CAMPUS
@@ -39,11 +39,11 @@ def build():
         (road if p['class'] in CAR else path if p['class'] == 'path' else walk).append(g.buffer(w / 2, cap_style=1 if p['class'] in CAR else 3, join_style=1, quad_segs=5))
     walk += [LineString(q).buffer(w / 2, cap_style=2, join_style=1) for q, w in changes.WALK]; steps += LM.STEPS
     infra = load('infrastructure')
-    park = [q for g, p in infra if p.get('class') in ('parking', 'motorcycle_parking') and g.geom_type != 'Point' and g.intersects(D) for q in polys(g.difference(ZN)) if q.area > 8]
+    park = [q for g, p in infra if p.get('class') in ('parking', 'motorcycle_parking') and g.geom_type != 'Point' and g.intersects(D) for q in polys(g.difference(ZN)) if q.area > 8 and q.intersection(court.HOUSE).area < .5 * q.area]
     slots = [g for g, p in infra if p.get('class') == 'parking_space' and g.geom_type == 'Polygon' and g.intersects(D) and not g.intersects(ZN)]
     R = clean(fillet(unary_union(road + [g.buffer(.4) for g in park]), 2.2))
     lu = load('land_use'); ld = load('land')
-    pitch = [(g, p) for g, p in lu if p.get('class') in ('pitch',) and g.intersects(D) and g.intersection(ZN).area < .3 * g.area]
+    pitch = [(g, p) for g, p in lu if p.get('class') in ('pitch',) and g.intersects(D) and g.intersection(ZN).area < .3 * g.area and g.intersection(court.BLOCK).area < .5 * g.area]
     P = unary_union([g for g, _ in pitch]) if pitch else Polygon()
     stad = unary_union([g for g, p in lu if p.get('class') == 'stadium' and g.intersects(D)])
     plaza = unary_union([g for g, p in lu if p.get('class') == 'pedestrian' and g.intersects(D)])
@@ -89,7 +89,7 @@ def build():
                 segs=[(g, p['class'], p.get('subclass'), road_width(p), sorted(flags(p)), name(p)) for g, p in segs if not under(g, p)], stad=stad, stadf=SF)
     pickle.dump(info, open(f'{CACHE}/layout.pkl', 'wb')); return info
 def get(): return pickle.load(open(f'{CACHE}/layout.pkl', 'rb'))
-COL = dict(gd_sand='#d94', gd_bed='#742', gd_slab='#cc9', gd_slate='#788', gd_peb='#dca', gd_mix='#aaa', gd_riv='#5bd', pz_wall='#111', pz_field='#4a4', pz_court='#4a8', pz_key='#275', pz_gr='#ddd', pz_gd='#777', pz_ge='#999', pz_sett='#cba', pz_settd='#654', pz_br='#c74', pz_bd='#654', pz_pe='#eb9', pz_gb='#ac8', pz_sl='#ccc', pz_wt='#9ac', steps='#c0f', ramp='#222', pitch='#3a7', road='#555', water='#38f', walk='#c9b48a', track='#b54', path='#a86', forest='#274', grass='#7b5', apron='#cbb', grass2='#9c6', block='#ddd', pave='#bba')
+COL = dict(gd_play='#8a6', gd_hard='#26c', gd_clay='#e95', gd_sand='#d94', gd_bed='#742', gd_slab='#cc9', gd_slate='#788', gd_peb='#dca', gd_mix='#aaa', gd_riv='#5bd', pz_wall='#111', pz_field='#4a4', pz_court='#4a8', pz_key='#275', pz_gr='#ddd', pz_gd='#777', pz_ge='#999', pz_sett='#cba', pz_settd='#654', pz_br='#c74', pz_bd='#654', pz_pe='#eb9', pz_gb='#ac8', pz_sl='#ccc', pz_wt='#9ac', steps='#c0f', ramp='#222', pitch='#3a7', road='#555', water='#38f', walk='#c9b48a', track='#b54', path='#a86', forest='#274', grass='#7b5', apron='#cbb', grass2='#9c6', block='#ddd', pave='#bba')
 if __name__ == '__main__':
     import time; t = time.time(); L = build(); print(round(time.time() - t, 1), 's', {k: (len(polys(v)), round(v.area)) for k, v in L['regions'].items()})
     import matplotlib; matplotlib.use('Agg'); import matplotlib.pyplot as plt

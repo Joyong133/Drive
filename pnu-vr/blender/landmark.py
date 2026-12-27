@@ -4,6 +4,7 @@ import numpy as np, math, shapely, shapely.affinity as AF
 from shapely.geometry import Point, Polygon, LineString, MultiPolygon, box
 from shapely.ops import unary_union
 from common import polys, lines
+import court
 V = lambda *a: np.array(a, float)
 def unit(d): d = np.asarray(d, float); return d / np.hypot(*d)
 def perp(d): return V(-d[1], d[0])
@@ -92,7 +93,7 @@ def _pads():
     for l, w, dp in ((MR, 1.5, .55), (MQ, .8, .45), (JS, .45, .30)):
         def riv(x, y, z, l=l, w=w, dp=dp): d = shapely.distance(l, shapely.points(x, y)); return z - dp * (1 - sm((d - w * .55) / (w * .8)))
         b = l.buffer(w * 1.6).bounds; o.append((b, riv))
-    _P.extend(o); return _P
+    o.append((court.BLOCK.buffer(4).bounds, court.fix)); _P.extend(o); return _P
 def _run(L, x, y, z):
     x, y, z = np.atleast_1d(x), np.atleast_1d(y), np.atleast_1d(z)
     for b, f in L:
@@ -109,7 +110,7 @@ def bands(l, w, n, e, st):
     for p, d in steps_(l, st): B.append(LineString([p - perp(d) * w / 2, p + perp(d) * w / 2]).buffer(e / 2, cap_style=2))
     b = unary_union(B).intersection(P).buffer(.005); return b, P.difference(b)
 def regions():
-    o = [('grass2', MED), ('road', MWD.difference(MED))]; C = lambda r: Point(YC).buffer(r, quad_segs=24)
+    o = [*court.regions(), ('grass2', MED), ('road', MWD.difference(MED))]; C = lambda r: Point(YC).buffer(r, quad_segs=24)
     # 예원정
     o += [('grass', C(10.6)), ('gd_bed', C(11.35))]
     for l, w, n, e in ((YN, 4.2, 3, .26), (YS, 3.6, 3, .24), (YW, 3.4, 2, .26)): b, q = bands(l, w, n, e, 1.45); q = q.difference(C(15.9)); o += [('gd_peb', q), ('pz_br', b.difference(C(15.9)))]
@@ -202,5 +203,5 @@ def build(met):
     # 무지개문 북쪽 보도 바깥 난간, 콰이강의 다리 어귀 난간
     C = (G['concrete'] / 255., G['concrete'] / 255., 0, PNAME['char'] / 255.); q = [rq(s, 8.55) for s in np.arange(36, 61.5, 2.5)]; rail(mx, [(*p, H(p) + .13) for p in q], 1.0, .022, 2.4); add(q)
     for P in KRAIL: rail(mx, [(*p, H(p) + .13) for p in P], 1.02, .026, 2.2, C); add(P)
-    print('정원: 숲 돌계단', n, '단, 담·난간 선', len(R)); return dict(rails=R, posts=[])
+    R += court.build(met, wall, rail, T, H); print('정원: 숲 돌계단', n, '단, 담·난간 선', len(R)); return dict(rails=R, posts=[])
 KW = (V(-25.7, -23.7), V(-27.9, -45.6)); KD = unit(KW[1] - KW[0]); KRAIL = [[at(KW[0], KD, -.3, s * 1.2), at(KW[0], KD, -2.2, s * 2.2), at(KW[0], KD, -4.4, s * 4.6)] for s in (1, -1)] + [[at(KW[1], KD, .3, s * 1.2), at(KW[1], KD, 2., s * 2.3), at(KW[1], KD, 3.6, s * 4.4)] for s in (1, -1)]

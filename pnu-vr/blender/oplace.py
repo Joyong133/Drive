@@ -268,6 +268,7 @@ def doorside(ids):
         if mn: put('ssmoke', *(p + n * 1.2 + u * s * (w / 2 + .9)), f, (.3, .1), PAVE)
         if b.use in ('dorm', 'guest', 'union', 'cafe', 'lib'): put('vend', *(p + n * .6 - u * s * (w / 2 + 3.)), f, (.55, .4), PAVE)
     print('자전거', nb)
+halls_ = halls.bld
 def special():
     bs = halls.bld(); nm = {b.name: b for b in bs.values() if b.name}; DD = ground.doors(); md = {}
     for d in DD:
@@ -294,7 +295,7 @@ def main():
     import halls                                              # 건물 안에 놓인 것(지도의 코트가 건물과 겹치는 곳)은 뺀다
     W = shapely.union_all([b.poly.buffer(-.30) for b in halls.bld().values()]); shapely.prepare(W); cut = {}
     for nm in list(PLC):
-        p = np.array([r[1] for r in PLC[nm]]); k = shapely.contains_xy(W, p[:, 0], p[:, 1])
+        p = np.array([r[1] for r in PLC[nm]]); k = shapely.contains_xy(W, p[:, 0], p[:, 1]) & (p[:, 2] < gridz.hz(p[:, 0], p[:, 1]) + 4.5)          # 옥상 주차장의 차는 둔다
         if k.any(): cut[nm] = int(k.sum()); PLC[nm] = [r for r, q in zip(PLC[nm], k) if not q]
         if not PLC[nm]: del PLC[nm]
     print('건물 안이라 뺀 것', cut); N = sorted(PLC); off = 0; J = {}; O = []; TR = P['p'][big]; Tt, Ts = P['t'][big], P['s'][big]; I = json.load(open(f'{WORK}/export/tree/tree.json'))['info']; TH, TW = np.array([I[k]['H'] for k in trees.SN])[Tt] * Ts, np.array([I[k]['W'] for k in trees.SN])[Tt] * Ts

@@ -7,10 +7,12 @@ var N: Dictionary; var I; var hd: PackedByteArray; var W: int; var H: int; var x
 var mode := OUT; var b := ""; var k := 0; var foot := 0.; var p := Vector2.ZERO; var cab = null; var low := false      # low: 지하차도 안(머리 위에 땅이 있음)
 var ck := ""; var FL = null; var S: PackedFloat32Array; var ls := PackedInt32Array(); var sp := []; var nst := []; var nev := []; var nex := []; var hot := {}     # 지금 칸(4 m)의 벽, 공간, 계단, 승강기, 바깥문
 var ss: PackedInt32Array; var si: PackedInt32Array; var cs: PackedInt32Array; var ci: PackedInt32Array; var fs: PackedInt32Array; var fi: PackedInt32Array; var seg: PackedFloat32Array; var cir: PackedFloat32Array; var fur: PackedByteArray; var cw: float; var nx: int; var ny: int
+var tow := []                                    # 바깥에 선 유리 승강기 탑(안에 계단)
 var cabdoor := Callable()                       # (건물, 승강기, 층) -> 열렸나
 func setup(inner):
 	I = inner; N = load("res://gen/nav.res").d; var im := Image.new(); im.load_webp_from_buffer(N.hw); im.convert(Image.FORMAT_RGB8); hd = im.get_data(); W = int(N.w); H = int(N.h); x0 = N.x0; y0 = N.y0; ss = N.ss_; si = N.si_; cs = N.cs_; ci = N.ci_; fs = N.fs_; fi = N.fi_; seg = N.seg_; cir = N.cir_; fur = N.fur_; cw = N.cell; nx = int(N.nx); ny = int(N.ny)
 	for i in N.bi_.size(): br[N.bi_[i]] = N.bh_[i]
+	for t in N.get("tow", []): tow.append({o = Vector2(t.o[0], t.o[1]), x = Vector2(t.x[0], t.x[1]), y = Vector2(t.y[0], t.y[1]), z = float(t.z), w = float(t.w), d = float(t.d), h = float(t.h), a0 = float(t.a0), a1 = float(t.a1), rx = float(t.rx), ym = float(t.ym), y3 = float(t.y3)})
 	for bb in I.bld:
 		for kk in I.bld[bb].floors:
 			var ei := -1
@@ -26,7 +28,27 @@ func setup(inner):
 # ---------------------------------------------------------------- 바깥
 func node(i: int) -> float: var v := hd[i * 3] + hd[i * 3 + 1] * 256; return v * .01 if v > 0 else -1.
 func soft(q: Vector2) -> bool: var i := int(round((q.y - y0) * 2.)) * W + int(round((q.x - x0) * 2.)); return i >= 0 and i < W * H and hd[i * 3 + 2] > 0
+func tower(q: Vector2, near: float) -> float:     # 탑 안의 발 높이. 네 번 꺾이는 계단이라 같은 자리에 높이가 둘씩 있다. 탑 밖이면 -1
+	for t in tow:
+		var r: Vector2 = q - t.o
+		if absf(r.x) + absf(r.y) > 16.: continue
+		var l := Vector2(r.dot(t.x), r.dot(t.y)); var h: float = t.h; var a := 0.; var c := 4. * h
+		if l.y <= 0.:
+			if l.y < -.7 or l.x < -3.72 or l.x > -1.55: continue
+			c = 0.                               # 앞문 밖
+		elif l.y >= t.d:
+			if l.y > t.d + .9 or l.x < -.75 or l.x > 1.55: continue
+			a = c                                # 뒷문 밖 구름다리
+		elif absf(l.x) >= t.w: continue
+		elif l.x >= t.a0 and l.y < t.y3 + .1:
+			var back: bool = l.y > t.ym; var u := clampf((l.x - t.a1) / (t.rx - t.a1), 0., 1.)
+			if l.x < t.a1: a = 0. if back else 2. * h; c = 2. * h if back else 4. * h
+			elif back: a = u * h; c = (2. + u) * h
+			else: a = (2. - u) * h; c = (4. - u) * h
+		return t.z + (a if absf(t.z + a - near) <= absf(t.z + c - near) else c)
+	return -1.
 func ground(q: Vector2, near: float) -> float:
+	if tow.size(): var tz := tower(q, near); if tz > 0.: return tz
 	var u := (q.x - x0) * 2.; var v := (q.y - y0) * 2.; var i := floori(u); var j := floori(v)
 	if i < 0 or j < 0 or i >= W - 1 or j >= H - 1: return -1.
 	u -= i; v -= j; var a := j * W + i; var s := 0.; var w := 0.; var bs := 0.; var bw := 0.

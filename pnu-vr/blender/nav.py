@@ -141,11 +141,14 @@ def main():
     for c in un.get('rails', []): S += [(*a, *b) for a, b in zip(c[:-1], c[1:])]      # 지하차도 경사로 난간
     n2 = len(S)
     # 소품
+    from monu import LT; tow = []; w_, D_, a0_, a1_, y3_ = LT['w'], LT['dp'], *LT['lx'], LT['sy'][3]; ym_ = (LT['sy'][1] + LT['sy'][2]) / 2          # 유리 승강기 탑: 바깥벽(앞문·뒷문은 비움), 승강기, 계단 벽과 가운데 난간
+    TWS = [(-w_, .1, -3.72, .1), (-1.55, .1, w_, .1), (-w_, 0, -w_, D_), (w_, 0, w_, D_), (-w_, D_ - .12, -.6, D_ - .12), (1.4, D_ - .12, w_, D_ - .12), (-3.6, 2.82, -1.6, 2.82), (-1.6, 2.82, -1.6, 4.8), (-1.6, 4.8, -3.6, 4.8), (a0_, y3_ + .14, w_, y3_ + .14), (a1_, ym_, LT['rx'], ym_)]
     P = pickle.load(open(f'{CACHE}/oplace.pkl', 'rb'))['plc']; SK = ('fencen', 'goaln', 'sgoaln', 'tnetn', 'plate', 'bikeb', 'biker', 'bikew')
     for k, V in P.items():
-        if k in ('goaln', 'sgoaln', 'tnetn', 'plate') or k.startswith('flag') and False: continue
+        if k in ('goaln', 'sgoaln', 'tnetn', 'plate', 'ltng') or k.startswith('flag') and False: continue
         if k == 'fencen': s, c = [(-1.5, 0, 1.5, 0)], []
         elif k == 'fencep': continue
+        elif k == 'ltn': s, c = TWS, []; tow = [dict(o=[float(p[0]), float(p[1])], x=[float(v) for v in np.asarray(M)[:2, 0]], y=[float(v) for v in np.asarray(M)[:2, 1]], z=float(p[2]) + .012, w=LT['w'], d=LT['dp'], h=LT['z1'] / 4, a0=LT['lx'][0], a1=LT['lx'][1], rx=LT['rx'], ym=(LT['sy'][1] + LT['sy'][2]) / 2, y3=LT['sy'][3]) for M, p, _ in V]
         elif k == 'tnet': s, c = [(-6.4, 0, 6.4, 0)], []
         elif k.startswith('bike'): s, c = [(0, -.8, 0, .8)], []
         else: d = readbin(f'{WORK}/export/oprop/{k}.bin'); s, c = shapes_of(d['pos'].astype(float), d['idx'].reshape(-1, 3))
@@ -176,7 +179,7 @@ def main():
         E = [(e, int(k)) for k, F in J['floors'].items() for i, e in enumerate(F.get('ext', [])) if f'{b}:{k}:{i}' not in dead]
         if not E: continue
         e, k = max(E, key=lambda q: (q[0][7], q[0][4])); B = bs[int(b)]; c = np.mean([np.mean(w, 0) for w in J['wings']], 0); n = np.array(e[2:4]); p = np.array(e[:2]) + n * 4.0; PL.append(dict(id=int(b), name=B.name or '', x=round(float(p[0]), 2), y=round(float(p[1]), 2), yaw=round(float(np.degrees(np.arctan2(-n[0], -n[1]))), 1), z=round(float(B.z0 + k * B.H), 2), cx=round(float(c[0]), 1), cy=round(float(c[1]), 1), area=round(float(unary_union([Polygon(w) for w in J['wings']]).area)), nf=len(J['floors']), use=str(getattr(B, 'use', ''))))
-    H_ = dict(tun=[round(float(v), 3) for q in un.get('walls', []) for v in q], res=RES, w=W, h=H, x0=X0, y0=Y0, cell=CELL, nx=nx, ny=ny, fur=F, floors=FG, dead=dead, places=PL, spots=dict(**more_spots(L), gate=sp3(PZ.Q(PZ.SE + 15., 0), -PZ.DL), arch=sp3(LM.rq(LM.AS + 21., -4.7), -LM.RU), clock=sp3(K_, PZ.K - K_), hill=sp3(LM.at(LM.HC, LM.HA, 15.5, -.6), -LM.HA), yew=sp3([106.3, 291.], [0, -1.]), plaza=sp3(PZ.P(38., 84.), [-.95, .32])))
+    H_ = dict(tow=tow, tun=[round(float(v), 3) for q in un.get('walls', []) for v in q], res=RES, w=W, h=H, x0=X0, y0=Y0, cell=CELL, nx=nx, ny=ny, fur=F, floors=FG, dead=dead, places=PL, spots=dict(**more_spots(L), gate=sp3(PZ.Q(PZ.SE + 15., 0), -PZ.DL), arch=sp3(LM.rq(LM.AS + 21., -4.7), -LM.RU), clock=sp3(K_, PZ.K - K_), hill=sp3(LM.at(LM.HC, LM.HA, 15.5, -.6), -LM.HA), yew=sp3([106.3, 291.], [0, -1.]), tower=sp3([173.4, -297.2], [.03, 1.]), plaza=sp3(PZ.P(38., 84.), [-.95, .32])))
     from PIL import Image
     h = A.pop('h'); bz = A.pop('bz'); Image.fromarray(np.dstack([h & 255, (h >> 8) & 127, (h >> 15) * 255]).astype('u1')).save(f'{O}/h.webp', lossless=True, quality=100, method=6); i = np.where(bz.ravel() > 0)[0]; A['bi'] = i.astype('<i4'); A['bh'] = (bz.ravel()[i] / 100.).astype('<f4')
     o = 0; H_['arrays'] = {}; bl = []

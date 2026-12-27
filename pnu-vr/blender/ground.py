@@ -8,11 +8,11 @@ from shapely.strtree import STRtree
 G = IDX['ground']; GS = SIZE['ground']; CH = 96.0
 OFF = dict(road=0, steps=0, ramp=0, water=-.45, walk=.13, apron=.13, pave=.13, grass=.135, grass2=.135, forest=.135, path=.135, pitch=.13, track=.13, block=.13, bridge=0, pad=.13)
 PZ = dict(pz_wall=('concrete', 0), pz_field=('turf', 0), pz_court=('concrete', 'acgreen'), pz_key=('concrete', 'ackey'), pz_gr=('granite', 'bright'), pz_gd=('granite', 'dgran'), pz_ge=('granite', 'grey'), pz_sett=('paver_sq', 'sett'), pz_settd=('paver_sq', 'settd'), pz_br=('paver_red', 'pzbrick'), pz_bd=('paver_red', 'pzband'), pz_pe=('paver_sq', 'salmon'), pz_gb=('grassblock', 0), pz_sl=('paver_grey', 'bright'), pz_wt=('granite', 'pzblue'),
-    gd_sand=('concrete', 'sandc'), gd_bed=('dirt', 0), gd_slab=('stonewall', 'lslab'), gd_slate=('stonewall', 0), gd_peb=('concrete', 'pebc'), gd_mix=('paver_sq', 'bright'), gd_riv=('rock', 'mgrey')); NOCURB = ('pz_wall', 'gd_sand', 'gd_bed', 'gd_slab', 'gd_slate', 'gd_mix', 'gd_riv'); TINT = {k: PNAME[c] if c else 0 for k, (m, c) in PZ.items()}; OFF.update({k: .13 for k in PZ}); HOLE = ('steps', 'ramp', 'pz_wall')          # 넉넉한터(plaza.py)와 정원(landmark.py) 바닥: (재질, 색)
+    gd_sand=('concrete', 'sandc'), gd_bed=('dirt', 0), gd_slab=('stonewall', 'lslab'), gd_slate=('stonewall', 0), gd_peb=('concrete', 'pebc'), gd_mix=('paver_sq', 'bright'), gd_riv=('rock', 'mgrey'), gd_play=('concrete', 'cgreen'), gd_hard=('concrete', 'cblue'), gd_clay=('concrete', 'clayc')); NOCURB = ('gd_play', 'gd_hard', 'pz_wall', 'gd_sand', 'gd_bed', 'gd_slab', 'gd_slate', 'gd_mix', 'gd_riv'); TINT = {k: PNAME[c] if c else 0 for k, (m, c) in PZ.items()}; OFF.update({k: .13 for k in PZ}); HOLE = ('steps', 'ramp', 'pz_wall')          # 넉넉한터(plaza.py)와 정원(landmark.py) 바닥: (재질, 색)
 MAT = dict(ramp='asphalt', road='asphalt', walk='paver_grey', apron='paver_sq', pave='paver_sq', grass='grass', grass2='grass', forest='forest', path='dirt', pitch='turf', track='track', block='concrete', steps='concrete', water='rubble', pad='granite', **{k: m for k, (m, c) in PZ.items()})
 MIX = dict(grass='grass_dry', grass2='forest', forest='dirt', road='asphalt_new', walk='paver_grey', apron='paver_sq', path='dirt')
 HI = ('pad', 'walk', 'apron', 'pave', 'grass', 'grass2', 'forest', 'block', 'pitch', 'track', *[k for k in PZ if k != 'pz_wall']); GR = ('grass', 'grass2', 'forest'); PV = ('pad', 'walk', 'apron', 'pave', 'track', 'pitch', 'block', *[k for k in PZ if k not in NOCURB])     # 찻길 연석 위쪽 / 녹지 / 녹지와 맞닿으면 경계석을 놓는 포장
-AREA = dict(ramp=8., road=14., walk=7., apron=9., pave=6., grass=9., grass2=9., forest=16., path=5., pitch=40., track=30., block=24., steps=3., water=6., pad=2.5, **{k: 40. if k == 'pz_field' else 1.5 if k == 'gd_riv' else 4. if k[:2] == 'gd' else 16. for k in PZ})
+AREA = dict(ramp=8., road=14., walk=7., apron=9., pave=6., grass=9., grass2=9., forest=16., path=5., pitch=40., track=30., block=24., steps=3., water=6., pad=2.5, **{k: 40. if k in ('pz_field', 'gd_play', 'gd_hard', 'gd_clay') else 1.5 if k == 'gd_riv' else 4. if k[:2] == 'gd' else 16. for k in PZ})
 SOFT = ('grass', 'grass2', 'forest', 'path')           # 결을 이어 붙이고 경계를 섞는 자연 바닥
 def col(a, b=None, w=0., t=0): return (G[a] / 255., G[b or a] / 255., w, t / 255.)
 def snoise(x, y, seed=0):
@@ -31,7 +31,7 @@ def partition(L, extra=None):
     R = {k: v for k, v in L['regions'].items() if not v.is_empty}
     if extra: R = {**extra, **R}
     keys = list(R); D = L['D']
-    wg = L.get('wings'); B = unary_union([p for p in polys(D.difference(unary_union(list(R.values())))) if p.area > 12 or (wg is not None and wg.intersection(p).area > .5 * p.area)])      # 12 m2 아래 틈은 메우되, 작은 건물 자리는 비운다
+    wg = L.get('wings'); B = unary_union([p for p in polys(shapely.difference(D, shapely.union_all([shapely.make_valid(v) for v in R.values()], grid_size=.001), grid_size=.001)) if p.area > 12 or (wg is not None and wg.intersection(p).area > .5 * p.area)])      # 12 m2 아래 틈은 메우되, 작은 건물 자리는 비운다
     R = {k: v.simplify(.02 if k[:3] in ('pz_', 'gd_') else .12) for k, v in R.items()}          # 광장과 정원은 가는 띠가 많아 거의 그대로 둔다
     ln = [shapely.set_precision(g.boundary, .05) for k in keys for g in polys(R[k])] + [shapely.set_precision(D.boundary, .05)] + [shapely.set_precision(p.boundary, .05) for p in polys(B)]
     ln = [l for l in ln if not l.is_empty]

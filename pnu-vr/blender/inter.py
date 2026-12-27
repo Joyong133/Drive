@@ -2,7 +2,7 @@
 결과: export/int/c_<건물>_<층>.bin(복도), inter.dat(인스턴스 16 float), inter.json"""
 from common import *
 from meshlib import *
-import pickle, sys, random, hashlib, halls, rooms, kit, slots
+import pickle, sys, random, hashlib, halls, rooms, kit, slots, btable
 from halls import ceilh, KJ
 from slots import MOD
 from plan import ispol
@@ -12,8 +12,7 @@ from PIL import Image
 EXP = f'{WORK}/export/int'; IJ = {}; I_ = IDX['interior']; HB = 1.6
 DUAL = {'lect3', 'lect2', 'sem2', 'prof1', 'grad2', 'wet2', 'elab2', 'off2', 'wc2', 'store1', 'mech2', 'link1', 'club1', 'comp3', 'dorm1'}
 QS = [20, 12, 8, 6, 5, 4, 16, 10]
-NEW = {'curtain', 'glass_lib', 'panel_mix', 'hq', 'hall1016', 'stone', 'gym'}; OLD = {'white60', 'white80', 'brick_brown', 'tile_beige', 'tile_white', 'inmun', 'factory'}
-def finish(b): return 3 if b.use == 'dorm' else 2 if b.style in NEW else 0 if b.style in OLD else 1
+finish = btable.finish
 def cc(l, p='none', f=4, row=0): return (I_[l] / 255., f / 255., row / 255., PNAME[p] / 255.)
 class Fac:
     """외벽 라이트맵에서 칸별 햇빛/하늘 정도"""
