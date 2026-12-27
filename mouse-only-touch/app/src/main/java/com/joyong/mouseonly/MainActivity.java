@@ -149,7 +149,7 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
         new AlertDialog.Builder(this)
                 .setTitle(hours.getValue() + "시간 " + minutes.getValue() + "분 동안 잠글까요?")
                 .setMessage("끝날 때까지 기능을 끄거나 앱을 삭제할 수 없고, 타이머도 취소할 수 없습니다.\n\n"
-                        + "마우스 연결이 끊기면 터치는 평소처럼 됩니다.")
+                        + "마우스 연결이 끊길 때마다 화면을 10초간 누르고 있어야 터치가 풀립니다.")
                 .setNegativeButton("취소", null)
                 .setPositiveButton("시작", (d, w) -> requestTimer(total))
                 .show();
@@ -233,6 +233,8 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
             result = "⚠ 접근성 권한이 필요합니다";
         } else if (!Prefs.isEnabled(this)) {
             result = "기능 꺼짐 (터치 가능)";
+        } else if (mouse == null && LockTimer.isHoldRequired(this)) {
+            result = "터치 잠금 중 (10초간 누르면 해제)";
         } else if (mouse == null) {
             result = "마우스 대기 중 (터치 가능)";
         } else {

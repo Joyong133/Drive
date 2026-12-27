@@ -13,6 +13,7 @@ final class LockTimer {
     private static final String END_WALL = "lock_end_wall";
     private static final String END_ELAPSED = "lock_end_elapsed";
     private static final String BOOT = "lock_boot";
+    private static final String HOLD_REQUIRED = "lock_hold_required";
 
     private LockTimer() {}
 
@@ -23,6 +24,7 @@ final class LockTimer {
                 .putLong(END_WALL, System.currentTimeMillis() + durationMs)
                 .putLong(END_ELAPSED, SystemClock.elapsedRealtime() + durationMs)
                 .putInt(BOOT, bootCount(context))
+                .remove(HOLD_REQUIRED)
                 .commit();
     }
 
@@ -43,11 +45,25 @@ final class LockTimer {
         return remaining(context) > 0;
     }
 
+    /**
+     * 타이머 중 마우스 연결이 끊기면 10초 누르기로 풀어야 하는지 여부.
+     * 마우스가 연결될 때마다 다시 켜지므로 끊길 때마다 새로 풀어야 한다.
+     */
+    static boolean isHoldRequired(Context context) {
+        return isLocked(context) && Prefs.get(context).getBoolean(HOLD_REQUIRED, false);
+    }
+
+    static void setHoldRequired(Context context, boolean required) {
+        if (Prefs.get(context).getBoolean(HOLD_REQUIRED, false) == required) return;
+        Prefs.get(context).edit().putBoolean(HOLD_REQUIRED, required).apply();
+    }
+
     /** 타이머가 끝났으면 기기 관리자를 스스로 해제해 앱을 다시 삭제할 수 있게 한다. */
     static void releaseIfExpired(Context context) {
         SharedPreferences prefs = Prefs.get(context);
         if (!prefs.contains(DURATION) || isLocked(context)) return;
-        prefs.edit().remove(DURATION).remove(END_WALL).remove(END_ELAPSED).remove(BOOT).apply();
+        prefs.edit().remove(DURATION).remove(END_WALL).remove(END_ELAPSED).remove(BOOT)
+                .remove(HOLD_REQUIRED).apply();
         DevicePolicyManager dpm = context.getSystemService(DevicePolicyManager.class);
         ComponentName admin = admin(context);
         if (dpm.isAdminActive(admin)) dpm.removeActiveAdmin(admin);
