@@ -170,13 +170,13 @@ def main():
     A['ss'], A['si'] = hashed(SB, near); A['cs'], A['ci'] = hashed(CB, None); A['seg'] = S.astype('<f4'); A['cir'] = C.astype('<f4'); F, A['fur'] = furniture(IJ); FG, A['fs'], A['fi'] = floorgrid(JJ)
     print('선분: 건물', n1, '돌출', n2 - n1, f'({prot}칸)', '소품', n3 - n2, '전체', len(S), '원', len(C), '문', nd)
     # 지도/이동 목록: 건물마다 대표 문 앞
-    from landmark import ARCH, CLOCK, GATE
+    import landmark as LM, plaza as PZ; yaw_ = lambda d: float(np.degrees(np.arctan2(d[0], d[1]))); sp3 = lambda p, d: [float(p[0]), float(p[1]), yaw_(d)]; K_ = PZ.K + 14.5 * np.array([.60, .80])
     PL = []
     for b, J in JJ.items():
         E = [(e, int(k)) for k, F in J['floors'].items() for i, e in enumerate(F.get('ext', [])) if f'{b}:{k}:{i}' not in dead]
         if not E: continue
         e, k = max(E, key=lambda q: (q[0][7], q[0][4])); B = bs[int(b)]; c = np.mean([np.mean(w, 0) for w in J['wings']], 0); n = np.array(e[2:4]); p = np.array(e[:2]) + n * 4.0; PL.append(dict(id=int(b), name=B.name or '', x=round(float(p[0]), 2), y=round(float(p[1]), 2), yaw=round(float(np.degrees(np.arctan2(-n[0], -n[1]))), 1), z=round(float(B.z0 + k * B.H), 2), cx=round(float(c[0]), 1), cy=round(float(c[1]), 1), area=round(float(unary_union([Polygon(w) for w in J['wings']]).area)), nf=len(J['floors']), use=str(getattr(B, 'use', ''))))
-    H_ = dict(tun=[round(float(v), 3) for q in un.get('walls', []) for v in q], res=RES, w=W, h=H, x0=X0, y0=Y0, cell=CELL, nx=nx, ny=ny, fur=F, floors=FG, dead=dead, places=PL, spots=dict(**more_spots(L), gate=[GATE[0] + 22, GATE[1] - 4.5, -78], arch=[ARCH[0] + .5, ARCH[1] - 26, 0], clock=[CLOCK[0] - 14, CLOCK[1] - 8, 60]))
+    H_ = dict(tun=[round(float(v), 3) for q in un.get('walls', []) for v in q], res=RES, w=W, h=H, x0=X0, y0=Y0, cell=CELL, nx=nx, ny=ny, fur=F, floors=FG, dead=dead, places=PL, spots=dict(**more_spots(L), gate=sp3(PZ.Q(PZ.SE + 15., 0), -PZ.DL), arch=sp3(LM.rq(LM.AS + 21., -4.7), -LM.RU), clock=sp3(K_, PZ.K - K_), hill=sp3(LM.at(LM.HC, LM.HA, 15.5, -.6), -LM.HA), yew=sp3([106.3, 291.], [0, -1.]), plaza=sp3(PZ.P(38., 84.), [-.95, .32])))
     from PIL import Image
     h = A.pop('h'); bz = A.pop('bz'); Image.fromarray(np.dstack([h & 255, (h >> 8) & 127, (h >> 15) * 255]).astype('u1')).save(f'{O}/h.webp', lossless=True, quality=100, method=6); i = np.where(bz.ravel() > 0)[0]; A['bi'] = i.astype('<i4'); A['bh'] = (bz.ravel()[i] / 100.).astype('<f4')
     o = 0; H_['arrays'] = {}; bl = []

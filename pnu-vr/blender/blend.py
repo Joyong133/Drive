@@ -29,7 +29,7 @@ def glass(g):
 def mat(st, i):
     """질감 재질: 색 x 팔레트, 요철(R,G), 거칠기(B)"""
     if st == 'interior' and i == 254: return paint()
-    if st == 'interior' and 60 <= i < 76: return mat('ground', i - 60)
+    if st == 'interior' and 60 <= i < 77: return mat('ground', i - 60)
     if i >= 1000: return glass(i - 1000)
     k = f'bay_{i:03d}' if st == 'bay' else f'{"dec" if CLEAR else "odec"}_{i - 100:02d}' if st == 'interior' and 100 <= i < 255 else f'{st}_{i:02d}'
     if k in M_: return M_[k]
@@ -71,11 +71,34 @@ def mesh(nm, P, U, C, F, st, leaf=False, tint=None):
     if not leaf and st == 'interior': ly = np.where(fa[:, 0, 3] == 220, 254, ly)
     if not leaf and st == 'facade' and not CLEAR: ly = np.where(ly == 255, 1000 + fa[:, 0, 1], ly)
     ids, mi = np.unique(ly, return_inverse=True); me = bpy.data.meshes.new(nm); me.vertices.add(len(P)); me.vertices.foreach_set('co', P.ravel()); me.loops.add(F.size); me.loops.foreach_set('vertex_index', F.ravel()); me.polygons.add(len(F)); me.polygons.foreach_set('loop_start', np.arange(0, F.size, 3, dtype=np.int32)); me.polygons.foreach_set('material_index', mi.astype(np.int32).ravel())
-    if st == 'interior' and not leaf: z = np.array([mats.SIZE['interior'].get(x[0], 1.) for x in mats.SETS['interior']] + [1.] * 300); z[60:76] = [x[2] for x in mats.SETS['ground']]; U = U / z[np.clip(q[:, 0], 0, 299)][:, None]      # 소품 UV 는 미터
+    if st == 'interior' and not leaf: z = np.array([mats.SIZE['interior'].get(x[0], 1.) for x in mats.SETS['interior']] + [1.] * 300); z[60:77] = [x[2] for x in mats.SETS['ground']]; U = U / z[np.clip(q[:, 0], 0, 299)][:, None]      # 소품 UV 는 미터
     u = me.uv_layers.new(name='UV'); u.data.foreach_set('uv', np.asarray(U, 'f4')[F].ravel())
     if not leaf: a = me.attributes.new('tint', 'FLOAT_COLOR', 'POINT'); c = np.ones((len(P), 4), 'f4'); c[:, :3] = np.clip(np.where((q[:, 0] == 255)[:, None], 1., (PAL[np.clip(q[:, 3], 0, 255)] if tint is None else tint) if st != 'bay' else 1.), 0, 2); a.data.foreach_set('color', c.ravel())
     for i in ids: me.materials.append(leafmat(int(i)) if leaf else mat(st, int(i)))
     me.update(); me.validate(); return me
+def simple(k, col, rough, alpha=1., bump=0., trans=0.):
+    if k in M_: return M_[k]
+    m = bpy.data.materials.new(k); m.use_nodes = True; t = m.node_tree; b = next(q for q in t.nodes if q.type == 'BSDF_PRINCIPLED'); b.inputs['Base Color'].default_value = (*col, 1); b.inputs['Roughness'].default_value = rough; b.inputs['Alpha'].default_value = alpha; m.diffuse_color = (*col, alpha); M_[k] = m
+    if bump: w = t.nodes.new('ShaderNodeTexNoise'); w.inputs['Scale'].default_value = 3.2; w.inputs['Detail'].default_value = 3.; u = t.nodes.new('ShaderNodeBump'); u.inputs['Strength'].default_value = bump; u.inputs['Distance'].default_value = .1; g = t.nodes.new('ShaderNodeNewGeometry'); t.links.new(g.outputs['Position'], w.inputs['Vector']); t.links.new(w.outputs[0], u.inputs['Height']); t.links.new(u.outputs[0], b.inputs['Normal'])
+    return m
+def slots_(nm, P, C, F, key, mk):
+    """삼각형마다 key 로 재질을 나눈 메시(그물·유리·물, 노면 표시)"""
+    F = np.asarray(F, np.int32); q = np.round(C * 255).astype(int)[F[:, 0]]; ks, mi = np.unique(key(q), axis=0, return_inverse=True); me = bpy.data.meshes.new(nm); me.from_pydata(np.asarray(P, float).tolist(), [], F.tolist()); [me.materials.append(mk(*[int(v) for v in np.atleast_1d(k)])) for k in ks]; me.polygons.foreach_set('material_index', np.asarray(mi, np.int32).ravel()); me.update(); return me
+def netmesh(nm, P, U, C, F):
+    """비치는 소품: 7 유리, 8~10 그물, 11 못, 12 개울"""
+    def mk(f, p):
+        c = np.clip(PAL[p], 0, 1)
+        return simple('물 고인', (.012, .02, .016), .03, .62, .10) if f == 11 else simple('물 흐르는', (.02, .028, .024), .04, .5, .45) if f == 12 else simple('맑은 유리', (.55, .68, .66), .02, .22) if f == 7 else simple(f'그물 {f} {p}', tuple(float(v) for v in c), .8, .16 if f != 10 else .35)
+    return slots_(nm, P, C, F, lambda q: q[:, [1, 3]], mk)
+def markmesh(nm, P, U, C, F):
+    """노면 표시: 색 면은 그대로, 글자판 조각은 흰 바탕 질감"""
+    me = slots_(nm, P, C, F, lambda q: np.where(q[:, :1] < 100, [0, 0], q[:, :2] * [1, 1]) * 256 + np.where(q[:, :1] < 100, q[:, 3:4], 0), lambda a, b: simple(f'노면 색 {a % 256}', tuple(float(v) for v in np.clip(PAL[a % 256] * .52, 0, 1)), .7) if a < 256 * 100 else decal(a // 256 - 100, b // 256)); u = me.uv_layers.new(name='UV'); u.data.foreach_set('uv', np.asarray(U, 'f4')[np.asarray(F)].ravel()); return me
+def decal(i, f):
+    k = f'노면 그림 {i} {f}'
+    if k in M_: return M_[k]
+    m = simple(k, (1, 1, 1), .7); t = m.node_tree; b = next(q for q in t.nodes if q.type == 'BSDF_PRINCIPLED'); a = t.nodes.new('ShaderNodeTexImage'); a.image = img(f'odec_{i:02d}_a'); t.links.new(a.outputs[0], b.inputs['Base Color'])
+    if f == 1: t.links.new(a.outputs[0], b.inputs['Alpha'])
+    return m
 def coll(nm, par=None): c = bpy.data.collections.new(nm); (par or bpy.context.scene.collection).children.link(c); return c
 def put(me, c, M=None, nm=None):
     o = bpy.data.objects.new(nm or me.name, me); c.objects.link(o)

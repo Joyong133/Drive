@@ -36,7 +36,8 @@ BO = np.array([292.4, -240.4]); BD = np.array([.936, -.351]); BD = BD / np.hypot
 BN = np.array([315.3, -157.6]); BE = np.array([.3213, .947]) / np.hypot(.3213, .947)          # 북쪽 계단실: 긴 방향은 코트 옆선, 앞은 동쪽
 SLP = np.array([(326.6, -235.4), (336.3, -236.2), (334.2, -253.2), (325.2, -252.4)])                                     # 줄무늬 비탈: 위왼, 위오, 아래오, 아래왼
 CORN = [SLP[3] + [-1.6, -.4], SLP[2] + [1.3, .2], (334.6, -256.6), (331.6, -258.4), (327.6, -257.4), (324.4, -255.)]        # 돌말뚝이 선 모퉁이
-_R = None
+_R = None; BEDS = {}                                            # 화단 이름 -> 도형(심을 것을 정할 때)
+COURTS = [(-.5, 17., 49.8, 78.7), (18.9, 35.4, 49.8, 78.7)]          # 농구 코트 둘(a0, a1, b0, b1)
 def tidy(g): return unary_union([p for p in polys(shapely.make_valid(g)) if p.area > .3])
 def regions():
     """[(구획 이름, 도형)] 앞의 것이 먼저 차지한다. pz_wall = 바닥을 비우고 직접 만드는 자리"""
@@ -61,7 +62,7 @@ def regions():
     bands = [ln([Q(s, -9), Q(s, -40)], 1.05) for s in np.arange(5.5, 88., 7.)] + [ln([P(a - 4, b), P(a + 4, b)], .62) for a, b in zip(np.interp(np.arange(12) * -5.5 + 118., [57, 118], [47.4, 37.6]), np.arange(12) * -5.5 + 118.)] + [Polygon([P(37.2, 125.4), P(43.8, 125.4), P(43.8, 129.), P(37.2, 129.)])]; add('pz_gd', U(bands).intersection(gran)); add('pz_gr', gran)
     # 산울타리·소나무 둔덕, 진달래 둔덕
     n_, s_ = off(RC, RCW + .36), off(RC, -RCW - .36); bank = Polygon([TC + [.3, 4.4], (292.4, -222.9), (300., -223.0), (308.1, -223.6), (314.8, -225.3), (318.3, -228.6), (322.6, -233.4), (326.4, -237.2), SLP[3] + [-.1, 0], SLP[3] + [-1.4, -.2], *n_[::-1]]); mound = Polygon([SLP[1], K + [5.2, -9.4], K + [10.6, -4.6], (350.6, -227.4), (357., -229.0), (353.6, -236.6), (345.4, -238.3), (336.4, -247.4), (335.2, -250.6)])
-    back = Polygon([(271.5, -235.0), (278.2, -227.8), (290.6, -224.4), (294.6, -226.), TC + [0., 3.2], TC, *s_[1:-2], (308.4, -247.6), (296., -244.4), (284.2, -239.0)]); add('pz_br', boxo(BO + BD * 6.2, BD, 1.9, 1.9).difference(Polygon([*n_, *s_[::-1]]).buffer(.4))); add('pz_br', ln([BO + BD * 6.4, BO + BD * 6.4 + [-.8, -3.4]], 2.4)); add('grass', U([bank.buffer(0), mound.buffer(0), back.buffer(0)]))
+    back = Polygon([(271.5, -235.0), (278.2, -227.8), (290.6, -224.4), (294.6, -226.), TC + [0., 3.2], TC, *s_[1:-2], (308.4, -247.6), (296., -244.4), (284.2, -239.0)]); add('pz_br', boxo(BO + BD * 6.2, BD, 1.9, 1.9).difference(Polygon([*n_, *s_[::-1]]).buffer(.4))); add('pz_br', ln([BO + BD * 6.4, BO + BD * 6.4 + [-.8, -3.4]], 2.4)); add('grass', U([bank.buffer(0), mound.buffer(0), back.buffer(0)])); BEDS.update(bank=bank.buffer(0), mound=mound.buffer(0), back=back.buffer(0), isl=isl, top=qst(-5.6, -WT, -8.3, 8.3), sbed=qst(0., 60., -HW - WT - 2.0, -HW - WT), nbed=qst(4., 58., HW + WT, HW + WT + 1.6), slope=qst(4., 84., 16.2, 22.4), arm=Polygon(ARMB))
     m_ = RC[-1]; d_ = RC[-1] - RC[-2]; d_ /= np.hypot(*d_); r_ = np.array([d_[1], -d_[0]]) * (RCW[-1] + .34); add('road', Polygon([m_ + r_ - d_ * .3, m_ - r_ - d_ * .3, (309.3, -252.), (321.6, -257.4)]).convex_hull.difference(Polygon(SLP)).difference(Polygon(CORN)))                    # 주차장 입구 앞
     add('pz_gb', Polygon(GBL).buffer(-3).buffer(3))
     # 물길, 벽돌 띠, 밝은 띠, 벽돌

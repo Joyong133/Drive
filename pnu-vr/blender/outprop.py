@@ -178,6 +178,13 @@ OP = dict(hplate=hplate, nsign=nsign, goal=goal, sgoal=lambda: goal(3., 2., 1.1)
 OL = dict(car0=lambda: car('sedan', 1), car1=lambda: car('suv', 1), car2=lambda: car('mini', 1), car3=lambda: car('van', 1))
 import monu
 OP.update(monu.MOP); NETS.update(monu.MNET)                                          # 상징물과 광장 시설
+def water(i):
+    """못과 개울의 물 표면(onet 셰이더 11 = 고인 물, 12 = 흐르는 물). 바닥(gridz)을 만든 다음에 부른다"""
+    import monuset, layout, gridz; g = G()
+    if not hasattr(water, 'W'): water.W = monuset.waters(layout.get()['regions'], gridz.hz)
+    for p, I, u, f in water.W[i][1]: a, b, c_ = p[I[0]]; I = I if (b - a)[0] * (c_ - a)[1] - (b - a)[1] * (c_ - a)[0] > 0 else I[:, ::-1]; g.add(p, (0, 0, 1.), u, I, c('plastic', 'dgreen2', 12 if f else 11))
+    return g
+NETS.update({f'wat{i}': (lambda i=i: water(i)) for i in range(6)})
 def bake(names, spp=24):
     """하늘(반구 1) + 바닥 반사 .3 에 대한 정점 밝기 -> uv2.x, 상자 크기는 json"""
     import roombake as rb, bpy

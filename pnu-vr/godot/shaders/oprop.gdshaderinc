@@ -21,6 +21,11 @@ void fragment() {
 	if (lf.y == 7) {                                 // 승강기탑·난간의 유리: 옅은 색 + 하늘 비침
 		float F = 0.04 + 0.96 * pow(1.0 - abs(dot(N, vd)), 5.0); vec3 n2 = dot(N, vd) > 0.0 ? -N : N; vec3 r = reflect(vd, n2); vec3 e = env(vec3(r.x, abs(r.y) * 0.9 + 0.04, r.z), 0.04) * ic.y; float a = 0.20 + 0.80 * F;
 		c = (tint * 0.032 * (ind + SUNL * sun * 0.3) + e * F + SUNL * ic.x * F * pow(max(dot(r, SUN), 0.0), 900.0) * 20.0) / a; ALPHA = a;
+	} else if (lf.y >= 11) {                         // 못(11)과 개울(12)의 물: 잔물결, 하늘 비침
+		bool fl = lf.y == 12; float t = TIME; vec2 q = fl ? UV - vec2(t * 0.6, 0.0) : UV; float k = (fl ? 0.13 : 0.030) * clamp(1.5 - dist * 0.03, 0.2, 1.0);
+		vec2 g = vec2(cos(q.x * 6.1 + 1.7 * sin(q.y * 3.3 + t * 0.7)), cos(q.y * 7.3 + 1.5 * sin(q.x * 2.9 - t * 0.6))) + 0.6 * vec2(cos(q.x * 15.0 + q.y * 9.0 + t * 1.9), cos(q.y * 17.0 - q.x * 6.0 - t * 1.6));
+		vec3 n2 = normalize(vec3(g.x * k, 1.0, g.y * k)); float F = 0.02 + 0.98 * pow(1.0 - max(dot(n2, -vd), 0.0), 5.0); vec3 r = reflect(vd, n2); vec3 e = env(vec3(r.x, abs(r.y) * 0.95 + 0.03, r.z), 0.03) * (0.25 + 0.75 * ic.y); float b = fl ? 0.18 : 0.46; float a = mix(b, 1.0, F);
+		c = (tint * 0.30 * b * (ind + SUNL * sun * 0.4) + e * F + SUNL * ic.x * F * pow(max(dot(r, SUN), 0.0), 420.0) * 14.0) / a; ALPHA = a;
 	} else {
 		float cs = lf.y == 9 ? 0.11 : lf.y == 10 ? 0.045 : 0.065; vec2 u = UV / cs; vec2 q = lf.y >= 9 ? u : vec2(0.707 * (u.x - u.y), 0.707 * (u.x + u.y)); vec2 g = abs(fract(q) - 0.5); float w = max(fwidth(u.x), fwidth(u.y)); float th = lf.y == 9 ? 0.045 : lf.y == 10 ? 0.09 : 0.05; float ln = max(smoothstep(0.5 - th - w, 0.5 - th + w, g.x), smoothstep(0.5 - th - w, 0.5 - th + w, g.y)); float av = 4.0 * th * 0.9;
 		alb = lf.y >= 9 ? tint * 0.7 : vec3(.03, .09, .05); c = alb * (ind + SUNL * abs(dot(N, SUN)) * sun * 0.7); ALPHA = mix(ln, av, smoothstep(0.25, 0.8, w)) * 0.95;
@@ -33,7 +38,7 @@ void fragment() {
 			alb = texture(od, vec3(u.x, 1.0 - u.y, l)).rgb; alb *= alb; rough = 0.45;
 		} else {
 			vec2 u; vec3 q;
-			if (lf.x >= 60) { float l = float(lf.x - 60); u = UV / (lf.x == 73 ? 2.0 : 2.6); alb = texture(ga, vec3(u, l)).rgb; q = texture(gn, vec3(u, l)).rgb; }
+			if (lf.x >= 60) { float l = float(lf.x - 60); u = UV / (lf.x == 73 || lf.x == 76 ? 2.0 : 2.6); alb = texture(ga, vec3(u, l)).rgb; q = texture(gn, vec3(u, l)).rgb; }
 			else { u = UV / SZ[lf.x]; alb = texture(ta, vec3(u, float(lf.x))).rgb; q = texture(tn, vec3(u, float(lf.x))).rgb; }
 			alb *= alb; alb *= tint; rough = clamp(q.z, 0.2, 1.0); metal = lf.x == 13 ? 0.55 : 0.0; if (dist < 14.0 && lf.y != 4) N = bump(N, wp, u, q.xy * 2.0 - 1.0);
 			if (lf.y == 4) { alb = tint; rough = 0.42; }

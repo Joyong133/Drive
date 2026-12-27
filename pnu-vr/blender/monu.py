@@ -40,6 +40,34 @@ def rock(g, seed, sx, sy, sz, o=(0, 0, 0), l='gran', p='rockc', nu=18, nv=9, sha
     F = [(r.randn(3) * f, r.uniform(0, 6.28), a) for f, a in ((2.6, .5), (4.5, .35), (8., .22))]; R = R * (1 + rough * sum(a * np.sin(d @ w + ph) for w, ph, a in F)); P = d * R[..., None]; P[-1] = P[0]; P = P * [sx, sy, sz]; P[..., 2] = np.maximum(P[..., 2], low * sz); P[..., 1] = P[..., 1] if cut is None else np.maximum(P[..., 1], cut); P = P + np.array(o, float)
     du = np.roll(P[:-1], -1, 0) - np.roll(P[:-1], 1, 0); du = np.concatenate([du, du[:1]]); dv = np.gradient(P, axis=1); N = np.cross(du, dv); N /= np.linalg.norm(N, axis=-1, keepdims=True) + 1e-9; N[:, -1] = [0, 0, 1.]; i, j = np.meshgrid(np.arange(nu), np.arange(nv), indexing='ij'); k = (i * (nv + 1) + j).ravel(); I = np.concatenate([np.stack([k, k + nv + 1, k + nv + 2], 1), np.stack([k, k + nv + 2, k + 1], 1)]); m = (sx + sy) / 2
     return g.add(P.reshape(-1, 3), N.reshape(-1, 3), np.stack([u * m, v * sz * 1.1], -1).reshape(-1, 2), I, c(l, p))
+_IC = {}
+def ico(n):
+    """정이십면체를 n 번 쪼갠 단위 구: 고르게 퍼진 점"""
+    if n in _IC: return _IC[n]
+    if n == 0:
+        t = (1 + 5 ** .5) / 2; V = np.array([(-1, t, 0), (1, t, 0), (-1, -t, 0), (1, -t, 0), (0, -1, t), (0, 1, t), (0, -1, -t), (0, 1, -t), (t, 0, -1), (t, 0, 1), (-t, 0, -1), (-t, 0, 1)], float); I = np.array([(0, 11, 5), (0, 5, 1), (0, 1, 7), (0, 7, 10), (0, 10, 11), (1, 5, 9), (5, 11, 4), (11, 10, 2), (10, 7, 6), (7, 1, 8), (3, 9, 4), (3, 4, 2), (3, 2, 6), (3, 6, 8), (3, 8, 9), (4, 9, 5), (2, 4, 11), (6, 2, 10), (8, 6, 7), (9, 8, 1)])
+    else:
+        V, I = ico(n - 1); e = np.sort(np.concatenate([I[:, [0, 1]], I[:, [1, 2]], I[:, [2, 0]]]), 1); u, k = np.unique(e, axis=0, return_inverse=True); k = k.reshape(3, -1).T + len(V); V = np.r_[V, V[u].mean(1)]; I = np.concatenate([np.c_[I[:, 0], k[:, 0], k[:, 2]], np.c_[I[:, 1], k[:, 1], k[:, 0]], np.c_[I[:, 2], k[:, 2], k[:, 1]], k])
+    _IC[n] = (V / np.linalg.norm(V, axis=1)[:, None], I); return _IC[n]
+def vn(P, f, seed):
+    """3차원 값 잡음 -1..1"""
+    T_ = np.random.RandomState(seed).uniform(-1, 1, (24, 24, 24)); q = P * f + 50.; i = np.floor(q).astype(int); w = q - i; w = w * w * (3 - 2 * w); o = 0.
+    for a in (0, 1):
+        for b in (0, 1):
+            for d in (0, 1): o = o + T_[(i[:, 0] + a) % 24, (i[:, 1] + b) % 24, (i[:, 2] + d) % 24] * (w[:, 0] if a else 1 - w[:, 0]) * (w[:, 1] if b else 1 - w[:, 1]) * (w[:, 2] if d else 1 - w[:, 2])
+    return o
+def vnorm(P, I): f = np.cross(P[I[:, 1]] - P[I[:, 0]], P[I[:, 2]] - P[I[:, 0]]); N = np.zeros_like(P); [np.add.at(N, I[:, k], f) for k in range(3)]; return N / (np.linalg.norm(N, axis=1)[:, None] + 1e-12)
+def crag(g, seed, sx, sy, sz, o=(0, 0, 0), l='rock', p='rockc', tris=260, sharp=26., low=-.28, box=.25, flat=0., us=1.):
+    """각지고 갈라진 자연석: 무작위 평면으로 쪼갠 덩어리에 결(층)과 금, 거친 요철을 더하고 삼각형 수를 줄인다"""
+    from lod import simplify; r = np.random.RandomState(seed); d, I = ico(5); m = 15; K = r.randn(m, 3); K /= np.linalg.norm(K, axis=1)[:, None]; D = r.uniform(.74, 1.06, m); A = np.array([(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)], float) + r.randn(6, 3) * .16; K = np.r_[A / np.linalg.norm(A, axis=1)[:, None], K]; D = np.r_[r.uniform(.86, 1., 6), D * (1 + .35 * box)]
+    q = np.clip(d @ K.T, 0, None) / D; R = np.clip((q ** sharp).sum(-1) ** (-1 / sharp), .5, 1.5); P = d * R[:, None]; h = np.array([r.uniform(-.35, .35), r.uniform(-.35, .35), 1.]); h /= np.linalg.norm(h); t = (P @ h) * 3.1 + .5 * vn(P, 1.6, seed + 1); s = t - np.floor(t); k = .050 * (s ** 3) * np.clip(.5 + vn(P, 1.3, seed + 2), 0, 1) + .075 * vn(P, 1.7, seed + 3) + .040 * vn(P, 4.1, seed + 4) + .018 * vn(P, 9.3, seed + 5)
+    for j in range(3): n = r.randn(3); n /= np.linalg.norm(n); e = (P @ n - r.uniform(-.4, .4) + .10 * vn(P, 2.3, seed + 6 + j)) / .035; k = k - .085 * np.exp(-e * e) * np.clip(.6 + vn(P, 1.1, seed + 9 + j), 0, 1)
+    P = d * (R + k)[:, None] * [sx, sy, sz]; P[:, 2] = np.maximum(P[:, 2], low * sz); P[:, 2] = np.where(flat > 0, np.minimum(P[:, 2], sz * (1 - flat) + .15 * (P[:, 2] - sz * (1 - flat))), P[:, 2]); N = vnorm(P, I); S = max(sx, sy, sz); J_ = simplify(I.astype(np.uint32).ravel().copy(), (P / S).astype('f4').copy(), (N * .10).astype('f4').copy(), np.zeros(len(P), np.uint8), tris * 3, .5, 0); J_ = J_[~(P[J_][:, :, 2] <= low * sz + 1e-6).all(1)]
+    a = P[J_]; fn = np.cross(a[:, 1] - a[:, 0], a[:, 2] - a[:, 0]); ax = np.abs(fn).argmax(1); of = r.uniform(0, 2, 2)
+    for x, (u, v) in enumerate(((1, 2), (0, 2), (0, 1))):
+        k = J_[ax == x]
+        if len(k): w, i = np.unique(k, return_inverse=True); g.add(P[w] + np.array(o, float), N[w], P[w][:, [u, v]] * us + of, i.reshape(-1, 3), c(l, p))
+    return g
 # ---------------------------------------------------------------- 시계탑(2025 년 말 복원, 13 m)
 def clockt():
     """화강석 틀에 스테인리스 관을 채운 날개벽 넷, 45도 돌려 끼운 네모 시계, 둘레 담(기부자 이름을 새긴 담과 관을 세운 담)"""
@@ -149,10 +177,10 @@ def mstone():
 def mplaq():
     """문창대 오르는 길목의 안내석: 거친 돌에 검은 돌판"""
     g = G(); P = Polygon([(-.52, -.4), (-.56, .5), (-.60, 1.35), (-.50, 1.72), (-.22, 1.95), (.10, 2.02), (.42, 1.86), (.58, 1.50), (.56, .8), (.50, 0), (.48, -.4)]).buffer(-.05, quad_segs=2).buffer(.05, quad_segs=2); ext(g, P, -.17, .17, 'gran', 'mgran', ang=50.); g.b((-.36, -.185, .55), (.40, -.165, 1.62), 'marble', 'black', 'Y'); g.q((-.34, -.187), (.38, -.187), .57, 1.60, d(SHEET), uv=gc(768, 0, 948, 256)); return g
-def _rk(seed, s, p): return lambda: rock(G(), seed, *s, p=p)
+def _rk(seed, s, p, n=260, **k): return lambda: crag(G(), seed, s[0] / 2, s[1] / 2, s[2] * .62, (0, 0, s[2] * .24), p=p, tris=n, low=-.55, **k)
 def lstone(t, h=2.1, w=1.1, th=.62, seed=4, font=SERIF, k=.27, q='char'):
     """글자를 새긴 선돌: 네모진 자연석과 받침돌"""
-    g = G(); rock(g, seed, w / 2, th / 2, h / 2, (0, 0, .22 + h / 2), nu=24, nv=14, sharp=11., rough=.03, low=-1., box=1., cut=-th * .41); n = len(t); z = .22 + h * .5 + (n - 1) / 2 * 1.45 * k + k * .5; tx(g, t, (0, -th * .41 - .004, z), (1, 0, 0), (0, 0, 1), k, 'concrete_in', q, vert=True, font=font, step=1.45); rock(g, seed + 7, w * .72, th * .95, .30, (0, 0, .02), p='gstone', nu=16, nv=6, sharp=7.); return g
+    g = G(); rock(g, seed, w / 2, th / 2, h / 2, (0, 0, .22 + h / 2), 'rock', 'warm', nu=28, nv=16, sharp=13., rough=.05, low=-1., box=1., cut=-th * .41); n = len(t); z = .22 + h * .5 + (n - 1) / 2 * 1.45 * k + k * .5; tx(g, t, (0, -th * .41 - .004, z), (1, 0, 0), (0, 0, 1), k, 'concrete_in', q, vert=True, font=font, step=1.45); crag(g, seed + 7, w * .74, th * 1.0, .34, (0, 0, .02), p='gstone', tris=200, low=-.5); return g
 def s1016():
     """10.16 부마민중항쟁탑: 화강석 받침 위의 비틀린 청동 조각"""
     g = G(); g.b((-.62, -.48, -.4), (.62, .48, 2.25), *STONE, 'z'); g.b((-.50, -.50, 1.86), (.50, -.47, 2.10), 'metal', 'bronze', 'Y'); tx(g, '10.16부마민중항쟁탑', (0, -.503, 1.95), (1, 0, 0), (0, 0, 1), .066); [g.b((-.36, -.484, 1.50 - i * .095), (-.36 + w, -.480, 1.53 - i * .095), 'concrete_in', 'dgrey', 'Y') for i, w in enumerate((.42, .30, .50, .58, .44, .52, .36, .55, .40, .28))]
@@ -386,6 +414,6 @@ def nboard():
     g = G(); W = ('veneer', 'dbrown'); [g.b((s * 1.05 - .05, -.05, -.3), (s * 1.05 + .05, .05, 2.05), *W, 'z') for s in (-1, 1)]; g.b((-1.0, -.03, .75), (1.0, .03, 1.95), 'metal', 'dgreen'); g.b((-.95, -.035, .80), (.95, -.03, 1.90), 'cork', 'offwhite', 'Y'); r = random.Random(7)
     for i in range(6): x = -.88 + i * .30; z = .88 + r.uniform(0, .45); g.b((x, -.038, z), (x + .24, -.035, z + .34), 'plastic', r.choice(['white', 'offwhite', 'lgrey', 'cream']), 'Y'); g.b((x + .03, -.0395, z + .20), (x + .21, -.038, z + .30), 'plastic', r.choice(['blue2', 'red', 'teal', 'orange2', 'greenf']), 'Y'); [g.b((x + .03, -.0395, z + .04 + k * .05), (x + .19, -.038, z + .055 + k * .05), 'plastic', 'dgrey', 'Y') for k in range(3)]
     g.b((-1.35, -.55, -.03), (1.35, 0, .02), 'metal', 'dbrown', M=T(0, 0, 2.28) @ Rx(.42)); g.b((-1.35, 0, -.03), (1.35, .55, .02), 'metal', 'dbrown', M=T(0, 0, 2.28) @ Rx(-.42)); return g
-MOP = dict(clockt=clockt, gatep=gatep, gbox=gbox, stbol=stbol, arch=arch, ghouse=ghouse, utow=utow, uwall=uwall, mstone=mstone, mplaq=mplaq, rock0=_rk(1, (1.0, .8, .75), 'rockc'), rock1=_rk(2, (1.7, 1.2, 1.1), 'rockc'), rock2=_rk(5, (.6, .5, .42), 'mgran'), rock3=_rk(8, (2.9, 1.7, 1.25), 'rockc'), stn0=lambda: lstone('禮源庭', 2.0, 1.15, .95, 6), stn1=lambda: lstone('민주언덕', 1.6, 1.0, .6, 12, SQ, .20), stn2=lambda: lstone('自由', 1.5, .95, .6, 17, SERIF, .30), s1016=s1016, let0=lambda: lets('민주언덕'), let1=lambda: lets('새 벽 뜰'), let2=lambda: lets('진 리 의 뜰'), ltn=ltn, lts=lts, pbs=lambda: booth(8.8, 4.8, 3.65), pbn=lambda: booth(7.4, 3.8, 2.85), gbal=gbal, tlamp=tlamp, blkb=blkb, floodp=floodp, fgoal=fgoal, tnet3=tnet3, bgate=bgate, bbooth=bbooth, gsign=gsign, gshel=gshel, pergc=pergc, perg=perg, sclock=sclock, blamp=blamp, blight=blight, ropep=ropep, wrail=wrail, mirisgn=mirisgn, plaqs=plaqs, sculp0=lambda: sculp(0), sculp1=lambda: sculp(1), sculp2=lambda: sculp(2),
+MOP = dict(clockt=clockt, gatep=gatep, gbox=gbox, stbol=stbol, arch=arch, ghouse=ghouse, utow=utow, uwall=uwall, mstone=mstone, mplaq=mplaq, rock0=_rk(1, (1.1, .85, .8), 'rockc', 220), rock1=_rk(2, (1.9, 1.3, 1.15), 'rockc', 320), rock2=_rk(5, (.66, .55, .46), 'mgran', 110, us=1.3), rock3=_rk(8, (3.1, 1.8, 1.35), 'rockc', 420), rock4=_rk(12, (1.45, 1.05, .62), 'warm', 230, flat=.35), rock5=_rk(16, (.95, .8, 1.15), 'greige', 230), stn0=lambda: lstone('禮源庭', 2.0, 1.15, .95, 6), stn1=lambda: lstone('민주언덕', 1.6, 1.0, .6, 12, SQ, .20), stn2=lambda: lstone('自由', 1.5, .95, .6, 17, SERIF, .30), s1016=s1016, let0=lambda: lets('민주언덕'), let1=lambda: lets('새 벽 뜰'), let2=lambda: lets('진 리 의 뜰'), ltn=ltn, lts=lts, pbs=lambda: booth(8.8, 4.8, 3.65), pbn=lambda: booth(7.4, 3.8, 2.85), gbal=gbal, tlamp=tlamp, blkb=blkb, floodp=floodp, fgoal=fgoal, tnet3=tnet3, bgate=bgate, bbooth=bbooth, gsign=gsign, gshel=gshel, pergc=pergc, perg=perg, sclock=sclock, blamp=blamp, blight=blight, ropep=ropep, wrail=wrail, mirisgn=mirisgn, plaqs=plaqs, sculp0=lambda: sculp(0), sculp1=lambda: sculp(1), sculp2=lambda: sculp(2),
            blamp1=lambda: blamp(False), ringw=ringw, chainp=chainp, tdeck=tdeck, bplant=bplant, dwall=dwall, wbal=wbal, labels=labels, nboard=nboard)
 MNET = dict(ltng=ltng, ltsg=ltsg, pbsg=lambda: boothg(8.8, 4.8, 3.65), pbng=lambda: boothg(7.4, 3.8, 2.85), gbalg=gbalg, tnet3g=tnet3g)          # 비치는 것(onet 셰이더)

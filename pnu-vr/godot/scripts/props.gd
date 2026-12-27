@@ -3,7 +3,7 @@ extends Node3D
 var D: Dictionary; var T := []; var last := Vector3(1e9, 0, 0); var lq := 1.; var mo: ShaderMaterial; var mn: ShaderMaterial; var marks := []; var jobs: Array[Callable] = []; const STEP := 5.
 # 종류별 보이는 거리(없으면 크기로 계산)
 const FAR := {arch = 900., clockt = 700., gatep = 500., floodl = 600., lampA = 190., lampB = 120., bus = 260., plate = 130., totem = 110., busstop = 200., goal = 200., flag0 = 240., flag1 = 240., flag2 = 240., goaln = 60., sgoaln = 45., tnetn = 60., fencen = 95., fencep = 130., tnet = 110., tnet3 = 140., tnet3g = 110., utow = 700., uwall = 200., ghouse = 240., gbox = 200., ltn = 450., ltng = 200., lts = 450., ltsg = 200., pbs = 260., pbsg = 120., pbn = 260., pbng = 120., floodp = 500., tlamp = 220., fgoal = 160., gbal = 110., gbalg = 80., mstone = 200., s1016 = 200., sclock = 150., blamp = 130., blamp1 = 130., pergc = 260., perg = 200., let0 = 110., let1 = 110., let2 = 110., hplate = 60., nsign = 140., ringw = 150.}
-const NET := ["goaln", "sgoaln", "tnetn", "fencen", "ltng", "ltsg", "pbsg", "pbng", "gbalg", "tnet3g"]      # 비치는 것(그물, 유리)
+const NET := ["goaln", "sgoaln", "tnetn", "fencen", "ltng", "ltsg", "pbsg", "pbng", "gbalg", "tnet3g", "wat0", "wat1", "wat2", "wat3", "wat4", "wat5"]      # 비치는 것(그물, 유리)
 func setup(w):
 	D = load("res://gen/oplace.res").d; var buf: PackedFloat32Array = D.buf; var p := {ta = "interior_a", tn = "interior_n", od = "odec_a", ga = "ground_a", gn = "ground_n", env_tex = "env"}; mo = w.mat("oprop", p); mn = w.mat("onet", p)
 	for n in D.idx:

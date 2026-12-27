@@ -1,6 +1,7 @@
 """나무 심기: 구획별 수종/간격, 가로수, 생울타리. 출력 cache/plants.npz (종류, x, y, z, 방향, 크기)"""
+from scipy.spatial import cKDTree
 from common import *
-import layout, terrain, pickle, trees, zlib, landmark, os, sys, json
+import layout, terrain, pickle, trees, zlib, os, sys, json, shutil
 from shapely.strtree import STRtree
 from shapely.prepared import prep
 SN = trees.SN; LOW = trees.LOW
@@ -19,7 +20,7 @@ def main():
     B = unary_union([g for g, p in load('building') if g.intersects(L['D'])] + [b.poly for b in bs.values()]); keep = [B.buffer(3.0)]
     for b in bs.values():                                   # 출입구 앞은 비움
         for e in b.doors: f = e['f']; m = (f['p0'] + f['p1']) / 2; keep.append(LineString([m, m + f['n'] * (14 if e['main'] else 7)]).buffer(4.5 if e['main'] else 2.5))
-    keep += [g.buffer(w / 2 + 1.0) for g, w in L['steps']] + [g.buffer(w / 2 + 1.5) for g, p, w in L['bridge']] + [R['ramp'].buffer(1.4)]; keep += landmark.clear(); K = unary_union(keep); T = []
+    keep += [g.buffer(w / 2 + 1.0) for g, w in L['steps']] + [g.buffer(w / 2 + 1.5) for g, p, w in L['bridge']] + [R['ramp'].buffer(1.4), R['pz_wall'].buffer(1.)]; K = unary_union(keep); T = []
     def add(P, names, w, s0=.85, s1=1.15, seed=0.):
         if not len(P): return
         w = np.array(w, float); w /= w.sum(); cw = np.cumsum(w); q = noise(P[:, 0], P[:, 1], seed); q = np.argsort(np.argsort(q)) / max(1, len(q) - 1); q = np.clip(q * .7 + r.rand(len(P)) * .3, 0, .9999)
@@ -59,10 +60,12 @@ def main():
     A = np.concatenate([A, np.array([(t, x, y, s, r.uniform(0, 6.283)) for t, x, y, s in T]).reshape(-1, 5)]); nt += len(T); off = np.where(np.isin(A[:, 0], [SN.index(k) for k in LOW]), .12, .02); z = terrain.height(A[:, 1], A[:, 2])
     if os.path.exists(f'{CACHE}/gridz.npz'): import gridz; h = gridz.hz(A[:, 1], A[:, 2]); z = np.where(np.abs(h - z) < 4, np.minimum(h, z + .3), z)      # 현관 앞에서 낮춘 바닥 따라가기
     z = z + off
-    np.savez(f'{CACHE}/plants.npz', t=A[:, 0].astype(int), p=np.c_[A[:, 1:3], z], s=A[:, 3], a=A[:, 4]); from collections import Counter; print(nt, 'trees', len(H), 'shrubs', {SN[int(k)]: v for k, v in Counter(A[:, 0]).items()})
+    np.savez(f'{CACHE}/plants0.npz', t=A[:, 0].astype(int), p=np.c_[A[:, 1:3], z], s=A[:, 3], a=A[:, 4]); from collections import Counter; print(nt, 'trees', len(H), 'shrubs', {SN[int(k)]: v for k, v in Counter(A[:, 0]).items()})
 def clear():
     """걷는 길을 막는 나무 정리: 보행로 한가운데 선 가로수는 옆으로 비키고(자리가 없으면 뺀다), 가지가 땅까지 늘어진 삼나무·단풍이 길을 덮으면 가지 높은 나무로 바꾼다"""
-    L = layout.get(); infill_ = __import__('infill'); infill_.wild(L); R = L['regions']; z = np.load(f'{CACHE}/plants.npz'); t, P, s, a = z['t'].copy(), z['p'].copy(), z['s'].copy(), z['a'].copy(); J = json.load(open(f'{WORK}/export/tree/tree.json'))['info']; n0 = len(t); keep = np.ones(n0, bool); bs = pickle.load(open(f'{CACHE}/bld.pkl', 'rb'))
+    L = layout.get(); infill_ = __import__('infill'); infill_.wild(L); R = L['regions']
+    if not os.path.exists(f'{CACHE}/plants0.npz'): shutil.copy(f'{CACHE}/plants.npz', f'{CACHE}/plants0.npz')                    # 처음 심은 상태(다시 돌려도 여기서 시작)
+    z = np.load(f'{CACHE}/plants0.npz'); import monuset; Z = monuset.zones(R); k = ~shapely.contains_xy(Z, z['p'][:, 0], z['p'][:, 1]) & ~shapely.contains_xy(unary_union([R['road'], R['pz_wall'].buffer(.8)]), z['p'][:, 0], z['p'][:, 1]); print('새 정원·광장 자리에서 걷어 낸 옛 나무', int((~k).sum())); z = {v: z[v][k] for v in ('t', 'p', 's', 'a')}; t, P, s, a = z['t'].copy(), z['p'].copy(), z['s'].copy(), z['a'].copy(); J = json.load(open(f'{WORK}/export/tree/tree.json'))['info']; n0 = len(t); keep = np.ones(n0, bool); bs = pickle.load(open(f'{CACHE}/bld.pkl', 'rb'))
     foot = [(g, w) for g, c, sc, w, fl, n in L['segs'] if c not in layout.CAR and c != 'steps' and sc != 'crosswalk']; FL = [q for g, _ in foot for q in lines(g)]; FW = [w for g, w in foot for _ in lines(g)]; tr = STRtree(FL); allw = unary_union([g for g, c, sc, w, fl, n in L['segs']]); shapely.prepare(allw)
     ok = prep(unary_union([R[k] for k in ('walk', 'pave', 'apron', 'grass2', 'grass', 'block', 'forest')]).difference(R['road'].buffer(.45)).difference(unary_union([b.poly for b in bs.values()] + [g for g, p in load('building') if g.intersects(L['D'])]).buffer(1.6)).difference(unary_union([ln.buffer(w / 2 + .8) for ln, w in L['steps']])))
     if L.get('stadf'):                                      # 대운동장 관람석 뒤 나무 줄(이미 있으면 그대로)
@@ -85,7 +88,8 @@ def clear():
         if k == 'cedar1' and dl < J[k]['R'] * s[i] * .85 + 1.2: t[i] = SN.index('meta1'); s[i] *= .92; sw += 1
         elif k in ('maple1', 'mapler1') and dl < J[k]['R'] * s[i] * .6 + .8: t[i] = SN.index('cherry1'); sw += 1
     import gridz; h = terrain.height(P[:, 0], P[:, 1]); q = gridz.hz(P[:, 0], P[:, 1]); h = np.where(np.abs(q - h) < 4, np.minimum(q, h + .3), h) + np.where(small, .12, .02); P[:, 2] = h
-    np.savez(f'{CACHE}/plants.npz', t=t[keep], p=P[keep], s=s[keep], a=a[keep]); print('길을 막던 나무: 옮김', mv, '뺌', rm, '종류 바꿈', sw, '남은 수', int(keep.sum()))
+    N = monuset.plants(R); q = np.array([v[1:] for v in N]); nt = np.array([SN.index(v[0]) for v in N]); lz = np.array([v[0] in LOW for v in N]); zz = gridz.hz(q[:, 0], q[:, 1]); th = terrain.height(q[:, 0], q[:, 1]) + .13; zz = np.where((np.abs(zz - th) < 1.) & (q[:, 4] == 0), zz, th) - np.where(lz, .02, .10) + q[:, 4]; oz = cKDTree(P[keep & np.array([SN[i] not in LOW for i in t]), :2]); dq = oz.query(q[:, :2])[0]; k = lz | (dq > 2.4); N = [v for v, w in zip(N, k) if w]; q, nt, lz, zz = q[k], nt[k], lz[k], zz[k]; print('정원·광장에 심은 것', dict(__import__('collections').Counter(v[0] for v in N)))
+    np.savez(f'{CACHE}/plants.npz', t=np.r_[t[keep], nt], p=np.r_[P[keep], np.c_[q[:, :2], zz]], s=np.r_[s[keep], q[:, 2]], a=np.r_[a[keep], q[:, 3]]); print('길을 막던 나무: 옮김', mv, '뺌', rm, '종류 바꿈', sw, '남은 수', int(keep.sum()))
 if __name__ == '__main__':
     if sys.argv[1:] != ['clear']: main()
     clear()

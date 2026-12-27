@@ -83,6 +83,7 @@ def build():
     inC = core.intersection(C); outC = core.difference(C)
     take('grass2', inC)
     take('block', outC)                    # 캠퍼스 밖 도시 블록(콘크리트 마당)
+    take('grass', A.intersection(LM.lawn())); take('forest', A.intersection(LM.woods()))
     take('pave', A)
     info = dict(D=D, C=C, regions=out, cross=cross, bridge=bridge, steps=steps, slots=slots, pitch=pitch, stream=stream, park=park, tun=tun, ramps=PZ.RAMPS,
                 segs=[(g, p['class'], p.get('subclass'), road_width(p), sorted(flags(p)), name(p)) for g, p in segs if not under(g, p)], stad=stad, stadf=SF)

@@ -8,7 +8,7 @@ def frame(x, y, nx, ny): M = np.eye(4); M[:2, 0] = (ny, -nx); M[:2, 1] = (nx, ny
 def main():
     g = pickle.load(open(f'{CACHE}/ground.pkl', 'rb'))
     if g['met'].pop('porch', None) is not None: pickle.dump(g, open(f'{CACHE}/ground.pkl', 'wb')); gridz.build(); gridz._G.clear()          # 다시 돌릴 때: 지난 현관이 없는 높이 격자에서 시작
-    L = layout.get(); ground.wingcut(L); D = ground.doors(); mb = MB(); GR, CO = col('granite'), col('concrete'); W = L['wings']; ban = unary_union([W, *[L['regions'][k] for k in ('road', 'steps', 'pitch', 'track', 'water') if k in L['regions']]]); shapely.prepare(ban); done = []; st = dict(n=0, step=0, ramp=0, tall=0); info = []
+    L = layout.get(); ground.wingcut(L); D = ground.doors(); mb = MB(); GR, CO = col('granite'), col('concrete'); W = L['wings']; ban = unary_union([W, *[L['regions'][k] for k in ('road', 'steps', 'pitch', 'track', 'water', 'ramp', 'pz_wall', 'pz_field', 'pz_court') if k in L['regions']]]); shapely.prepare(ban); done = []; st = dict(n=0, step=0, ramp=0, tall=0); info = []
     zz = lambda x, y: gridz.hz(x, y)
     for x, y, nx, ny, w, z, mn, bid, k in D:
         M = frame(x, y, nx, ny); u = np.array([ny, -nx]); n = np.array([nx, ny]); p = np.array([x, y]); W2 = (w + (1.6 if mn else .2)) / 2; Dp = 2.4 if mn else 1.5; top = z - .015; S = np.linspace(-W2, W2, 7); F = np.array([[p + u * a + n * d for a in S] for d in (.4, Dp * .5, Dp, Dp + .5)]).reshape(-1, 2); h = zz(F[:, 0], F[:, 1]); drop = top - float(np.percentile(h[-14:], 25)); lowz = float(h.min())

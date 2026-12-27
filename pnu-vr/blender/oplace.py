@@ -84,7 +84,7 @@ def marks(dr):
             for e, s in ((a, -1), (b, 1)):                     # 점자블록
                 for i in range(13):
                     for j in range(2): c = e + d * s * (.45 + j * .3) + p * (-1.95 + i * .3); dr.add([c - (d + p) * .148, c + (d - p) * .148, c + (d + p) * .148, c - (d - p) * .148], DC(3), cellm(512, 768, 768, 1024), PAVL)
-    cut = unary_union(J + [LineString([a, b]).buffer(5.2, cap_style=2) for a, b, *_ in XW])
+    import landmark; cut = unary_union(J + [LineString([a, b]).buffer(5.2, cap_style=2) for a, b, *_ in XW] + [landmark.MNL])
     tight = L['wings'].buffer(2.4)
     for i, (g, c, sc, w, f, n) in enumerate(segs):
         if w < 5.5: continue
@@ -185,7 +185,7 @@ def fence(P, gap=3.4):
                 if L['wings'].intersects(q) or R['road'].intersects(q) or doorfront().intersects(rect(*m, float(np.arctan2(d[1], d[0])), w / 2, .3)): continue
                 h = hz(*(m - d * w / 2)), hz(*(m + d * w / 2)); z = float(max(h[0][0], h[1][0])); f = float(np.arctan2(d[1], d[0])); [put(nm, *m, f, z=z - .02) for nm in ('fencep', 'fencen')]; stamp(rect(*m, f, w / 2, .15))
 # ---------------------------------------------------------------- 길가 시설
-WALK = ('walk', 'apron', 'pave', 'grass', 'grass2', 'block', 'forest'); PAVE = ('walk', 'apron', 'pave', 'block')
+PZP = ('pz_gr', 'pz_gd', 'pz_ge', 'pz_br', 'pz_bd', 'pz_pe', 'pz_sl', 'pz_gb', 'pz_wt'); WALK = ('walk', 'apron', 'pave', 'grass', 'grass2', 'block', 'forest', *PZP); PAVE = ('walk', 'apron', 'pave', 'block', *PZP)
 def along(g, step, start, off, sides=(1, -1), alt=True):
     """선을 따라 양쪽 자리: (점, 길쪽 방향)"""
     k = 0
@@ -290,8 +290,7 @@ def main():
     for g, w in L['steps']: stamp(g.buffer(w / 2 + .6))
     for g, p, w in L['bridge']: stamp(g.buffer(w / 2 + .8))
     ids = json.load(open(f'{WORK}/export/oname.json')); 
-    from landmark import marks_of; EX = marks_of(sys.modules[__name__])
-    dr = Drape(); XW, segs, node = marks(dr); [stamp(LineString([a, b]).buffer(3.2, cap_style=2)) for a, b, *_ in XW]; [stamp(p) for p in polys(R['ramp'].buffer(.4))]; [stamp(ground.rectp(x, y, nx, ny, -w / 2 - .4, w / 2 + .4, 0, 7 if mn else 4)) for x, y, nx, ny, w, z, mn, *_ in ground.doors()]; fields(dr); parking(dr, segs); doorside(ids); special(); street(XW, segs, node); dr.build()
+    import monuset; dr = Drape(); [stamp(p.buffer(.25)) for k in ('pz_wall', 'pz_field', 'pz_court', 'pz_key') for p in polys(R.get(k, Polygon()))]; EX = monuset.place(sys.modules[__name__], dr); XW, segs, node = marks(dr); [stamp(LineString([a, b]).buffer(3.2, cap_style=2)) for a, b, *_ in XW]; [stamp(p) for p in polys(R['ramp'].buffer(.4))]; [stamp(ground.rectp(x, y, nx, ny, -w / 2 - .4, w / 2 + .4, 0, 7 if mn else 4)) for x, y, nx, ny, w, z, mn, *_ in ground.doors()]; fields(dr); parking(dr, segs); doorside(ids); special(); street(XW, segs, node); dr.build()
     import halls                                              # 건물 안에 놓인 것(지도의 코트가 건물과 겹치는 곳)은 뺀다
     W = shapely.union_all([b.poly.buffer(-.30) for b in halls.bld().values()]); shapely.prepare(W); cut = {}
     for nm in list(PLC):
