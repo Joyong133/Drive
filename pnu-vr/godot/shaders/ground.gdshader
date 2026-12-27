@@ -8,7 +8,7 @@ uniform sampler2D lc : filter_linear_mipmap, repeat_disable;                    
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
 varying vec3 wp; varying vec3 wn; varying flat vec2 la; varying flat vec2 rd;
 global uniform sampler2D g_pal : filter_nearest, repeat_disable;
-varying flat vec3 tint; varying float tl;                                         // tl: 지하차도 안의 등불 밝기(UV2.x)
+varying flat vec3 tint; varying float tl;                                         // tl: 지하주차장 굴과 계단의 등불 밝기(UV2.x)
 void vertex() {
 	wp = VERTEX; wn = NORMAL; tl = UV2.x; la = floor(COLOR.xy * 255.0 + 0.5); tint = texelFetch(g_pal, ivec2(int(COLOR.a * 255.0 + 0.5), 0), 0).rgb * 2.0;
 }
@@ -20,7 +20,7 @@ void fragment() {
 	a *= a; vec3 alb = a * tint * (0.70 + 0.36 * m1.r + 0.30 * m2.r); alb = mix(alb, alb * vec3(1.10, 1.0, 0.86), (m2.g - 0.5));
 	vec3 n = dist < 60.0 ? bump(N, wp, UV, (q.xy * 2.0 - 1.0) * 1.1) : N;
 	vec2 gu = vec2((wp.x + N.x * 0.45 + 560.0) / 1120.0, (wp.z + N.z * 0.45 + 560.0) / 1000.0);       // 선 면은 바로 앞바닥의 빛을 받는다
-	 vec4 L = texture(lm, gu); vec3 ind = L.g * L.g * 3.0 * texture(lc, gu).rgb; if (tl > 0.001) { ind = vec3(1.04, 1.0, 0.90) * tl; L.a = 0.0; }
+	 vec4 L = texture(lm, gu); vec3 ind = L.g * L.g * 3.0 * texture(lc, gu).rgb; if (tl > 0.001) { ind = vec3(0.97, 1.0, 0.95) * tl; L.a = 0.0; }
 	vec3 c = lit(alb, 0.0, max(q.z, 0.45), n, -vd, ind, L.a, clamp(ind.g * 1.4, 0.0, 0.7));
 	ALBEDO = tonemap(haze(c, vd, dist));
 }

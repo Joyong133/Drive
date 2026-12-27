@@ -1,4 +1,4 @@
-"""야외 그림판(1024x1024): 0-3 과 9 건물 이름, 4 상징물, 5 현수막, 6 표지판, 7 깃발·번호판·포스터, 8 노면 표시(검정 = 투명)."""
+"""야외 그림판(1024x1024): 0-3 과 9 건물 이름, 4 상징물, 5 현수막, 6 표지판, 7 깃발·번호판·포스터, 8 노면 표시(검정 = 투명), 10 차의 바퀴·등·그릴."""
 from decal import *
 from btable import B as BT
 from PIL import ImageChops
@@ -130,6 +130,6 @@ def gatesheet():
     for i, (s, b, c_) in enumerate(S_): x, y = 512 + i % 2 * 256, 512 + i // 2 * 64; dr.rectangle((x, y, x + 255, y + 63), fill=L(*b)); tx(dr, (x + 128, y + 32), s, fit(s, 230, 46), L(*c_))
     return im
 if __name__ == '__main__':
-    nm = names(); S = [*nm[:4], gatesheet(), banners(), signs(), flags_(), marks()] + ([nm[4]] if len(NAMES) > 88 else [])          # 이름이 88 개를 넘으면 나머지는 9 번째 장
+    import cars; nm = names(); S = [*nm[:4], gatesheet(), banners(), signs(), flags_(), marks(), nm[4], cars.carsheet()]          # 이름이 88 개를 넘으면 나머지는 9 번째 장, 10 번째 장은 차의 바퀴·등·그릴
     for i, im in enumerate(S): im.save(f'{TEX}/odec_{i:02d}_a.png')
     json.dump(NAMES, open(f'{WORK}/export/oname.json', 'w')); print(len(S), len(NAMES))

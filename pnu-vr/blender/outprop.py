@@ -110,63 +110,8 @@ def sboard(w=8.4, h=3.8, z=2.6):
     [g.b((-.10, -.135, z + v), (.02, -.121, z + v + .12), 'plastic', 'yellow', 'Y') for v in (2.6, 3.0)]; num('0', -2.75, z + .45, 1.25, 'red'); num('0', 2.05, z + .45, 1.25, 'red'); [g.b((x, -.135, z + 1.95), (x + 1.7, -.121, z + 2.02), 'plastic', 'offwhite', 'Y') for x in (-3.25, 1.55)]; return g
 def umps(): g = G(); [g.y((sx * .35, sy * .45, 0), (sx * .25, sy * .25, 1.75), .022, 'metal', 'dgreen', 6) for sx in (-1, 1) for sy in (-1, 1)]; g.rb((-.28, -.28, 1.72), (.28, .28, 1.78), .02, 'plastic', 'dgreen'); g.rb((-.28, .22, 1.78), (.28, .28, 2.3), .02, 'plastic', 'dgreen'); [g.y((-.33, -.40 + .03 * i, .3 + .32 * i), (.33, -.40 + .03 * i, .3 + .32 * i), .016, 'metal', 'dgreen', 5) for i in range(5)]; return g
 # ---------------------------------------------------------------- 자동차
-def car(kind='sedan', lod=0):
-    """앞 = -y. 차체는 단면을 길이 방향으로 이어 만든다."""
-    S_ = dict(sedan=dict(L=4.7, w=.90, belt=.93, roof=1.44, hood=(.70, .90), cab=(-1.05, 1.62, -.30, .98), tr=.98, wh=(-1.42, 1.40), r=.325, z0=.20),
-              suv=dict(L=4.6, w=.93, belt=1.05, roof=1.68, hood=(.86, 1.04), cab=(-1.02, 2.12, -.42, 1.78), tr=1.06, wh=(-1.38, 1.36), r=.355, z0=.24),
-              mini=dict(L=3.6, w=.80, belt=.95, roof=1.50, hood=(.72, .94), cab=(-1.05, 1.72, -.45, 1.42), tr=.97, wh=(-1.18, 1.20), r=.285, z0=.18),
-              van=dict(L=5.1, w=.99, belt=1.12, roof=1.95, hood=(.88, 1.10), cab=(-1.75, 2.46, -1.05, 2.30), tr=1.13, wh=(-1.62, 1.55), r=.34, z0=.22))[kind]
-    g = G(); L, W, z0, bl, hz_ = S_['L'], S_['w'], S_['z0'], S_['belt'], S_['hood']; h = L / 2; ya, yb, yc, yd = S_['cab']; ny = 22 if lod == 0 else 9; P = CARP
-    def top(y):                                              # 차체 윗선(보닛/트렁크)
-        if y < ya: t = (y + h) / (ya + h); return hz_[0] + (hz_[1] - hz_[0]) * min(1, t * 1.6) ** .6 + .02 * math.sin(PI * t)
-        if y > yb: t = (y - yb) / (h - yb + 1e-6); return S_['tr'] - .05 * t * t
-        return bl
-    def wid(y): e = abs(y) / h; return W * (1 - .16 * max(0, (e - .62) / .38) ** 2.2)
-    def bot(y): e = abs(y) / h; return z0 + .10 * max(0, (e - .86) / .14) ** 2
-    ys = np.linspace(-h, h, ny); nr = [(-.0, 0.), (.90, .0), (1.0, .14), (1.012, .45), (.985, .80), (.93, .97), (.80, 1.0), (.40, 1.015), (0, 1.02)]; V, N_ = [], []
-    ring = []
-    for y in ys:
-        w, b, t = wid(y), bot(y), top(y); ring.append([(q[0] * w, y, b + (t - b) * q[1]) for q in nr])
-    R = np.array(ring)
-    for s in (-1, 1):
-        A = R.copy(); A[:, :, 0] *= s; du = np.gradient(A, axis=0); dv = np.gradient(A, axis=1); n = np.cross(du, dv); n /= np.linalg.norm(n, axis=2, keepdims=True) + 1e-9; o = A - [0, 0, .6]; n *= np.sign((n * o).sum(2, keepdims=True) + 1e-9); m, k = A.shape[:2]; i, j = np.meshgrid(np.arange(m - 1), np.arange(k - 1), indexing='ij'); a = (i * k + j).ravel(); F = np.concatenate([np.stack([a, a + k, a + k + 1], 1), np.stack([a, a + k + 1, a + 1], 1)]); f0 = np.cross(A.reshape(-1, 3)[F[:, 1]] - A.reshape(-1, 3)[F[:, 0]], A.reshape(-1, 3)[F[:, 2]] - A.reshape(-1, 3)[F[:, 0]]); fl = (f0 * n.reshape(-1, 3)[F].mean(1)).sum(1) < 0; F[fl] = F[fl][:, ::-1]; lowr = np.isin(F.min(1) % k, [0]); g.add(A.reshape(-1, 3), n.reshape(-1, 3), np.tile([[0, 0]], (m * k, 1)), F[~lowr], c('plastic', P)); g.add(A.reshape(-1, 3), n.reshape(-1, 3), np.tile([[0, 0]], (m * k, 1)), F[lowr], c('plastic', 'black'))
-    for y, nn in ((-h, (0, -1, 0)), (h, (0, 1, 0))):          # 앞뒤 마감면
-        q = R[0 if y < 0 else -1]; full = np.r_[q, q[::-1] * [-1, 1, 1]]; ctr = full.mean(0); m = len(full); I = np.array([(0, i + 1, (i + 1) % m + 1) for i in range(m)]); pp = np.r_[[ctr], full]; f0 = np.cross(pp[I[2, 1]] - pp[0], pp[I[2, 2]] - pp[0]); I = I if np.dot(f0, nn) > 0 else I[:, ::-1]; g.add(pp, nn, np.zeros((m + 1, 2)), I, c('plastic', P))
-    # 객실(유리집): 아래 테두리(허리선) -> 지붕 테두리
-    rf = S_['roof']; wb, wr = W * .955, W * .74; ry0, ry1 = yc, yd; nh = 5 if lod == 0 else 3; prof = [(0., 0.), (.45, .035), (.80, .045), (.95, .03), (1., 0.)][:: (1 if lod == 0 else 2)]
-    def rim(t, bulge=0.): w = wb + (wr - wb) * t + bulge; return w, ya + (ry0 - ya) * t, yb + (ry1 - yb) * t, bl - .02 + (rf - .07 - bl + .02) * t
-    for a, b in zip(prof[:-1], prof[1:]):
-        w0, f0, r0, h0 = rim(a[0], a[1]); w1, f1, r1, h1 = rim(b[0], b[1])
-        for s in (-1, 1):
-            nn = np.array([s, 0, .35]); g.add([(s * w0, f0 + .10, h0), (s * w0, r0 - .08, h0), (s * w1, r1 - .08, h1), (s * w1, f1 + .10, h1)], nn / np.linalg.norm(nn), [(0, 0)] * 4, [(0, 1, 2), (0, 2, 3)] if s > 0 else [(2, 1, 0), (3, 2, 0)], c('plastic', 'black', 5))
-        for y0_, y1_, s, sl in ((f0, f1, -1, (ry0 - ya)), (r0, r1, 1, (yb - ry1))):
-            nn = np.array([0, s * (rf - bl), abs(sl)]); nn /= np.linalg.norm(nn); e0, e1 = w0 - .08, w1 - .08; X = np.linspace(-1, 1, 5); bw = lambda u: s * .07 * (1 - u * u)
-            for u, v in zip(X[:-1], X[1:]): q = [(u * e0, y0_ + bw(u), h0), (v * e0, y0_ + bw(v), h0), (v * e1, y1_ + bw(v), h1), (u * e1, y1_ + bw(u), h1)]; g.add(q, nn, [(0, 0)] * 4, [(0, 1, 2), (0, 2, 3)] if s < 0 else [(2, 1, 0), (3, 2, 0)], c('plastic', 'black', 5))
-    w1, f1, r1, h1 = rim(1.); g.rb((-w1 - .01, f1 - .03, h1 - .03), (w1 + .01, r1 + .03, rf), .065, 'plastic', P, bottom=False)
-    for s in (-1, 1):                                         # 기둥
-        for (y0_, y1_), pw in (((ya + .06, f1 + .04), .07), ((yb - .05, r1 - .04), .09), (((ya + yb) / 2 - .02, (f1 + r1) / 2), .055)): a = np.array([s * (wb + .028), y0_, bl - .02]); b = np.array([s * (w1 + .018), y1_, h1 + .01]); m = (a + b) / 2 + [s * .030, 0, 0]; [g.y(p, q, pw * .55, 'plastic', P if pw > .06 else 'black', 6, None, False) for p, q in ((a, m), (m, b))]
-        if lod == 0:
-            for y in ((ya + yb) / 2 - .02, ya + .32, yb - .30): pass
-            g.rb((s * (W + .02) if s > 0 else -W - .22, ya + .12, bl + .02), (W + .22 if s > 0 else -W - .02, ya + .27, bl + .16), .03, 'plastic', P); [g.b((s * W * 1.008 - .006, y, bl - .17), (s * W * 1.008 + .006, y + .20, bl - .14), 'metal', 'silver') for y in ((ya + yb) / 2 - .36, (ya + yb) / 2 + .55)]; [g.b((s * W * 1.006 - .004, y - .004, z0 + .16), (s * W * 1.006 + .004, y + .004, bl - .03), 'plastic', 'black') for y in (ya + .28, (ya + yb) / 2, min(yb - .22, S_['wh'][1] - .28))]
-    r = S_['r']                                              # 바퀴
-    for y in S_['wh']:
-        for s in (-1, 1):
-            x = s * (W - .02); g.y((x - s * .30, y, r + .02), (x + s * .012, y, r + .02), r + .055, 'plastic', 'black', 16 if lod == 0 else 9); g.y((x - s * .20, y, r), (x + s * .022, y, r), r, 'plastic', 'char', 18 if lod == 0 else 9)
-            if lod == 0:
-                g.y((x + s * .02, y, r), (x + s * .026, y, r), r * .68, 'metal', 'silver', 16); [g.b((x + s * .026, -.022, .05), (x + s * .036, .022, r * .64), 'metal', 'offwhite', M=T(0, y, r) @ Rx(q)) for q in np.linspace(0, 2 * PI, 6)[:-1]]; g.y((x + s * .026, y, r), (x + s * .040, y, r), .055, 'metal', 'dgrey', 8)
-            else: g.y((x + s * .02, y, r), (x + s * .028, y, r), r * .66, 'metal', 'silver', 8)
-    yf, yr = -h - .004, h + .004; wl = wid(-h); t0 = top(-h)     # 등, 그릴, 번호판
-    for s in (-1, 1): g.rb((s * wl * .62 - .17, yf - .015, t0 - .20), (s * wl * .62 + .17, yf + .10, t0 - .07), .025, 'plastic', 'white'); g.rb((s * wl * .66 - .15, yr - .10, top(h) - .24), (s * wl * .66 + .15, yr + .015, top(h) - .08), .025, 'plastic', 'red')
-    g.b((-wl * .42, yf - .010, t0 - .21), (wl * .42, yf + .02, t0 - .09), 'plastic', 'black'); g.b((-wl * .70, yf - .012, z0 + .10), (wl * .70, yf + .02, z0 + .24), 'plastic', 'black'); g.b((-wl * .8, yr - .02, z0 + .08), (wl * .8, yr + .012, z0 + .22), 'plastic', 'black')
-    k = dict(sedan=0, suv=1, mini=2, van=3)[kind]
-    for q, (y, sg, z) in enumerate(((yf - .014, -1, z0 + .27), (yr + .014, 1, z0 + .36))): i = (k * 2 + q) % 8; u0, v1 = .5 + i % 2 * .25, 1 - (342 + i // 2 * 64) / 1024; g.q((-sg * -.26, y), (-sg * .26, y), z, z + .115, d(OFLAG), uv=(u0 + .002, v1 - .061, u0 + .248, v1 - .001))
-    return g
-def bus():
-    g = G(); W, L, H = 1.05, 7.0, 2.75; g.rb((-W, -L / 2, .32), (W, L / 2, H), .10, 'plastic', 'seatgreen'); g.b((-W * 1.002, -L / 2 + .9, 1.25), (W * 1.002, L / 2 - .3, 2.25), 'plastic', 'black', 'zZyY', f=5); g.b((-W * .92, -L / 2 - .004, 1.15), (W * .92, -L / 2, 2.35), 'plastic', 'black', 'Y', f=5); g.b((-W * .8, L / 2, 1.4), (W * .8, L / 2 + .004, 2.2), 'plastic', 'black', 'y', f=5); g.b((-W * 1.003, -L / 2 + .15, .95), (W * 1.003, L / 2 - .1, 1.12), 'plastic', 'white', 'zZyY'); g.b((-W * .7, -L / 2 - .02, 2.42), (W * .7, -L / 2, 2.66), 'plastic', 'char', 'Y')
-    for y in (-L / 2 + 1.25, L / 2 - 1.45):
-        for s in (-1, 1): x = s * (W - .02); g.y((x - s * .3, y, .42), (x + s * .012, y, .42), .47, 'plastic', 'black', 16); g.y((x - s * .2, y, .40), (x + s * .024, y, .40), .40, 'plastic', 'char', 18); g.y((x + s * .02, y, .40), (x + s * .03, y, .40), .24, 'metal', 'silver', 14)
-    for s in (-1, 1): g.rb((s * .75 - .16, -L / 2 - .03, .62), (s * .75 + .16, -L / 2 + .05, .82), .03, 'plastic', 'white'); g.rb((s * .85 - .10, L / 2 - .05, .7), (s * .85 + .10, L / 2 + .03, 1.1), .03, 'plastic', 'red')
-    return g
+def car(kind='sedan', lod=0): import cars; return cars.build(kind, lod)
+def bus(): import cars; return cars.build('bus')
 ODEC = {'totem': 1}
 # ---------------------------------------------------------------- 상징물(하나씩만 놓는다). 글자판 = 이름판 5번째 장(ONAME + 4)
 OGATE = 4

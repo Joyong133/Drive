@@ -4,7 +4,7 @@ import numpy as np, math, shapely
 from shapely.geometry import Point, Polygon, LineString
 from shapely.ops import unary_union
 from common import polys, lines
-import landmark as L, plaza as PZ, court
+import landmark as L, plaza as PZ, court, terrain
 from landmark import at, perp, unit, curve, steps_, slab, rq, V
 from plaza import P, Q, UA, VB, DL, NL
 ZT = PZ.ZP + .13                                               # 광장 포장 윗면
@@ -107,7 +107,7 @@ def plazaset(s):
     for p, w, k in PZ.PITS:
         o.stamp(Point(p).buffer(1.3))
         if k == 'b': [up('blkb', np.array(p) + d * 1.52, d, half=(.85, .3)) for d in (UA, -UA, VB, -VB)]
-    [up('gshel', p, VB, half=(2.8, 1.7)) for p in ((311.6, -153.4), (322.4, -157.0))]; up('nsign', Q(-11.4, -4.), VB * .4 - UA, half=(2.2, .4))
+    [up('gshel', p, VB, half=(2.8, 1.7)) for p in ((311.6, -153.4), (322.95, -155.4))]; up('nsign', Q(-11.4, -4.), VB * .4 - UA, half=(2.2, .4))
     [up('benchs', p, f, half=(.95, .42)) for p, f in ((P(11., 88.), -VB), (P(23., 88.), -VB), (P(46., 95.), VB), (P(52., 95.), VB))]; [up('bins', p, f, half=(.7, .32)) for p, f in ((P(17., 88.), -VB), (P(44., 81.), VB), (P(-7.6, 40.), UA))]
     # 운동장: 줄, 골대, 북동쪽 가장자리 그물
     T_ = list(range(16)); q = lambda a, b: P(a, b); ln = lambda c, w=.10, st=3.: o.strip(dr, LineString([q(*v) for v in c]), w, W, st, None, T_); a0, a1, b0, b1 = 2.6, PZ.FL - 2.6, 2.6, PZ.FW - 2.6; am, bm = (a0 + a1) / 2, (b0 + b1) / 2; ln([(a0, b0), (a1, b0), (a1, b1), (a0, b1), (a0, b0)]); ln([(am, b0), (am, b1)]); arc = lambda ca, cb, r, t0, t1, n=28: [(ca + r * math.cos(t), cb + r * math.sin(t)) for t in np.linspace(t0, t1, n)]; ln(arc(am, bm, 6., 0, 2 * math.pi, 37), .10, .8)
@@ -136,7 +136,7 @@ def waters(R, hz):
     def flow(l, hw, up, s0=0., s1=None):
         s1 = s1 or l.length; m = max(2, int((s1 - s0) / 1.1)); s = np.linspace(s0, s1, m + 1); c = np.array([l.interpolate(v).coords[0][:2] for v in s]); z = np.array([min(float(np.asarray(hz(*(q + o))).ravel()[0]) for o in ((0, 0), (.25, 0), (-.25, 0), (0, .25), (0, -.25))) for q in c]); z = np.minimum.accumulate(gaussian_filter1d(z, 1.2, mode='nearest')) + up; d = np.gradient(c, axis=0); d /= np.hypot(*d.T)[:, None]; n = np.c_[-d[:, 1], d[:, 0]]; k = len(c); i = np.arange(k - 1)
         return np.r_[np.c_[c - n * hw, z], np.c_[c + n * hw, z]], np.r_[np.c_[i, i + 1, i + k + 1], np.c_[i, i + k + 1, i + k]], np.r_[np.c_[s, 0 * s - hw], np.c_[s, 0 * s + hw]], 1
-    w = sorted(polys(R['water']), key=lambda g: g.distance(L.POND)); h = L.MR.length * .5; S = [[still(L.PO, .30), still(L.PO2, .27), flow(L.JS, .62, .06, 0, L.JS.length - 2.2)], *[[still(g)] for g in w[:3]], [flow(L.MR, 1.45, .13, 0, h), flow(L.MQ, .85, .10)], [flow(L.MR, 1.45, .13, h)]]; o = []
+    w = sorted(polys(R['water']), key=lambda g: g.distance(L.POND)); h = L.MR.length * .5; S = [[still(L.PO, .30), still(L.PO2, .27), flow(L.JS, .62, .06, 0, L.JS.length - 2.2)], *[[(lambda c: flow(c[0], c[1] + .12, .20) if c else still(g))(terrain.channel(g))] for g in w[:3]], [flow(L.MR, 1.45, .13, 0, h), flow(L.MQ, .85, .10)], [flow(L.MR, 1.45, .13, h)]]; o = []
     for q in S: P_ = np.concatenate([v[0] for v in q]); c = np.array([*((P_[:, :2].min(0) + P_[:, :2].max(0)) / 2), P_[:, 2].min()]); o.append((c, [(p - c, np.asarray(i), np.asarray(u, float), f) for p, i, u, f in q]))
     return o
 NW = 6

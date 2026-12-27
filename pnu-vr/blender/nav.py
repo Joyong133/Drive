@@ -100,17 +100,33 @@ def floorgrid(JJ):
 def more_spots(L):
     g = [g for g, p, w in L['bridge'] if ((p.get('names') or {}).get('primary') or '').startswith('콰이강')][0]; c = np.array(g.coords)[:, :2]; a, b = c[0], c[min(2, len(c) - 1)]; u = (b - a) / np.hypot(*(b - a)); p = a - u * 4.; F = max(polys(L['regions']['track']), key=lambda g: g.area).convex_hull; f = F.centroid; q = np.array([F.bounds[2] - 3., f.y]); yaw = lambda d: float(np.degrees(np.arctan2(d[0], d[1])))
     print('다리', a.round(1), b.round(1), '운동장', q.round(1)); return dict(bridge=[*map(float, p), yaw(u)], field=[*map(float, q), yaw(np.array([f.x, f.y]) - q)])
+def stoop(F):
+    """지하주차장 계단실 문턱이 바깥보다 높으면 디딤돌 자리를 비스듬한 길로 잇는다"""
+    import gridz
+    for f in F:
+        h = float(np.ravel(gridz.hz(*(np.array([v]) for v in np.asarray(f['o']) + np.asarray(f['x']) * .52 - np.asarray(f['y']) * 1.1)))[0]); d = f['top'] - h; print('계단실 문턱', round(d, 2))
+        if d > .45: f['p'] = [[-.98, -.30, h, f['top']], [-.30, *f['p'][0][1:]], *f['p'][1:]]
+    return F
+import cars; CARB = {f'car{v["k"]}': v for n, v in cars.SP.items() if n != 'bus'}; CARB['bus'] = cars.SP['bus']
+def carbox(k):
+    """차의 충돌선: 모서리를 깎은 네모"""
+    v = CARB[k]; w, h, e = v['W'] + .02, v['L'] / 2, .28; q = [(-w + e, -h), (w - e, -h), (w, -h + e), (w, h - e), (w - e, h), (-w + e, h), (-w, h - e), (-w, -h + e)]; return [(*a, *b) for a, b in zip(q, q[1:] + q[:1])]
 def main():
     global IDXG
     from mats import IDX; IDXG = IDX['ground']; L = layout.get(); ground.wingcut(L); bs = halls.bld(); JJ = json.load(open(f'{WORK}/export/int/inter.json')); IJ = json.load(open(f'{WORK}/export/int/int.json')); S, C = [], []; A = {}
     A['h'], A['bz'] = heights(L)
     # 건물 둘레(문 자리는 뺌)
     nd = 0; GW = lambda J: [w for i, w in enumerate(J['wings']) if i not in J.get('pas', [])]; own0 = unary_union([Polygon(w) for J in JJ.values() for w in GW(J)]); cit0 = [g for g, p in load('building') if g.intersects(L['D']) and g.intersection(own0).area < .3 * g.area]; solid = unary_union([own0] + cit0); dead = {}
+    def midway(J, q):                                         # 문 안쪽이 계단 중간참이면(바닥이 반 층 어긋난다) 잠근 문으로 둔다
+        for s in J.get('stairs', []):
+            X, Y = np.array(s['X']), np.array(s['Y']); r = q - s['O']; x, y = r @ X / (X @ X), r @ Y / (Y @ Y)
+            if 0 <= x <= s['W'] and s['ya'] + .3 < y <= s['D']: return True
+        return False
     for b, J in JJ.items():
         for k, F in J['floors'].items():
             for i, e in enumerate(F.get('ext', [])):
                 c, n = np.array(e[:2]), np.array(e[2:4]); a = LineString([c + n * .25, c + n * 2.0])
-                if solid.intersects(a): dead[f'{b}:{k}:{i}'] = 1
+                if solid.intersects(a) or midway(J, c - n * .6): dead[f'{b}:{k}:{i}'] = 1
     print('막힌 문', dead)
     for b, J in JJ.items():
         C += [tuple(c) for c in J.get('cols', [])]; S += [tuple(q) for q in J.get('sol', [])]; U = unary_union([Polygon(w).buffer(.01, join_style=2) for w in GW(J)]); g = unary_union([LineString(r.simplify(.03).coords) for P in polys(U) for r in (P.exterior, *P.interiors)]); cut = []
@@ -138,17 +154,19 @@ def main():
                 if abs(z - h) > 1.2: continue
                 q = lambda u, v: (M[0, 0] * u + M[0, 1] * v + x, M[1, 0] * u + M[1, 1] * v + y); S += [(*q(a[0], a[1]), *q(a[2], a[3])) for a in s]; C += [(*q(a[0], a[1]), a[2]) for a in c]; prot += 1
     un = pickle.load(open(f'{CACHE}/ground.pkl', 'rb')).get('under') or {}; C += un.get('posts', [])
-    for c in un.get('rails', []): S += [(*a, *b) for a, b in zip(c[:-1], c[1:])]      # 지하차도 경사로 난간
+    for c in un.get('rails', []): S += [tuple(c)] if np.ndim(c) == 1 else [(*a, *b) for a, b in zip(c[:-1], c[1:])]      # 주차장 경사로 난간(점 줄), 정원과 테니스장의 담과 난간(선분)
     n2 = len(S)
     # 소품
     from monu import LT; tow = []; w_, D_, a0_, a1_, y3_ = LT['w'], LT['dp'], *LT['lx'], LT['sy'][3]; ym_ = (LT['sy'][1] + LT['sy'][2]) / 2          # 유리 승강기 탑: 바깥벽(앞문·뒷문은 비움), 승강기, 계단 벽과 가운데 난간
     TWS = [(-w_, .1, -3.72, .1), (-1.55, .1, w_, .1), (-w_, 0, -w_, D_), (w_, 0, w_, D_), (-w_, D_ - .12, -.6, D_ - .12), (1.4, D_ - .12, w_, D_ - .12), (-3.6, 2.82, -1.6, 2.82), (-1.6, 2.82, -1.6, 4.8), (-1.6, 4.8, -3.6, 4.8), (a0_, y3_ + .14, w_, y3_ + .14), (a1_, ym_, LT['rx'], ym_)]
     P = pickle.load(open(f'{CACHE}/oplace.pkl', 'rb'))['plc']; SK = ('fencen', 'goaln', 'sgoaln', 'tnetn', 'plate', 'bikeb', 'biker', 'bikew')
     for k, V in P.items():
-        if k in ('goaln', 'sgoaln', 'tnetn', 'plate', 'ltng') or k.startswith('flag') and False: continue
+        if k in ('goaln', 'sgoaln', 'tnetn', 'plate', 'ltng', 'pbsg', 'pbng') or k.startswith('flag') and False: continue
         if k == 'fencen': s, c = [(-1.5, 0, 1.5, 0)], []
         elif k == 'fencep': continue
         elif k == 'ltn': s, c = TWS, []; tow = [dict(o=[float(p[0]), float(p[1])], x=[float(v) for v in np.asarray(M)[:2, 0]], y=[float(v) for v in np.asarray(M)[:2, 1]], z=float(p[2]) + .012, w=LT['w'], d=LT['dp'], h=LT['z1'] / 4, a0=LT['lx'][0], a1=LT['lx'][1], rx=LT['rx'], ym=(LT['sy'][1] + LT['sy'][2]) / 2, y3=LT['sy'][3]) for M, p, _ in V]
+        elif k in CARB: s, c = carbox(k), []
+        elif k in ('pbn', 'pbs'): L_, w = (7.4, 3.8) if k == 'pbn' else (8.8, 4.8); f = -L_ / 2 + .14; s, c = [(-w / 2, f, -.12, f), (1.17, f, w / 2, f), (-w / 2 + .08, f, -w / 2 + .08, L_ / 2 - .14), (w / 2 - .08, f, w / 2 - .08, L_ / 2 - .14), (-w / 2, L_ / 2 - .14, w / 2, L_ / 2 - .14)], []          # 지하주차장 계단실: 문 자리는 비운다
         elif k == 'tnet': s, c = [(-6.4, 0, 6.4, 0)], []
         elif k.startswith('bike'): s, c = [(0, -.8, 0, .8)], []
         else: d = readbin(f'{WORK}/export/oprop/{k}.bin'); s, c = shapes_of(d['pos'].astype(float), d['idx'].reshape(-1, 3))
@@ -179,7 +197,12 @@ def main():
         E = [(e, int(k)) for k, F in J['floors'].items() for i, e in enumerate(F.get('ext', [])) if f'{b}:{k}:{i}' not in dead]
         if not E: continue
         e, k = max(E, key=lambda q: (q[0][7], q[0][4])); B = bs[int(b)]; c = np.mean([np.mean(w, 0) for w in J['wings']], 0); n = np.array(e[2:4]); p = np.array(e[:2]) + n * 4.0; PL.append(dict(id=int(b), name=B.name or '', x=round(float(p[0]), 2), y=round(float(p[1]), 2), yaw=round(float(np.degrees(np.arctan2(-n[0], -n[1]))), 1), z=round(float(B.z0 + k * B.H), 2), cx=round(float(c[0]), 1), cy=round(float(c[1]), 1), area=round(float(unary_union([Polygon(w) for w in J['wings']]).area)), nf=len(J['floors']), use=str(getattr(B, 'use', ''))))
-    H_ = dict(tow=tow, tun=[round(float(v), 3) for q in un.get('walls', []) for v in q], res=RES, w=W, h=H, x0=X0, y0=Y0, cell=CELL, nx=nx, ny=ny, fur=F, floors=FG, dead=dead, places=PL, spots=dict(**more_spots(L), gate=sp3(PZ.Q(PZ.SE + 15., 0), -PZ.DL), arch=sp3(LM.rq(LM.AS + 21., -4.7), -LM.RU), clock=sp3(K_, PZ.K - K_), hill=sp3(LM.at(LM.HC, LM.HA, 15.5, -.6), -LM.HA), yew=sp3([106.3, 291.], [0, -1.]), tower=sp3([173.4, -297.2], [.03, 1.]), plaza=sp3(PZ.P(38., 84.), [-.95, .32])))
+    # 지하주차장: 벽·기둥에 세워 둔 차를 더하고, 계단 둘과 드나드는 구멍(바깥 끝, 안쪽 끝, 반폭, 멀리서도 보이는 거리)
+    import park; TU = [tuple(q) for q in un.get('walls', [])]
+    for k, V in pickle.load(open(f'{CACHE}/oplace.pkl', 'rb')).get('pk', {}).items():
+        if k in CARB: s = carbox(k); TU += [(M[0, 0] * a[0] + M[0, 1] * a[1] + p[0], M[1, 0] * a[0] + M[1, 1] * a[1] + p[1], M[0, 0] * a[2] + M[0, 1] * a[3] + p[0], M[1, 0] * a[2] + M[1, 1] * a[3] + p[1]) for M, p, *_ in V for a in s]
+    mouths = [[*map(float, c), *map(float, e), park.RW, r] for (c, e), r in zip(park.CORR, (45., 40., 95.))] + [[*map(float, S.o), *map(float, S.p(0., S.end)), S.x1, 0.] for S in park.ST]; print('지하주차장 벽 선', len(TU))
+    H_ = dict(tow=tow, flights=stoop(un.get('flights', [])), mouths=mouths, hall=[[round(float(x), 3), round(float(y), 3)] for x, y in park.HW_.exterior.coords[:-1]], zhall=park.ZH + park.HC, tun=[round(float(v), 3) for q in TU for v in q], res=RES, w=W, h=H, x0=X0, y0=Y0, cell=CELL, nx=nx, ny=ny, fur=F, floors=FG, dead=dead, places=PL, spots=dict(**more_spots(L), gate=sp3(PZ.Q(PZ.SE + 15., 0), -PZ.DL), arch=sp3(LM.rq(LM.AS + 21., -4.7), -LM.RU), clock=sp3(K_, PZ.K - K_), hill=sp3(LM.at(LM.HC, LM.HA, 15.5, -.6), -LM.HA), yew=sp3([106.3, 291.], [0, -1.]), tower=sp3([173.4, -297.2], [.03, 1.]), plaza=sp3(PZ.P(38., 84.), [-.95, .32]), park=[*sp3(park.W(60., park.AI[2]), -PZ.UA), park.ZH]))
     from PIL import Image
     h = A.pop('h'); bz = A.pop('bz'); Image.fromarray(np.dstack([h & 255, (h >> 8) & 127, (h >> 15) * 255]).astype('u1')).save(f'{O}/h.webp', lossless=True, quality=100, method=6); i = np.where(bz.ravel() > 0)[0]; A['bi'] = i.astype('<i4'); A['bh'] = (bz.ravel()[i] / 100.).astype('<f4')
     o = 0; H_['arrays'] = {}; bl = []

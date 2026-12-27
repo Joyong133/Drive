@@ -8,11 +8,24 @@ var mode := OUT; var b := ""; var k := 0; var foot := 0.; var p := Vector2.ZERO;
 var ck := ""; var FL = null; var S: PackedFloat32Array; var ls := PackedInt32Array(); var sp := []; var nst := []; var nev := []; var nex := []; var hot := {}     # 지금 칸(4 m)의 벽, 공간, 계단, 승강기, 바깥문
 var ss: PackedInt32Array; var si: PackedInt32Array; var cs: PackedInt32Array; var ci: PackedInt32Array; var fs: PackedInt32Array; var fi: PackedInt32Array; var seg: PackedFloat32Array; var cir: PackedFloat32Array; var fur: PackedByteArray; var cw: float; var nx: int; var ny: int
 var tow := []                                    # 바깥에 선 유리 승강기 탑(안에 계단)
+var hall := PackedVector2Array(); var zhall := 0.; var flt := []; var tun := {}                    # 지하주차장 계단, 땅속 벽·기둥·차를 4 m 칸마다 나눈 것
 var cabdoor := Callable()                       # (건물, 승강기, 층) -> 열렸나
 func setup(inner):
 	I = inner; N = load("res://gen/nav.res").d; var im := Image.new(); im.load_webp_from_buffer(N.hw); im.convert(Image.FORMAT_RGB8); hd = im.get_data(); W = int(N.w); H = int(N.h); x0 = N.x0; y0 = N.y0; ss = N.ss_; si = N.si_; cs = N.cs_; ci = N.ci_; fs = N.fs_; fi = N.fi_; seg = N.seg_; cir = N.cir_; fur = N.fur_; cw = N.cell; nx = int(N.nx); ny = int(N.ny)
 	for i in N.bi_.size(): br[N.bi_[i]] = N.bh_[i]
 	for t in N.get("tow", []): tow.append({o = Vector2(t.o[0], t.o[1]), x = Vector2(t.x[0], t.x[1]), y = Vector2(t.y[0], t.y[1]), z = float(t.z), w = float(t.w), d = float(t.d), h = float(t.h), a0 = float(t.a0), a1 = float(t.a1), rx = float(t.rx), ym = float(t.ym), y3 = float(t.y3)})
+	for t in N.get("flights", []): flt.append({o = Vector2(t.o[0], t.o[1]), x = Vector2(t.x[0], t.x[1]), y = Vector2(t.y[0], t.y[1]), x0 = float(t.x0), x1 = float(t.x1), top = float(t.top), p = t.p})
+	for v in N.get("hall", []): hall.append(Vector2(v[0], v[1]))
+	zhall = float(N.get("zhall", 0.)); var tl: Array = N.tun
+	for i in range(0, tl.size(), 4):
+		var a := Vector2(tl[i], tl[i + 1]); var c := Vector2(tl[i + 2], tl[i + 3]); var l := PackedFloat32Array([a.x, a.y, c.x, c.y]); var lo := (a.min(c) - Vector2(.5, .5)) / 4.; var hi := (a.max(c) + Vector2(.5, .5)) / 4.
+		for x in range(floori(lo.x), floori(hi.x) + 1):
+			for y in range(floori(lo.y), floori(hi.y) + 1):
+				var m := (Vector2(x, y) + Vector2(.5, .5)) * 4.
+				if Geometry2D.get_closest_point_to_segment(m, a, c).distance_to(m) > 3.4: continue
+				var q := Vector2i(x, y)
+				if not tun.has(q): tun[q] = PackedFloat32Array()
+				tun[q].append_array(l)
 	for bb in I.bld:
 		for kk in I.bld[bb].floors:
 			var ei := -1
@@ -47,8 +60,23 @@ func tower(q: Vector2, near: float) -> float:     # 탑 안의 발 높이. 네 �
 			else: a = (2. - u) * h; c = (4. - u) * h
 		return t.z + (a if absf(t.z + a - near) <= absf(t.z + c - near) else c)
 	return -1.
+func flight(q: Vector2, near: float) -> float:    # 지하주차장 계단 위의 발 높이. 계단이 아니면 -1
+	for t in flt:
+		var r: Vector2 = q - t.o
+		if absf(r.x) + absf(r.y) > 19.: continue
+		var x := r.dot(t.x); var y := r.dot(t.y)
+		if x < t.x0 or x > t.x1 or y < float(t.p[0][0]) - .3 or (y < 0. and (x < -.35 or x > 1.4)): continue
+		for p1 in t.p:
+			if y <= p1[1]: var z := lerpf(p1[2], p1[3], clampf((y - p1[0]) / (p1[1] - p1[0]), 0., 1.)); return z if absf(z - near) < 1.4 else -1.
+	return -1.
+func deep(q: Vector2, z: float) -> bool:          # 땅속인가(지하주차장, 차 입구 굴, 계단 아래쪽)
+	if top(q) - z > 2.: return true
+	if hall.size() and z < zhall and Geometry2D.is_point_in_polygon(q, hall): return true
+	for t in flt: var r: Vector2 = q - t.o; var y := r.dot(t.y); if absf(r.dot(t.x)) < t.x1 + .3 and y > 0. and y < 13. and z < t.top - 1.2: return true
+	return false
 func ground(q: Vector2, near: float) -> float:
 	if tow.size(): var tz := tower(q, near); if tz > 0.: return tz
+	if flt.size(): var fz := flight(q, near); if fz > 0.: return fz
 	var u := (q.x - x0) * 2.; var v := (q.y - y0) * 2.; var i := floori(u); var j := floori(v)
 	if i < 0 or j < 0 or i >= W - 1 or j >= H - 1: return -1.
 	u -= i; v -= j; var a := j * W + i; var s := 0.; var w := 0.; var bs := 0.; var bw := 0.
@@ -63,10 +91,13 @@ func top(q: Vector2) -> float:                    # 맨 위 땅 높이(지하차
 	var i := int(round((q.x - x0) * 2.)); var j := int(round((q.y - y0) * 2.)); return node(j * W + i) if i >= 0 and j >= 0 and i < W and j < H else -1.
 func pushout(q: Vector2, r: float) -> Vector2:
 	if low:                                       # 지하차도: 위쪽 나무와 벽에는 걸리지 않고 터널 벽에만
-		var T: Array = N.tun
+		var T = tun.get(Vector2i(floori(q.x / 4.), floori(q.y / 4.)))
+		if T == null: return q
 		for it in 2:
 			for i in range(0, T.size(), 4):
-				var a := Vector2(T[i], T[i + 1]); var e := Vector2(T[i + 2], T[i + 3]) - a; var d := q - a - e * clampf((q - a).dot(e) / e.length_squared(), 0., 1.); var l := d.length(); var m := r + .10
+				var a := Vector2(T[i], T[i + 1]); var e := Vector2(T[i + 2], T[i + 3]) - a; var L := e.length_squared()
+				if L < 1e-6: continue
+				var d := q - a - e * clampf((q - a).dot(e) / L, 0., 1.); var l := d.length(); var m := r + .06
 				if l < m and l > 1e-4: q += d * ((m - l) / l)
 		return q
 	var c := floori((q.y - y0) / cw) * nx + floori((q.x - x0) / cw)
@@ -91,7 +122,7 @@ func out1(d: Vector2):
 		if d.length() < .004 or steep(p, d): return
 	var q := pushout(p + d, R); var z := ground(q, foot)
 	if z < 0. or z - foot > .5: return
-	p = q; foot = z; low = top(p) - foot > 2.
+	p = q; foot = z; low = deep(p, foot)
 	for E in exc.get(Vector2i(floori(p.x / 8.), floori(p.y / 8.)), []):
 		var r: Vector2 = p - E.c; var a: float = r.dot(E.n)
 		if a < .02 and a > -.9 and absf(r.x * E.n.y - r.y * E.n.x) < E.w * .5 and absf(foot - E.z) < 1.3: enter(E.b, E.k); return
@@ -209,14 +240,14 @@ func clear(q: Vector2, r := .10) -> Vector2:      # 머리가 벽을 뚫지 않�
 	return q
 func place(q: Vector2, z: float):                 # 순간이동
 	cab = null; reset(); p = q; foot = z; low = false; var a: Array = I.locate(Vector3(q.x, z + .5, -q.y))
-	if a.is_empty(): mode = OUT; b = ""; var g := ground(q, z); foot = g if g > 0. else z; low = top(q) - foot > 2.
+	if a.is_empty(): mode = OUT; b = ""; var g := ground(q, z); foot = g if g > 0. else z; low = deep(q, foot)
 	else: low = false; mode = IN; b = a[0]; k = a[1]; near_walls(p); foot = inz(q)
 	if mode != IN or not cabdoor.is_valid(): return
 	for i in nev:                                  # 문이 열린 승강기 칸 안으로 내려앉았을 때
 		var l := evloc(i, p)
 		if l.y > -.34 and l.y < 1.7 and absf(l.x) < .9 and cabdoor.call(b, i, k): mode = CAB; cab = {b = b, e = i}; cab1(Vector2.ZERO); return
 func save() -> Array: return [mode, b, k, foot, p, cab]
-func restore(s: Array): mode = s[0]; b = s[1]; k = s[2]; foot = s[3]; p = s[4]; cab = s[5]; low = mode == OUT and top(p) - foot > 2.; reset()
+func restore(s: Array): mode = s[0]; b = s[1]; k = s[2]; foot = s[3]; p = s[4]; cab = s[5]; low = mode == OUT and deep(p, foot); reset()
 func probe(to: Vector2) -> Array:                 # 곧장 걸어가면 어디까지 가나 -> [위치, 높이]
 	var s := save(); var dd := to - p; var n := ceili(dd.length() / .2)
 	for i in n:

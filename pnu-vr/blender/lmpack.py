@@ -21,6 +21,12 @@ def topnormal(shape):
 def ground():
     a, b = rd('ground_sky'), rd('ground_sun'); H, W = a.shape[:2]; m = a[..., 3] > .9; ind = a[..., :3] + bounce('ground', (W, H)); nl = np.clip(topnormal((H, W)), .12, 1); sun = b[..., 0] / (SUN_L[0] * nl)
     ind = fill(ind, m); Image.fromarray((enc(ind, sun) * 255 + .5).astype('u1')).save(f'{EXP}/ground_lm.png'); split('ground'); expo(); print('ground', W, H, 'sun mean', sun[m].mean().round(3), 'ind', ind[m].mean(0).round(3))
+def wet():
+    """물길 자리의 빛: 굽는 동안에는 물길이 깊은 구덩이여서 까맣다. 얕은 개울로 바꿨으므로 둑의 빛을 이어 붙인다(다음에 다시 구우면 필요 없다)"""
+    import layout, terrain; a = np.asarray(Image.open(f'{EXP}/ground_lm.png')).copy(); H, W = a.shape[:2]; m = np.zeros((H, W), 'u1')
+    for g in polys(layout.get()['regions']['water']):
+        if terrain.channel(g) or g.area < 120: cv2.fillPoly(m, [np.round((np.array(g.buffer(.35).exterior.coords) - [X0, Y1]) * [W / (X1 - X0), -H / (Y1 - Y0)]).astype(np.int32)], 1)
+    c = fill(a.astype('f4'), m == 0, (1.5, 3, 6, 12, 24)); c = cv2.GaussianBlur(c, (0, 0), 1.5); a[m > 0] = np.clip(c[m > 0] * [.88, .88, .88, .92], 0, 255).round().astype('u1'); Image.fromarray(a).save(f'{EXP}/ground_lm.png'); split('ground'); expo(); print('물길 빛', int(m.sum()), a[m > 0].mean(0).round(1))
 def split(n, k=4):
     """밝기+햇빛(크게, 8x8 블록)과 색(작게, 4x4 블록)을 따로: 한 장에 담으면 압축 때문에 그늘에 초록·분홍 얼룩이 생긴다"""
     a = np.asarray(Image.open(f'{EXP}/{n}_lm.png')); c = (a[..., :3].astype('f4') / 255) ** 2; Y = c @ np.array([.2126, .7152, .0722], 'f4'); L = np.round(np.sqrt(Y) * 255).astype('u1'); Image.fromarray(np.dstack([L, L, L, a[..., 3]])).save(f'{EXP}/{n}_l.png')

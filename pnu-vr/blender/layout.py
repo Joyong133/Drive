@@ -29,11 +29,11 @@ def build():
     def cut(i, g):                                                  # 바닥을 도려낼 윤곽: 동네 건물은 facade.town 의 벽 윤곽에서 30 cm 안쪽(벽 밑에 틈이 안 생기게), 안 그리는 작은 건물은 도려내지 않는다
         return g.buffer(.02) if i in BT else Polygon() if g.area < 25 else max(polys(g), key=lambda q: q.area).simplify(.5).buffer(-.3, join_style=2)
     B = unary_union([cut(i, g) for i, (g, p) in enumerate(load('building')) if g.intersects(D)])
-    road, walk, path, steps, cross, bridge, tun = [], [], [], [], [], [], [LineString(q) for q in PZ.TUN]
+    road, walk, path, steps, cross, bridge = [], [], [], [], [], []
     for g, p in segs:
         f = flags(p); w = road_width(p)
         if 'is_bridge' in f: bridge.append((g, p, w)); continue
-        if under(g, p): tun.append(g); continue                 # 지하차도는 땅 위에 그리지 않는다
+        if under(g, p): continue                              # 지하차도는 땅 위에 그리지 않는다
         if p['class'] == 'steps': q = simp(g); q = LM.step(q, 2.4 if len(q.coords) > 4 else w); steps += [q] if q else []; continue          # 지그재그 계단은 좁게
         if p.get('subclass') == 'crosswalk': cross.append((g, w)); continue
         (road if p['class'] in CAR else path if p['class'] == 'path' else walk).append(g.buffer(w / 2, cap_style=1 if p['class'] in CAR else 3, join_style=1, quad_segs=5))
@@ -85,7 +85,7 @@ def build():
     take('block', outC)                    # 캠퍼스 밖 도시 블록(콘크리트 마당)
     take('grass', A.intersection(LM.lawn())); take('forest', A.intersection(LM.woods()))
     take('pave', A)
-    info = dict(D=D, C=C, regions=out, cross=cross, bridge=bridge, steps=steps, slots=slots, pitch=pitch, stream=stream, park=park, tun=tun, ramps=PZ.RAMPS,
+    info = dict(D=D, C=C, regions=out, cross=cross, bridge=bridge, steps=steps, slots=slots, pitch=pitch, stream=stream, park=park, ramps=PZ.RAMPS,
                 segs=[(g, p['class'], p.get('subclass'), road_width(p), sorted(flags(p)), name(p)) for g, p in segs if not under(g, p)], stad=stad, stadf=SF)
     pickle.dump(info, open(f'{CACHE}/layout.pkl', 'wb')); return info
 def get(): return pickle.load(open(f'{CACHE}/layout.pkl', 'rb'))

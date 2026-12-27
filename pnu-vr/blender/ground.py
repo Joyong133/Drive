@@ -154,7 +154,7 @@ def build(extra=None, pilotis=None):
     # 구획별 정점 분리
     order = np.lexsort((A, key[:, 1], key[:, 0])); grp = np.stack([key[order, 0], key[order, 1], A[order]], 1)
     cut = np.r_[0, np.nonzero(np.any(np.diff(grp, axis=0) != 0, 1))[0] + 1, len(order)]
-    water_z = {i: float(height(*np.array(f.exterior.coords).T).min()) - .25 for i, (f, k) in enumerate(faces) if k == 'water'}
+    water_z = {i: (terrain.channel(f) or (0, 0, lambda x, y, z=float(height(*np.array(f.exterior.coords).T).min()) - .25: np.full(np.shape(x), z)))[2] for i, (f, k) in enumerate(faces) if k == 'water'}          # 못은 평평하게, 비탈의 개울은 땅을 따라
     for s, e in zip(cut[:-1], cut[1:]):
         t = T[order[s:e]]; kx, ky, a = grp[s]; k = faces[a][1]
         if k in HOLE: continue
@@ -174,12 +174,18 @@ def build(extra=None, pilotis=None):
                     mb.add(np.stack([x, y, Z(k, vi)], 1), N[vi], np.stack([x, y], 1) / GS['grass'], inv.reshape(-1, 3), Cc)
                 continue
             vi, inv = np.unique(tt, return_inverse=True); inv = inv.reshape(-1, 3); x, y = V[vi].T
-            z = np.full(len(vi), water_z[a]) if k == 'water' else Z(k, vi)
+            z = water_z[a](x, y) if k == 'water' else Z(k, vi)
             m = MAT[k]; c, sn = np.cos(fa[a]), np.sin(fa[a])
             uv = np.stack([(x * c + y * sn), (-x * sn + y * c)], 1) / GS[m]
             Cc = cf(a, vi)
             mb.add(np.stack([x, y, z], 1), N[vi], uv, inv, Cc)
-    wz = np.array([water_z.get(i, 0.) for i in range(len(faces))]); of = np.array([OFF[k] for k in kind]); skirts(ch, V, T, A, H, kind, lambda a, v: np.where(kind[a] == 'water', wz[a], H[v] + of[a] * np.where(of[a] > 0, lf[v], 1.)))
+    def wz(a, v):
+        o = np.zeros(len(a))
+        for i, f_ in water_z.items():
+            m = a == i
+            if m.any(): o[m] = f_(*V[v[m]].T)
+        return o
+    of = np.array([OFF[k] for k in kind]); skirts(ch, V, T, A, H, kind, lambda a, v: np.where(kind[a] == 'water', wz(a, v), H[v] + of[a] * np.where(of[a] > 0, lf[v], 1.)))
     curbs(ch, faces, V, T, A, H, lf, kind); L['faces'] = faces; L['far'] = farmesh(V, T, A, H, faces, N, fa)
     return L, ch, (V, T, A, H, faces, holes)
 def soft(V, T, A, kd):
@@ -409,7 +415,7 @@ def bridges(L, met):
 def T_(p): return T(p[0], p[1], 0)
 TH = 3.3                                                       # 지하차도 안 높이
 def underpass(L, met):
-    """넉넉한터 밑 지하차도: 내려가는 경사로(옹벽·난간·높이 제한 틀)와 등이 켜진 터널. 터널 빛은 uv2.x 에 정점마다 계산해 넣는다"""
+    """넉넉한터 지하주차장으로 내려가는 경사로 둘(옹벽·난간·높이 제한 틀)과 진입로 옹벽의 입구. 땅속은 park.py 가 만든다"""
     from layout import RW, RD
     if not L['ramps']: return None
     mb = met.setdefault('ramps', MB()); mx = met.setdefault('rampx', MB()); tn = met.setdefault("tunnel", MB())      # ramps: 밟는 면, rampx: 난간과 높이 제한 틀(높이표에 넣지 않는다)
@@ -433,51 +439,13 @@ def underpass(L, met):
         i = n - 5; p, o, zb = P[i], r[i], zf[i] + TH - .15; RW_ = float(hw[i, 0]); posts += [(*(p + o * sg * (RW_ - .12)), .08) for sg in (-1, 1)]; [mx.cyl((*(p + o * sg * (RW_ - .12)), zf[i]), (*(p + o * sg * (RW_ - .12)), zb + .1), .07, (G['concrete'] / 255., G['concrete'] / 255., 0, PNAME['silver'] / 255.), 10) for sg in (-1, 1)]          # 높이 제한 틀
         for k in range(10): x0 = -RW_ + .1 + (2 * RW_ - .2) * k / 10; x1 = x0 + (2 * RW_ - .2) / 10; mx.cyl((*(p + o * x0), zb), (*(p + o * x1), zb), .055, YE if k % 2 else BK, 10, caps=k in (0, 9))
     port.append((plaza.TA, plaza.DL, plaza.ZL)); far_ = [1.7] * (len(port) - 1) + [plaza.MA[3] + 1.7]          # 동쪽 입구는 진입로 옹벽에 뚫린 굴(옹벽은 plaza.build)
-    # 터널
-    LN = [np.array(g.coords)[:, :2] for g in L['tun']]; J = next(tuple(c) for c in LN[1][[0, -1]] if min(np.hypot(*(np.asarray(c) - p[0])) for p in port) > 5) if len(LN) > 1 else None; J = np.array(J) if J is not None else None; g0 = LineString(LN[0]); sj = g0.project(Point(J)); w = [1 / max(abs((g0.project(Point(p)) - sj) if g0.distance(Point(p)) < 1 else LineString(LN[1]).length), 1.) for p, _, _ in port]; zj = min(float(np.dot(w, [z for *_, z in port]) / sum(w)), float(height(*J)) - TH - .6); lines_ = []
-    for p, _, z in port:
-        q = LineString(LN[1]) if g0.distance(Point(p)) > 1 else shapely.ops.substring(g0, *sorted((g0.project(Point(p)), sj))); a, b = (z, zj) if Point(q.coords[0]).distance(Point(p)) < 1 else (zj, z); lines_.append((q, a, b))
-    def zt(v):                                                 # 바닥 높이: 가까운 갈래를 부드럽게 섞음
-        q = shapely.points(v); W_ = []; Z_ = []
-        for l, a, b in lines_: x = shapely.line_locate_point(l, q) / l.length; W_.append(1 / (shapely.distance(l, q) ** 2 + .02) ** 2); Z_.append(a + (b - a) * x)
-        z = (np.array(W_) * Z_).sum(0) / np.sum(W_, 0); v = np.asarray(v, float)
-        for c, d, zp in port: k = np.clip(1 + (v - c) @ d / 3., 0, 1) * (np.abs((v - c) @ [d[1], -d[0]]) < RW + .3) * ((v - c) @ d < .5); z = z * (1 - k) + zp * k      # 입구에서는 경사로 끝과 똑같이
-        return z
-    U = shapely.make_valid(unary_union([l.buffer(RW, cap_style=2, join_style=1, quad_segs=6) for l, _, _ in lines_] + [Point(J).buffer(RW)] + [LineString([c - d * 2.5, c + d * .3]).buffer(RW, cap_style=2) for c, d, _ in port]))
-    for c, d, _ in port: o = np.array([d[1], -d[0]]) * (RW + 2); U = U.difference(Polygon([c + o, c + o + d * 6, c - o + d * 6, c - o]))      # 경사로와 만나는 면에서 똑바로 자름
-    U = max(polys(U.simplify(.04)), key=lambda g: g.area); PU = __import__("shapely.prepared", fromlist=["prep"]).prep(U.buffer(.05)); lamp = np.concatenate([[l.interpolate(v).coords[0][:2] for v in np.arange(2.5, l.length, 5.)] for l, _, _ in lines_]); zl = zt(lamp) + TH - .12
-    def lit(p, n):
-        """등(5 m 마다) + 입구로 들어오는 하늘빛 + 벽 사이 반사"""
-        p, n = np.asarray(p, float), np.asarray(n, float); e = np.full(len(p), .055)
-        for (x, y), z in zip(lamp, zl): v = np.array([x, y, z]) - p; r2 = (v ** 2).sum(1) + .05; k = r2 < 330; l = np.sqrt(r2); e += np.where(k, 2.3 * np.clip((v * n).sum(1) / l, 0, 1) * np.clip(v[:, 2] / l, 0, 1) ** .7 / (r2 + .35), 0) + np.where(k, .030 / (1 + r2 / 12), 0)
-        for c, d, z in port:
-            v = np.r_[c, z + TH / 2] - p; r2 = (v ** 2).sum(1) + 3.; l = np.sqrt(r2); v2 = v + np.r_[d, 0] * 4; l2 = np.linalg.norm(v2, axis=1); seen = np.array([PU.contains(LineString([a[:2], c - d * .1])) for a in p]) if len(p) < 40000 else True; e += seen * .55 * (2 * RW * TH) * np.clip((v2 * n).sum(1) / l2 * .8 + .2, 0, 1) * np.clip((v @ np.r_[d, 0]) / l, 0, 1) / (np.pi * r2)
-        return np.clip(e, 0, 1.6)
-    V = []; sg = []
-    for ring in [U.exterior, *U.interiors]: c = np.array(ring.segmentize(1.3).coords)[:-1]; m = len(V); V += c.tolist(); sg += [(m + i, m + (i + 1) % len(c)) for i in range(len(c))]
-    dd = dict(vertices=np.array(V), segments=np.array(sg)); h = [Polygon(r).representative_point().coords[0] for r in U.interiors]
-    if h: dd['holes'] = np.array(h)
-    t = triangle.triangulate(dd, 'pq25a1.6Q'); v, I = t['vertices'], t['triangles']; cr = np.cross(np.c_[v[I[:, 1]] - v[I[:, 0]], 0 * I[:, 0]], np.c_[v[I[:, 2]] - v[I[:, 0]], 0 * I[:, 0]])[:, 2]; I = np.where(cr[:, None] < 0, I[:, ::-1], I); z = zt(v); up = np.tile([0, 0, 1.], (len(v), 1)); P3 = np.c_[v, z]; tn.add(P3, up, v / GS['asphalt'], I, AS, L=np.c_[lit(P3 + [0, 0, .02], up), 0 * z]); C3 = np.c_[v, z + TH]; tn.add(C3, -up, v / GS['concrete'], I[:, ::-1], CO, L=np.c_[lit(C3 - [0, 0, .02], -up) + .05, 0 * z])
-    mouth = unary_union([LineString([c + np.array([d[1], -d[0]]) * a for a in (-RW + .02, RW - .02)]).buffer(.06, cap_style=2) for c, d, _ in port])
-    wl = []
-    for ring in [shapely.geometry.polygon.orient(U).exterior, *shapely.geometry.polygon.orient(U).interiors]:
-        for l in lines(ring.difference(mouth)): c = np.array(l.simplify(.05).coords)[:, :2]; wl += [(*a, *b) for a, b in zip(c[:-1], c[1:])]
-        for l in lines(shapely.line_merge(ring.segmentize(1.3).difference(mouth)) if ring.intersects(mouth) else LineString(ring.segmentize(1.3).coords)):
-            c = np.array(l.coords)[:, :2]; m = (c[0] + c[1]) / 2; e = c[1] - c[0]; e = np.array([-e[1], e[0]]) / np.hypot(*e); c = c if U.contains(Point(m + e * .1)) else c[::-1]; dl = np.diff(c, axis=0); ln = np.hypot(*dl.T); nn = np.stack([-dl[:, 1], dl[:, 0]], 1) / ln[:, None]; vn = np.concatenate([nn[:1], nn[:-1] + nn[1:], nn[-1:]]); vn /= np.hypot(*vn.T)[:, None]; s = np.r_[0, np.cumsum(ln)]; zf = zt(c + vn * .05); N3 = np.c_[vn, 0 * s]
-            for a, b, mt, gs in ((0, 1.05, WT, GS['granite']), (1.05, 2.1, WT, GS['granite']), (2.1, TH, CO, GS['concrete'])):
-                P0, P1 = np.c_[c, zf + a], np.c_[c, zf + b]; k = len(c); i = np.arange(k - 1); E = np.concatenate([lit(np.c_[q[:, :2] + vn * .03, q[:, 2]], N3) for q in (P0, P1)]); tn.add(np.concatenate([P0, P1]), np.concatenate([N3, N3]), np.concatenate([np.c_[s, 0 * s + a], np.c_[s, 0 * s + b]]) / gs, np.concatenate([np.stack([i, i + 1 + k, i + 1], 1), np.stack([i, i + k, i + 1 + k], 1)]), mt, L=np.c_[E, 0 * E])
-            P0, P1 = np.c_[c + vn * .012, zf + 2.06], np.c_[c + vn * .012, zf + 2.14]; k = len(c); i = np.arange(k - 1); E = lit(np.c_[c + vn * .05, zf + 2.1], N3); tn.add(np.concatenate([P0, P1]), np.concatenate([N3, N3]), np.zeros((2 * k, 2)), np.concatenate([np.stack([i, i + 1 + k, i + 1], 1), np.stack([i, i + k, i + 1 + k], 1)]), YE, L=np.c_[np.r_[E, E], np.zeros(2 * k)])
-    for l, _, _ in lines_:                                     # 등과 가운데 차선
-        for v in np.arange(2.5, l.length, 5.):
-            p, q = [np.array(l.interpolate(np.clip(v + o, 0, l.length)).coords[0][:2]) for o in (-.65, .65)]; e = (q - p) / np.hypot(*(q - p)); o = np.array([e[1], -e[0]]) * .14; z0 = float(zt((p + q)[None] / 2)[0]) + TH - .09; tn.quads(np.array([[(*(p + o), z0), (*(q + o), z0), (*(q - o), z0), (*(p - o), z0)][::-1]]), WT, L=(9., 0.)); [tn.quads(np.array([[(*(p + o * k), z0), (*(q + o * k), z0), (*(q + o * k), z0 + .09), (*(p + o * k), z0 + .09)]]), WT, L=(.6, 0.)) for k in (1,)]; tn.quads(np.array([[(*(q - o), z0), (*(p - o), z0), (*(p - o), z0 + .09), (*(q - o), z0 + .09)]]), WT, L=(.6, 0.))
-        for v in np.arange(1., l.length - 2., 4.):
-            c = np.array([l.interpolate(v + x).coords[0][:2] for x in (0, 1., 2.)]); e = np.gradient(c, axis=0); e /= np.hypot(*e.T)[:, None]; o = np.stack([e[:, 1], -e[:, 0]], 1) * .065; z0 = zt(c) + .012
-            for i in (0, 1): q = np.array([(*(c[i] + o[i]), z0[i]), (*(c[i + 1] + o[i + 1]), z0[i + 1]), (*(c[i + 1] - o[i + 1]), z0[i + 1]), (*(c[i] - o[i]), z0[i])]); q = q if np.cross(q[1] - q[0], q[3] - q[0])[2] > 0 else q[::-1]; tn.quads(q[None], YE, L=(float(lit(q[:1], np.array([[0, 0, 1.]]))[0]) * 1.2, 0.))
+    # 땅속: 넉넉한터 지하주차장과 차 입구 굴, 계단실(park.py)
+    import park; wl, CO_, lamps = park.build(met, port); zp = [float(z) for *_, z in port]; zt = lambda v: park.tz(v, zp)
     # 걷기 바닥(층이 둘인 자리의 아래층): 벽에서 조금 안쪽, 입구 밖으로 1.6 m 까지 겹친다
-    F = unary_union([U.buffer(-.30, join_style=2)] + [LineString([c - d * 1.5, c + d * e]).buffer(RW - .30, cap_style=2) for (c, d, _), e in zip(port, far_)]); f = triangle.triangulate(dict(vertices=np.array(F.simplify(.02).exterior.coords)[:-1], segments=np.array([(i, (i + 1) % (len(F.simplify(.02).exterior.coords) - 1)) for i in range(len(F.simplify(.02).exterior.coords) - 1)])), 'pq20a4Q'); v = f['vertices']; zf = zt(v)
+    F = unary_union([unary_union([park.HW_, *[g.buffer(.03, join_style=2) for g in CO_]]).buffer(-.27, join_style=2)] + [LineString([c - d * 1.5, c + d * e]).buffer(RW - .30, cap_style=2) for (c, d, _), e in zip(port, far_)]); F = max(polys(F.simplify(.02)), key=lambda g: g.area); v, I = park.cells(F, lines(F.boundary), 'pq20a4Q'); I = I[shapely.contains_xy(F, *v[I].mean(1).T)]; zf = zt(v)
     k = (v - port[-1][0]) @ port[-1][1] > 0; k &= np.hypot(*(v - port[-1][0]).T) < 6.; zf[k] = plaza.ZL
     for (c, d, z), P in zip(port, L['ramps']): P = P[:, :2]; k = (v - c) @ d > 0; k &= np.hypot(*(v - c).T) < 6; n = len(P); s = np.arange(n, dtype=float); e = np.clip(1 - (s - .5) / (n - 2.5), 0, 1); e = np.convolve(np.pad(e, 3, 'edge'), np.ones(7) / 7, 'valid'); zf[k] = np.interp((v[k] - c) @ d, s, height(*P.T) - RD * e)
-    print('지하차도', len(port), '입구', [round(float(z), 1) for *_, z in port], '갈림길', round(zj, 1), '삼각형', mb.tris, tn.tris, '덮인 흙 최소', round(float((height(*lamp.T) - zt(lamp) - TH).min()), 2)); return dict(pos=np.c_[v, zf], idx=f['triangles'], port=[(c.tolist(), d.tolist(), float(z)) for c, d, z in port], rails=rails, walls=[tuple(map(float, q)) for q in wl + plaza.recess()], posts=[tuple(map(float, q)) for q in posts], lines=[(np.array(l.coords)[:, :2].tolist(), a, b) for l, a, b in lines_])
+    print('차 입구', len(port), [round(z, 1) for z in zp], '주차장 위 흙과 바닥판', round(float((height(*np.array(park.HW_.exterior.segmentize(2.).coords)[:, :2].T) - park.ZH - park.HC).min()), 2)); return dict(pos=np.c_[v, zf], idx=park.ccw(v, I), port=[(c.tolist(), d.tolist(), float(z)) for c, d, z in port], rails=rails, walls=[tuple(map(float, q)) for q in wl + plaza.recess()], posts=[tuple(map(float, q)) for q in posts], lamps=lamps, flights=[dict(o=[float(v) for v in s.o], x=[float(v) for v in s.x], y=[float(v) for v in s.y], x0=s.x0, x1=s.x1, top=s.top, p=[[float(v) for v in q] for q in s.patches()]) for s in park.ST])
 def stands(L, met):
     """대운동장 관람석: 콘크리트 단, 색칠한 앉는 줄, 통로 계단, 맨 위 통로와 난간. 지붕은 소품(stroof)"""
     if not L.get('stadf'): return

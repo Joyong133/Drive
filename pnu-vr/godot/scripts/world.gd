@@ -13,7 +13,10 @@ var trees
 var inner
 var props
 var ground_mat: ShaderMaterial
+var out := Node3D.new()                           # 바깥에 보이는 것 전부
+var pk = preload("res://scripts/park.gd").new(); var park_mat: ShaderMaterial          # 지하주차장
 func _init(staged := false):
+	add_child(out); pk.setup(self)
 	if not staged: for s in stages(false): s.call()
 func stages(all := true) -> Array[Callable]:      # 불러오기를 짧은 단계로 나눈 것(all: 메시까지 전부 미리)
 	var L: Array[Callable] = []
@@ -22,8 +25,8 @@ func stages(all := true) -> Array[Callable]:      # 불러오기를 짧은 단�
 			var n: String = f.get_file().get_basename()
 			if n != "intlm" and n != "pal": L.append(T.bind(n))
 	L.append_array([sky, ground, faraway, buildings])
-	L.append(func(): trees = preload("res://scripts/trees.gd").new(); add_child(trees); trees.setup(self))
-	L.append(func(): props = preload("res://scripts/props.gd").new(); add_child(props); props.setup(self))
+	L.append(func(): trees = preload("res://scripts/trees.gd").new(); out.add_child(trees); trees.setup(self))
+	L.append(func(): props = preload("res://scripts/props.gd").new(); out.add_child(props); props.setup(self))
 	inner = preload("res://scripts/interior.gd").new(); add_child(inner); L.append_array(inner.stages(self))
 	if all:
 		for d in ["int", "kit", "oprop"]:
@@ -40,8 +43,8 @@ func pre(d: String, F: Array):
 func sky():
 	var e := Environment.new(); e.background_mode = Environment.BG_SKY; e.sky = Sky.new(); e.sky.sky_material = mat("sky", {tex = "sky"}); e.sky.radiance_size = Sky.RADIANCE_SIZE_32; e.ambient_light_source = Environment.AMBIENT_SOURCE_DISABLED; e.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	var w := WorldEnvironment.new(); w.environment = e; add_child(w)
-func inst(m: Mesh, mt: Material, p: Node = self) -> MeshInstance3D:
-	var i := MeshInstance3D.new(); i.mesh = m; i.material_override = mt; i.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; p.add_child(i); return i
+func inst(m: Mesh, mt: Material, p: Node = null) -> MeshInstance3D:
+	var i := MeshInstance3D.new(); i.mesh = m; i.material_override = mt; i.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; (p if p else out).add_child(i); return i
 func files(d: String) -> Array:
 	var r := []
 	for f in DirAccess.get_files_at("res://gen/" + d): r.append("res://gen/%s/%s" % [d, f.trim_suffix(".remap")])
@@ -50,9 +53,11 @@ func ground():
 	var m := mat("ground", {ta = "ground_a", tn = "ground_n", noise = "noise", env_tex = "env"}); var l = T("ground_l"); var lc = T("ground_c")
 	if l == null: var i := Image.create_empty(4, 4, false, Image.FORMAT_RGBA8); i.fill(Color(.55, .58, .67, 1)); l = ImageTexture.create_from_image(i); lc = l
 	m.set_shader_parameter("lm", l); m.set_shader_parameter("lc", lc); ground_mat = m
-	for f in files("ground"):                      # g_ 가까운 조각(96 m)  f_ 먼 바닥(192 m, 턱 없음)  p_ 현관·계단  b_ 다리(늘 보임)
-		var i := inst(load(f), m); var q: PackedStringArray = f.get_file().get_basename().split("_")
-		if q[0] == "b": continue
+	park_mat = mat("park", {ta = "ground_a", tn = "ground_n", noise = "noise", env_tex = "env", pl = "park_l", pc = "park_c"})
+	for f in files("ground"):                      # g_ 가까운 조각(96 m)  f_ 먼 바닥(192 m, 턱 없음)  p_ 현관·계단  b_ 다리와 굴(늘 보임)  u_ 지하주차장 안  k_ 그 안을 안 그릴 때 굴 끝을 막는 판
+		var q: PackedStringArray = f.get_file().get_basename().split("_"); var i := inst(load(f), park_mat if q[0] == "u" else m, pk.und if q[0] == "u" else self if q[0] == "b" else out)
+		if q[0] == "k": pk.plug.append(i)
+		if q[0] in ["b", "u", "k"]: continue
 		var c := Vector2i(int(q[1]), int(q[2])); if q[0] == "g": c = Vector2i(floori(c.x / 2.), floori(c.y / 2.))
 		if not gr.has(c): gr[c] = {g = [], f = [], p = [], r = Rect2(c.x * 192., -(c.y + 1) * 192., 192., 192.)}
 		gr[c][q[0]].append(i)
@@ -105,7 +110,7 @@ func lod0(b: Dictionary, on: bool, now := true):
 		var j := func():
 			if b.get("mm") != L: return            # 그 사이 꺼졌다
 			var m := MultiMesh.new(); m.transform_format = MultiMesh.TRANSFORM_3D; m.use_colors = true; m.use_custom_data = true; m.mesh = kitmesh(g[0]); m.instance_count = g[1].size() / 20; m.buffer = g[1]; m.custom_aabb = b.aabb.grow(1.)
-			var i := MultiMeshInstance3D.new(); i.multimesh = m; i.material_override = m0; i.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; i.visible = false; add_child(i); L.append(i); left[0] -= 1
+			var i := MultiMeshInstance3D.new(); i.multimesh = m; i.material_override = m0; i.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; i.visible = false; out.add_child(i); L.append(i); left[0] -= 1
 			if left[0] == 0:
 				b.lod1.visible = false
 				for q in L: q.visible = true

@@ -3,7 +3,7 @@ extends Node
 var W; var I; var w; var jobs: Array[Callable] = []; var t_b := 0.; var t_f := 0.; var last := Vector3(1e9, 0, 0); var expo := .64; var act := {}; var cabs := {}; var tall := {}; var spd := 0.; var sfx = null; var dirty := false; var q := 1.; var nd := []; var nt := 0.; var look := Vector2(0, 1)
 const OPEN := [1.5, 1.55, 1.6, 2.7, 0.]
 func setup(world, walk):
-	W = world; I = W.inner; w = walk; w.cabdoor = func(b, e, k): var c = cabs.get("%s:%d" % [b, e]); return c != null and c.k == k and c.t > .75
+	W = world; I = W.inner; w = walk; W.pk.mouths(w.N.get("mouths", [])); w.cabdoor = func(b, e, k): var c = cabs.get("%s:%d" % [b, e]); return c != null and c.k == k and c.t > .75
 	for b in I.bld:
 		for F in I.bld[b].floors.values():
 			for h in F.halls: if float(I.mod[h.m].H) > float(I.info[b].H) + .6: tall[b] = true
@@ -11,6 +11,7 @@ func g3(p: Vector2, z: float) -> Vector3: return Vector3(p.x, z, -p.y)
 func tick(head: Vector3, dt: float):
 	var p2: Vector2 = w.p; var pos := g3(p2, w.foot); var ins: bool = w.mode != w.OUT
 	doors(p2, dt); lift(p2, dt); t_b -= dt; t_f -= dt
+	if W.pk.tick(p2, w.low): W.props.under(head, q)
 	if t_b <= 0.: t_b = .2; buildings(head, ins); W.groundlod(head, .6 + .4 * q)
 	if t_f <= 0.: t_f = .12; floors(p2, pos, ins)
 	W.trees.want(head, (.55 if ins else 1.) * q)
@@ -30,7 +31,7 @@ func drain(ms: float):
 		elif W.queue.size(): W.queue.pop_front().call()
 		else: return
 func settle(head: Vector3):                       # 순간이동 직후: 한꺼번에
-	var ins: bool = w.mode != w.OUT; nt = 0.; buildings(head, w.mode != w.OUT, true); W.groundlod(head, .6 + .4 * q); floors(w.p, g3(w.p, w.foot), w.mode != w.OUT, true); W.trees.update(head, true, (.55 if ins else 1.) * q); W.props.update(head, true, (.6 if ins else 1.) * q)
+	var ins: bool = w.mode != w.OUT; nt = 0.; W.pk.tick(w.p, w.low); buildings(head, w.mode != w.OUT, true); W.groundlod(head, .6 + .4 * q); floors(w.p, g3(w.p, w.foot), w.mode != w.OUT, true); W.trees.update(head, true, (.55 if ins else 1.) * q); W.props.update(head, true, (.6 if ins else 1.) * q)
 	while I.queue.size(): I.queue.pop_front().call()
 	while W.queue.size(): W.queue.pop_front().call()
 	for F in I.fl.values(): I.refresh(F, g3(w.p, w.foot))

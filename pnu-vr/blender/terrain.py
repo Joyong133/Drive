@@ -142,6 +142,18 @@ _T = None
 def height(x, y, lay=None):
     """지형 높이. 넉넉한터와 정문 진입로는 plaza.py, 정원과 상징물 둘레는 landmark.py 가 다듬은 높이(lay = 옹벽 아래 진입로 쪽 값을 쓸 점)"""
     import plaza, landmark; return landmark.fix(x, y, plaza.fix(x, y, base(x, y), lay))
+def channel(f, deep=.75):
+    """비탈을 따라 길게 난 물길: (높은 쪽에서 낮은 쪽으로 가는 가운데 선, 반폭, 바닥 높이 함수). 평평하거나 둥근 못이면 None"""
+    from scipy.ndimage import gaussian_filter1d
+    r = np.array(f.minimum_rotated_rectangle.exterior.coords)[:4]; e = np.array([r[1] - r[0], r[2] - r[1]]); n = np.hypot(*e.T); i = int(n.argmax()); h = height(*np.array(f.exterior.coords).T)
+    if n[i] < 4 * n[1 - i] or np.ptp(h) < 1.5: return None
+    d = e[i] / n[i]; p = np.array([-d[1], d[0]]); o = r.mean(0); w = n[1 - i] / 2 + 1; s = np.arange(-n[i] / 2, n[i] / 2 + .25, .5); m = np.zeros(len(s)); z = np.full(len(s), np.nan); hw = 0.
+    for j, v in enumerate(s):
+        g = f.intersection(LineString([o + d * v - p * w, o + d * v + p * w]))
+        if g.is_empty or g.length < .4: continue
+        q = [np.array(c) for u in (getattr(g, 'geoms', None) or [g]) if u.geom_type == 'LineString' for c in u.coords]; t = [(c - o) @ p for c in q]; m[j] = (min(t) + max(t)) / 2; hw = max(hw, (max(t) - min(t)) / 2); z[j] = min(height(*c) for c in (o + d * v + p * min(t), o + d * v + p * max(t)))
+    k = ~np.isnan(z); m, z = np.interp(s, s[k], m[k]), np.interp(s, s[k], z[k]); z = np.minimum(gaussian_filter1d(z, 6, mode='nearest') - deep, z - .35); m = gaussian_filter1d(m, 3, mode='nearest'); C = o + d * s[:, None] + p * m[:, None]
+    return LineString(C if z[0] > z[-1] else C[::-1]), hw, lambda x, y: np.interp((np.asarray(x) - o[0]) * d[0] + (np.asarray(y) - o[1]) * d[1], s, z)
 def base(x, y):
     """실측 지형 (쌍선형)"""
     global _T

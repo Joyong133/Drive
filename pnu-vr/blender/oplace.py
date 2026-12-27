@@ -285,6 +285,18 @@ def special():
         x, y, nx, ny, w, *_ = md[b.id]; c = np.array([x, y]) + np.array([nx, ny]) * 10; m = 0
         for q in c + rs.uniform(-15, 15, (160, 2)):
             if m < 6 and put('parasol', *q, rs.uniform(0, 6.28), (1.35, 1.35), PAVE + ('grass2',), pad=.35): m += 1
+def undercars():
+    """지하주차장에 세워 둔 차와 매단 안내판: {소품: [(회전, 자리, 색, 빛)]}"""
+    import park as K, plaza; f = f'{CACHE}/park_l.npy'; L = np.load(f) if os.path.exists(f) else None; R = {}
+    def lt(p):                                                 # 둘레 바닥의 밝은 쪽 값(차 밑 그늘은 빼고)
+        if L is None: return .5
+        a, b = K.ab(np.array(p) + np.stack([np.cos(np.arange(12) * .5236), np.sin(np.arange(12) * .5236)], 1) * 3.4).T; n = len(L); return float(np.percentile(L[np.clip(((b - 17.) / 104 * n).astype(int), 0, n - 1), np.clip(((a + 14.) / 104 * n).astype(int), 0, n - 1)], 70))
+    def add(nm, p, d, c=0.): y = -np.asarray(d, float) / np.hypot(*d); R.setdefault(nm, []).append((np.array([[y[1], y[0], 0], [-y[0], y[1], 0], [0, 0, 1.]]), (float(p[0]), float(p[1]), K.ZH), float(c), lt(p)))
+    for p, d, k, c, _ in K.cars(): add(f'car{k}', p, d, c)
+    UA, VB = plaza.UA, plaza.VB
+    for i, b in enumerate(K.AI): add('psign2', K.W(7.6, b), -UA); add('psign1' if i < 2 else 'psign2', K.W(76.4, b), UA)
+    for (c, e), nm in zip(K.CORR, ('psign1', 'psign1', 'psign0')): u = (e - c) / np.hypot(*(e - c)); add(nm, e + u * 1.2, u)
+    return R
 def main():
     P = np.load(f'{CACHE}/plants.npz'); big = ~np.isin(P['t'], [trees.SN.index(k) for k in trees.LOW])
     for (x, y, _), b in zip(P['p'], big): j, i = int((y - Y0) / RES), int((x - X0) / RES); r = 3 if b else 2; occ[max(0, j - r):j + r, max(0, i - r):i + r] = True
@@ -300,9 +312,13 @@ def main():
         if not PLC[nm]: del PLC[nm]
     print('건물 안이라 뺀 것', cut); N = sorted(PLC); off = 0; J = {}; O = []; TR = P['p'][big]; Tt, Ts = P['t'][big], P['s'][big]; I = json.load(open(f'{WORK}/export/tree/tree.json'))['info']; TH, TW = np.array([I[k]['H'] for k in trees.SN])[Tt] * Ts, np.array([I[k]['W'] for k in trees.SN])[Tt] * Ts
     for nm in N:
-        M = np.array([r[0] for r in PLC[nm]]); p = np.array([r[1] for r in PLC[nm]]); c = np.array([r[2] for r in PLC[nm]]); n = len(p); Q = p + [0, 0, 1.2] if nm != 'plate' else p - M[:, :, 1] * .7 / np.linalg.norm(M[:, :, 1], axis=1, keepdims=True); S = vis.sun(Q, 5, .6); K = vis.sky(Q); cc = TR + np.c_[0 * TH, 0 * TH, TH * .66]
-        for i in range(0, n, 256): d = cc[None] - Q[i:i + 256, None]; a = d @ vis.SUN; r = np.linalg.norm(d - a[..., None] * vis.SUN, axis=2); S[i:i + 256] *= np.prod(np.where(a > 0, 1 - .78 * np.clip(1.25 - r / (TW * .42), 0, 1), 1), 1); K[i:i + 256] *= np.clip(1 - .55 * (np.exp(-(np.hypot(d[..., 0], d[..., 1]) / (TW * .5)) ** 2)).sum(1), .35, 1)
+        M = np.array([r[0] for r in PLC[nm]]); p = np.array([r[1] for r in PLC[nm]]); c = np.array([r[2] for r in PLC[nm]]); n = len(p); Q = p + [0, 0, 1.2] if nm != 'plate' else p - M[:, :, 1] * .7 / np.linalg.norm(M[:, :, 1], axis=1, keepdims=True); wat = nm.startswith('wat'); Q = np.concatenate([v[0] for v in monuset.waters(R, gridz.hz)[int(nm[3:])][1]])[::3] + p[0] + [0, 0, .6] if wat else Q; S = vis.sun(Q, 5, .6); K = vis.sky(Q); cc = TR + np.c_[0 * TH, 0 * TH, TH * .66]
+        for i in range(0, len(Q), 256): d = cc[None] - Q[i:i + 256, None]; a = d @ vis.SUN; r = np.linalg.norm(d - a[..., None] * vis.SUN, axis=2); S[i:i + 256] *= np.prod(np.where(a > 0, 1 - .78 * np.clip(1.25 - r / (TW * .42), 0, 1), 1), 1); K[i:i + 256] *= np.clip(1 - .55 * (np.exp(-(np.hypot(d[..., 0], d[..., 1]) / (TW * .5)) ** 2)).sum(1), .35, 1)
+        if wat: S, K = np.full(1, S.mean()), np.full(1, K.mean())          # 물은 넓어서 여러 점의 평균
         X, Y, Z = M[:, :, 0], M[:, :, 1], M[:, :, 2]; g = lambda v: np.stack([v[:, 0], v[:, 2], -v[:, 1]], 1); X, Y, Z, o = g(X), g(Z), -g(Y), g(p); A = np.concatenate([np.stack([X[:, i] for _ in (0,)] + [Y[:, i], Z[:, i], o[:, i]], 1) for i in range(3)], 1); O.append(np.c_[A, S, K, c, rs.rand(n)].astype('<f4')); J[nm] = [off, n]; off += n
-    o = f'{WORK}/export/oprop'; os.makedirs(o, exist_ok=True); np.concatenate(O).tofile(f'{o}/place.dat'); json.dump(J, open(f'{o}/place.json', 'w')); pickle.dump(dict(plc=PLC, ex=EX), open(f'{CACHE}/oplace.pkl', 'wb')); print({k: v[1] for k, v in J.items()}, '합계', off)
+    PK = undercars()                                          # 지하주차장 안: 이름 앞에 pk_. 값 = (-1, 등불 밝기, 색, 난수). 바깥 소품의 난수가 안 바뀌게 맨 뒤에
+    for nm in sorted(PK):
+        M = np.array([r[0] for r in PK[nm]]); p = np.array([r[1] for r in PK[nm]]); X, Y, Z, o_ = [np.stack([v[:, 0], v[:, 2], -v[:, 1]], 1) for v in (M[:, :, 0], M[:, :, 2], -M[:, :, 1], p)]; O.append(np.c_[np.concatenate([np.stack([X[:, i], Y[:, i], Z[:, i], o_[:, i]], 1) for i in range(3)], 1), np.full(len(p), -1.), [r[3] for r in PK[nm]], [r[2] for r in PK[nm]], np.random.RandomState(7).rand(len(p))].astype('<f4')); J['pk_' + nm] = [off, len(p)]; off += len(p)
+    o = f'{WORK}/export/oprop'; os.makedirs(o, exist_ok=True); np.concatenate(O).tofile(f'{o}/place.dat'); json.dump(J, open(f'{o}/place.json', 'w')); pickle.dump(dict(plc=PLC, ex=EX, pk=PK), open(f'{CACHE}/oplace.pkl', 'wb')); print({k: v[1] for k, v in J.items()}, '합계', off)
 if __name__ == '__main__':
     import sys, time; t = time.time(); sys.modules['oplace'] = sys.modules['__main__']; main(); print(round(time.time() - t, 1), 's')

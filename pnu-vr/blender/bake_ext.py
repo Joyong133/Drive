@@ -1,5 +1,6 @@
 """야외 조명 베이크(Cycles): 바닥 = 위에서 본 직교 렌더, 옥상 = 같은 방식, 외벽 = 아틀라스 베이크.
-사용: bake_ext.py <ground|roof|wall|all> [축소배율] [샘플]"""
+사용: bake_ext.py <ground|roof|wall|all> [축소배율] [샘플]
+      bake_ext.py patch 1 48 <x0> <y0> <x1> <y1>   (바닥의 그 네모만 다시. lmpack.py patch 가 붙인다)"""
 import sys, pickle, glob, time
 from common import *
 import bpy, mats, trees, kit
@@ -54,7 +55,7 @@ def scene():
     L = [readbin(f) for f in sorted(glob.glob(f'{E}/far/b_*.bin')) if int(f[-6:-4]) < 12]; P, I, C = cat([(d, np.full((len(d['pos']), 3), .36)) for d in L]); o = mesh('far', P, I, C, link=False); X['bcol'].objects.link(o); d = readbin(f'{E}/far/g.bin'); k = (np.abs(d['pos'][:, :2]) < 1500).all(1)[d['idx']].all(1); X['ground'].append(mesh('farg', d['pos'], d['idx'][k], np.full((len(d['pos']), 3), .13))); X['ground'][-1].visible_camera = False
     PJ = json.load(open(f'{E}/oprop/place.json')); PD = np.fromfile(f'{E}/oprop/place.dat', '<f4').reshape(-1, 16)      # 차·소품·시계탑: 바닥에 닿은 그림자
     for nm, (a, n) in PJ.items():
-        if nm in ('tnetn', 'goaln', 'sgoaln') or nm.startswith('ban'): continue
+        if nm in ('tnetn', 'goaln', 'sgoaln') or nm.startswith(('ban', 'pk_')): continue
         d = readbin(f'{E}/oprop/{nm}.bin'); me = mesh('o_' + nm, d['pos'], d['idx'], np.full((len(d['pos']), 3), .22), link=False).data; M = np.tile(np.eye(4), (int(n), 1, 1)); M[:, :3] = PD[int(a):int(a) + int(n), :12].reshape(-1, 3, 4); inst(me, G @ M @ G.T, f'o_{nm}_', X['tcol'])
     T = np.load(f'{CACHE}/plants.npz'); T = {k: np.concatenate([T[k], np.load(f'{CACHE}/farplants.npz')[k]]) for k in ('t', 'p', 's', 'a')}
     for t, sn in enumerate(trees.SN):
@@ -74,6 +75,12 @@ def ground(s, roof=False):
     for o in X['bcol'].objects: camvis(o, roof)
     n = 'roof' if roof else 'ground'; w2, h2 = (W, H) if roof else (W // 2, H // 2)
     light(1, False); ortho(s, W, H, f'{n}_sky', SPP, 3, True); light(0, True); ortho(s, W, H, f'{n}_sun', max(12, SPP // 3), 0); ortho(s, w2, h2, f'{n}_sund', max(12, SPP // 3), 0); ortho(s, w2, h2, f'{n}_sunt', SPP, 3)
+def patch(s, x0, y0, x1, y1):
+    """소품이나 덤불이 바뀐 네모만 다시 굽는다. 네모는 32 화소 격자에 맞춘다"""
+    k = 4096 / (X1 - X0) / 32; H = int(round(4096 * (Y1 - Y0) / (X1 - X0))); a, c = int(np.floor((x0 - X0) * k)) * 32, int(np.ceil((x1 - X0) * k)) * 32; b, d = int(np.floor((Y1 - y1) * k)) * 32, int(np.ceil((Y1 - y0) * k)) * 32; r = s.render; r.use_border = r.use_crop_to_border = True; r.border_min_x, r.border_max_x, r.border_min_y, r.border_max_y = a / 4096, c / 4096, 1 - d / H, 1 - b / H; json.dump([a, b, c, d], open(f'{CACHE}/lm_patch.json', 'w'))
+    for o in X['tcol'].objects: camvis(o, False)
+    for o in X['bcol'].objects: camvis(o, False)
+    light(1, False); ortho(s, 4096, H, 'patch_sky', SPP, 3, True); light(0, True); ortho(s, 4096, H, 'patch_sun', max(12, SPP // 3), 0); ortho(s, 2048, H // 2, 'patch_sund', max(12, SPP // 3), 0); ortho(s, 2048, H // 2, 'patch_sunt', SPP, 3)
 def wallmesh():
     """외벽 베이크용 표면: 큰 벽면 -> 칸 모듈 앞면(튀어나온 것이 나중)"""
     out = pickle.load(open(f'{CACHE}/faclm.pkl', 'rb')); P, U, F, PR = [], [], [], []; n = 0
@@ -98,5 +105,6 @@ def wall(s):
 if __name__ == '__main__':
     s = scene()
     if WHAT in ('ground', 'all'): ground(s)
+    if WHAT == 'patch': patch(s, *map(float, ARG[3:7]))
     if WHAT in ('roof', 'all'): ground(s, True)
     if WHAT in ('wall', 'all'): wall(s)

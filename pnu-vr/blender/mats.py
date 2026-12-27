@@ -24,11 +24,11 @@ GROUND = [
 ]
 FACADE = [
  ('white_paint',  'painted_plaster_wall',  4.0, dict(tint=(.72,.71,.68), sat=.4, con=.42, rough=(.55,.85))),
- ('stucco',       'white_stucco',          3.0, dict(tint=(.70,.69,.66), rough=(.7,.95))),
+ ('stucco',       'white_stucco',          3.0, dict(slim='flat', tint=(.70,.69,.66), rough=(.7,.95))),
  ('brick_red',    'red_brick',             1.6, dict(tint=(.27,.105,.065), sat=1.0, rough=(.7,.95))),
  ('brick_brown',  'red_brick_03',          1.3, dict(tint=(.17,.085,.06), sat=.95, rough=(.65,.9))),
  ('brick_beige',  'yellow_brick',          1.7, dict(tint=(.42,.31,.20), sat=.8, rough=(.7,.95))),
- ('brick_grey',   'brick_wall_13',         1.5, dict(tint=(.31,.30,.285), sat=.8, rough=(.7,.95))),
+ ('brick_grey',   'brick_wall_13',         1.5, dict(slim='flat', tint=(.31,.30,.285), sat=.8, rough=(.7,.95))),
  ('granite_wall', 'stone_tile_wall',       2.6, dict(tint=(.50,.49,.47), sat=.5, con=.9, rough=(.45,.75))),
  ('granite_dark', 'stone_tile_wall',       2.6, dict(tint=(.17,.165,.16), sat=.5, con=.9, rough=(.3,.6))),
  ('tile_white',   'long_white_tiles',      2.0, dict(tint=(.66,.65,.61), sat=.6, rough=(.25,.6))),
@@ -57,8 +57,8 @@ INTERIOR = [
  ('veneer',       'white_oak_veneer',      1.6, dict(tint=(.50,.36,.22), sat=.9, rough=(.35,.55))),
  ('veneer_dark',  'oak_veneer_01',         1.6, dict(tint=(.20,.11,.06), sat=.9, rough=(.3,.5))),
  ('plywood',      'plywood',               1.8, dict(tint=(.47,.33,.20), sat=.9, rough=(.5,.75))),
- ('metal',        'plastered_wall_04',     1.5, dict(tint=(.56,.57,.58), sat=.0, con=.2, rough=(.25,.4), metal=.8)),
- ('plastic',      'plastered_wall_04',     1.5, dict(tint=(.62,.62,.62), sat=.0, con=.08, rough=(.35,.5))),
+ ('metal',        'plastered_wall_04',     1.5, dict(slim='tile', tint=(.56,.57,.58), sat=.0, con=.2, rough=(.25,.4), metal=.8)),
+ ('plastic',      'plastered_wall_04',     1.5, dict(slim='tile', tint=(.62,.62,.62), sat=.0, con=.08, rough=(.35,.5))),
  ('fabric',       'hessian_230',           1.0, dict(tint=(.5,.5,.5), sat=.0, con=.8, rough=(.95,1.))),
  ('leather',      'brown_leather',         1.0, dict(tint=(.5,.5,.5), sat=.0, con=.6, rough=(.35,.6))),
  ('marble',       'marble_01',             2.4, dict(tint=(.62,.58,.52), sat=.6, rough=(.08,.2))),
@@ -90,7 +90,7 @@ for n_, c_ in dict(ivory2=(1.02,.95,.80), lav=(1.02,1.03,1.15), bright=(1.42,1.4
     pinkst=(1.22,.96,.90), greige=(.86,.83,.76), obrick=(1.55,1.45,1.05), dimbr=(.74,.98,.78), ochst=(1.75,1.40,.95), gtile=(.75,2.,1.75), rbrown=(.30,.13,.08), rbrown2=(.60,.52,.70), umber=(.80,.62,.48), mauve=(.36,.25,.25), redst=(.62,.13,.10), redp=(.62,.36,.36),
     lgrey=(.80,.82,.86), sgrey=(.40,.45,.55), navy2=(.50,.62,1.05), turq=(.03,.62,.92), blue2=(.05,.30,.85), orange2=(1.25,.45,.08), blue3=(.12,.36,.75), dsteel=(.10,.17,.18), awning=(.10,.45,.95), greenf=(.10,.38,.28), bpanel=(.36,.25,.19), teal2=(.12,.42,.40), bteal=(.03,.19,.32), bsteel0=(.84,.93,1.12), bsteel=(.60,.68,.88), bsteel2=(.40,.47,.63), pinkst2=(1.04,.64,.54), apric=(1.16,.86,.70)).items(): pal(n_, c_)
 # 넉넉한터 바닥(사진을 보고 맞춤): 붉은 벽돌, 짙은 띠, 살구색 띠, 코트 우레탄, 흰 옹벽, 짙은 화강석, 정문 돌바닥
-for n_, c_ in dict(pzbrick=(1.52,1.20,1.08), pzband=(.52,.56,.66), salmon=(1.10,.84,.68), acgreen=(.185,.50,.30), ackey=(.075,.33,.24), pzwall=(1.72,1.74,1.76), dgran=(.36,.36,.38), sett=(1.14,1.03,.84), settd=(.42,.41,.42), pzblue=(.70,.84,1.0), grate=(.17,.18,.19), bronze=(.20,.165,.12), ctan=(.86,.76,.63), lmint=(1.02,1.22,1.14), gstone=(.74,.70,.62), dgreen2=(.21,.235,.215), gstone2=(.33,.35,.32), gteal=(.14,.40,.36), lgran=(1.74,1.72,1.68), mgran=(1.02,.95,.84), rockc=(.92,.88,.80), patina=(.10,.15,.125), sandc=(1.56,.92,.63), lslab=(1.55,1.46,1.28), pebc=(1.02,.95,.82), inlay=(.86,.56,.46), cblue=(.10,.36,1.02), cgreen=(.52,.68,.42), clayc=(1.62,.90,.44)).items(): pal(n_, c_)
+for n_, c_ in dict(pzbrick=(1.52,1.20,1.08), pzband=(.52,.56,.66), salmon=(1.10,.84,.68), acgreen=(.185,.50,.30), ackey=(.075,.33,.24), pzwall=(1.72,1.74,1.76), dgran=(.36,.36,.38), sett=(1.14,1.03,.84), settd=(.42,.41,.42), pzblue=(.70,.84,1.0), grate=(.17,.18,.19), bronze=(.20,.165,.12), ctan=(.86,.76,.63), lmint=(1.02,1.22,1.14), gstone=(.74,.70,.62), dgreen2=(.21,.235,.215), gstone2=(.33,.35,.32), gteal=(.14,.40,.36), lgran=(1.74,1.72,1.68), mgran=(1.02,.95,.84), rockc=(.92,.88,.80), patina=(.10,.15,.125), sandc=(1.56,.92,.63), lslab=(1.55,1.46,1.28), pebc=(1.02,.95,.82), inlay=(.86,.56,.46), cblue=(.10,.36,1.02), cgreen=(.52,.68,.42), clayc=(1.62,.90,.44), epgreen=(.235,.31,.27), epred=(.235,.085,.07), epwhite=(.76,.77,.75), epyel=(.80,.56,.05), eporg=(.78,.17,.035), epdado=(.40,.47,.44), deck=(.50,.53,.53)).items(): pal(n_, c_)
 # 200번대: 건물 마감/방마다 달라지는 자리. pal.json 의 줄(row) = 마감 0..3 + 4*변형 0..3
 SLOT = dict(v_chair=200, v_fab=201, v_blanket=202, v_book=203, f_corr=210, f_room=211, f_dado=212, f_door=213, f_wall=214, f_base=215, f_lab=216, f_frame=217)
 PNAME.update(SLOT); PNAME['carpaint'] = 220                             # 220 = 인스턴스마다 다른 차 색(야외 소품)

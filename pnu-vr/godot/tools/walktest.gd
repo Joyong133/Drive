@@ -20,6 +20,7 @@ func doors():
 		if w.mode != w.OUT: bad.append([E.b, E.k, "시작이 건물 안", s.round()]); continue
 		var dz: float = w.foot - E.z
 		w.go(-E.n * 4.2)
+		if w.mode != w.IN: w.place(E.c + E.n * 1.5, E.z); dz = w.foot - E.z; w.go(-E.n * 3.)          # 바로 앞에 옆 건물이 있어 골목으로 드나드는 문
 		if w.mode != w.IN or w.b != E.b: bad.append([E.b, inner.info[E.b].get("name", ""), E.k, "못 들어감 문턱차 %.2f 남은거리 %.2f" % [dz, (w.p - E.c).dot(E.n)], Vector2(E.c).round()]); continue
 		w.go(E.n * 5.)
 		if w.mode != w.OUT: bad.append([E.b, E.k, "못 나옴 %.2f" % (w.p - E.c).dot(E.n), Vector2(E.c).round()]); continue

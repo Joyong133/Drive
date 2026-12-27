@@ -6,7 +6,7 @@ vec3 haze(vec3 c, vec3 vdir, float dist) {   // vdir: 카메라->표면(월드)
 }
 vec3 bump(vec3 N, vec3 p, vec2 uv, vec2 nxy) {   // 접선 없이 노멀맵 적용(화면 미분)
 	vec3 a = dFdx(p), b = dFdy(p); vec2 c = dFdx(uv), d = dFdy(uv); vec3 q = cross(b, N), r = cross(N, a);
-	vec3 T = q * c.x + r * d.x, B = q * c.y + r * d.y; float k = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-20)); k *= sign(dot(cross(a, b), N));
+	vec3 T = q * c.x + r * d.x, B = q * c.y + r * d.y; float m = max(dot(T, T), dot(B, B)); if (m < 2e-17) return N; float k = inversesqrt(m) * sign(dot(cross(a, b), N));          // UV 가 한 점이면(m = 0) 요철 없음
 	return normalize(T * (nxy.x * k) + B * (nxy.y * k) + N);
 }
 vec2 oct(vec3 d) { d /= abs(d.x) + abs(d.y) + abs(d.z); vec2 e = vec2(d.x, -d.z); if (d.y < 0.0) e = (1.0 - abs(e.yx)) * vec2(e.x < 0.0 ? -1.0 : 1.0, e.y < 0.0 ? -1.0 : 1.0); return e * 0.5 + 0.5; }

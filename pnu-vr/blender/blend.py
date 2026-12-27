@@ -121,7 +121,7 @@ def build():
     c = coll('동네'); [put(mesh(os.path.basename(f)[:-4], *rd(f), 'bay' if os.path.basename(f)[1] == 'l' else 'facade'), c) for f in sorted(glob.glob(f'{E}/fac/t*.bin'))]
     c = coll('소품'); PJ = json.load(open(f'{E}/oprop/place.json')); PD = np.fromfile(f'{E}/oprop/place.dat', '<f4').reshape(-1, 16)
     for nm, (a, n) in PJ.items():
-        D = rd(f'{E}/oprop/{nm}.bin'); R = PD[int(a):int(a) + int(n)]; W = mats4(R)
+        D = rd(f'{E}/oprop/{nm.removeprefix("pk_")}.bin'); R = PD[int(a):int(a) + int(n)]; W = mats4(R)
         if nm in ('totem', 'plate'):                               # 건물 이름: 인스턴스마다 이름표 칸이 다르다
             P, U, C, F = D; k = np.round(C[:, 1] * 255) == 7
             for M, i in zip(W, np.round(R[:, 14]).astype(int)): u, q = U.copy(), C.copy(); j = i % 22; q[k, 0] = (100 + i // 22) / 255.; u[k] = np.c_[(j % 2 + np.clip(U[k, 0], .003, .997)) * .5, 1 - (j // 2 + 1 - np.clip(U[k, 1], .01, .99)) / 11.]; put(mesh(f'소품 {nm} {i}', P, u, q, F, 'interior'), c, M)

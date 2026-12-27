@@ -1,6 +1,6 @@
 """원본 CC0 텍스처 -> 보정된 알베도(감마2) / 노멀XY+거칠기 PNG 레이어."""
 from common import *
-import mats, phtex, sys, concurrent.futures as cf
+import mats, phtex, sys, cv2, concurrent.futures as cf
 from PIL import Image
 from scipy.ndimage import gaussian_filter
 TEX = os.path.join(WORK, 'tex'); os.makedirs(TEX, exist_ok=True)
@@ -44,6 +44,8 @@ def layer(st, i, n, src_res='2k'):
     m = A.reshape(-1, 3).mean(0); g = A.mean(2, keepdims=True)
     A = g + (A - g) * o.get('sat', 1.); q = A.reshape(-1, 3).mean(0) + 1e-5; t = np.array(o.get('tint', m)); A = t * (A / q * o.get('con', 1.) + 1 - o.get('con', 1.)); A = A * (t / (np.clip(A, 0, 1).reshape(-1, 3).mean(0) + 1e-5))
     A = np.clip(A, .0015, .98); lo, hi = o.get('rough', (.5, .9)); a, b = np.percentile(R, [3, 97]); R = lo + (hi - lo) * np.clip((R - a) / (b - a + 1e-4), 0, 1) if b - a > .01 else np.full((n, n), (lo + hi) / 2, 'f4')
+    if o.get('slim') == 'flat': A[:] = A.reshape(-1, 3).mean(0); N[:] = (0, 0, 1); R[:] = R.mean()                       # 아무 데도 안 쓰는 층: 번호만 남기고 용량을 없앤다
+    if o.get('slim') == 'tile': A, N, R = [np.tile(cv2.resize(v, (n // 2, n // 2), interpolation=cv2.INTER_AREA), (2, 2) + (1,) * (v.ndim - 2)) for v in (A, N.astype('f4'), R)]          # 거의 민무늬인 층: 반 크기를 네 번 이어 붙여 잘 눌리게
     Image.fromarray((np.sqrt(A) * 255 + .5).astype('u1')).save(fa); Image.fromarray((np.dstack([N[..., 0] * .5 + .5, N[..., 1] * .5 + .5, R]) * 255 + .5).clip(0, 255).astype('u1')).save(fn)
     return nm, A.reshape(-1, 3).mean(0).round(3).tolist()
 if __name__ == '__main__':

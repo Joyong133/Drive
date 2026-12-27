@@ -162,7 +162,7 @@ func act(n: String, v):
 		"spot":
 			menu.hide_it()
 			if v is String:
-				var s = w.N.spots[v]; var z: float = w.ground(Vector2(s[0], s[1]), 60.); jump(Vector2(s[0], s[1]), z, s[2], true)
+				var s = w.N.spots[v]; var z: float = s[3] if s.size() > 3 else w.ground(Vector2(s[0], s[1]), 60.); jump(Vector2(s[0], s[1]), z, s[2], true)
 			else: act("go", str(int(v)))
 		"out": act("go", menu.ui.b)
 		"floor": var c = S.cabs["%s:%d" % [w.b, w.cab.e]]; S.press(c, v)
