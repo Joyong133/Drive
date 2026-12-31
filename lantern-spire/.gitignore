@@ -1,0 +1,8 @@
+__pycache__/
+game/.godot/
+game/android/
+*.tmp
+export_credentials.cfg
+*.keystore
+*.jks
+build/
