@@ -1,0 +1,2087 @@
+{
+"floors": [
+{
+"n": 1,
+"name": "첫 이슬의 뜰",
+"sub": "검을 처음 쥔 자들이 내려앉는 곳",
+"layout": "line",
+"obj": "hunt",
+"mood": "dawn",
+"guard": "mosshound",
+"gname": "이슬이빨 '모로'",
+"affix": [],
+"extra": [],
+"biome": 0
+},
+{
+"n": 2,
+"name": "덩굴 회랑",
+"sub": "길은 자라고, 길은 잊는다",
+"layout": "zigzag",
+"obj": "hunt",
+"mood": "noon",
+"guard": "thornling",
+"gname": "가시왕관 '쐐기'",
+"affix": [
+"thorns"
+],
+"extra": [],
+"biome": 0
+},
+{
+"n": 3,
+"name": "깨진 유리 정원",
+"sub": "하늘이 떨어져 꽃 사이에 박혔다",
+"layout": "fork",
+"obj": "embers",
+"mood": "noon",
+"guard": "mosshound",
+"gname": "유리등 '사금'",
+"affix": [
+"swift"
+],
+"extra": [],
+"biome": 0
+},
+{
+"n": 4,
+"name": "물방울 층계",
+"sub": "천 년째 같은 물방울이 떨어진다",
+"layout": "spiral",
+"obj": "hunt",
+"mood": "mist",
+"guard": "thornling",
+"gname": "물먹은 '두레'",
+"affix": [
+"giant"
+],
+"extra": [],
+"biome": 0
+},
+{
+"n": 5,
+"name": "이름 없는 온상",
+"sub": "무엇을 심었는지 아무도 기억하지 못한다",
+"layout": "cross",
+"obj": "seal",
+"mood": "dusk",
+"guard": "mosshound",
+"gname": "쌍둥이 '가람과 나루'",
+"affix": [
+"twin"
+],
+"extra": [],
+"biome": 0
+},
+{
+"n": 6,
+"name": "고사리 미궁",
+"sub": "잎사귀가 등 뒤에서 닫힌다",
+"layout": "ladder",
+"obj": "hunt",
+"mood": "mist",
+"guard": "thornling",
+"gname": "잎그림자 '수풀지기'",
+"affix": [
+"summon"
+],
+"extra": [],
+"biome": 0
+},
+{
+"n": 7,
+"name": "벌집 돔",
+"sub": "윙윙거리던 것들은 오래전에 떠났다",
+"layout": "ring",
+"obj": "embers",
+"mood": "noon",
+"guard": "mosshound",
+"gname": "꿀빛 갈기 '보리'",
+"affix": [
+"frenzy"
+],
+"extra": [],
+"biome": 0
+},
+{
+"n": 8,
+"name": "썩은 나무의 심장",
+"sub": "그루터기가 아직도 뛴다",
+"layout": "star",
+"obj": "embers",
+"mood": "dusk",
+"guard": "thornling",
+"gname": "심재 '옹이할멈'",
+"affix": [
+"thorns",
+"summon"
+],
+"extra": [],
+"biome": 0
+},
+{
+"n": 9,
+"name": "정원사의 뒷마당",
+"sub": "가위 소리가 가까워진다",
+"layout": "canyon",
+"obj": "defend",
+"mood": "night",
+"guard": "mosshound",
+"gname": "가지치기당한 '반쪽'",
+"affix": [
+"frenzy",
+"swift"
+],
+"extra": [],
+"biome": 0
+},
+{
+"n": 10,
+"name": "쇠가위 정원",
+"sub": "모든 것을 가지런히, 모든 것을 조용히",
+"layout": "arena",
+"obj": "boss",
+"mood": "dusk",
+"guard": "gardener",
+"gname": "쇠가위 정원사",
+"affix": [],
+"extra": [],
+"biome": 0
+},
+{
+"n": 11,
+"name": "소금 입구",
+"sub": "혀끝이 먼저 이 층을 안다",
+"layout": "line",
+"obj": "hunt",
+"mood": "dim",
+"guard": "saltcrab",
+"gname": "문지기 '짠물'",
+"affix": [
+"shield"
+],
+"extra": [],
+"biome": 1
+},
+{
+"n": 12,
+"name": "눈먼 갱도",
+"sub": "등불을 끈 광부만이 살아남았다",
+"layout": "zigzag",
+"obj": "hunt",
+"mood": "dark",
+"guard": "minerghoul",
+"gname": "곡괭이 '더듬이'",
+"affix": [
+"swift"
+],
+"extra": [],
+"biome": 1
+},
+{
+"n": 13,
+"name": "수정 우물",
+"sub": "들여다보면 누군가 먼저 보고 있다",
+"layout": "cross",
+"obj": "seal",
+"mood": "glow",
+"guard": "saltcrab",
+"gname": "우물뚜껑 '백각'",
+"affix": [
+"quake"
+],
+"extra": [],
+"biome": 1
+},
+{
+"n": 14,
+"name": "무너진 궤도",
+"sub": "수레는 비었는데 레일은 아직 따뜻하다",
+"layout": "canyon",
+"obj": "hunt",
+"mood": "dim",
+"guard": "minerghoul",
+"gname": "궤도지기 '덜컹'",
+"affix": [
+"summon"
+],
+"extra": [
+"thornling"
+],
+"biome": 1
+},
+{
+"n": 15,
+"name": "소금꽃 동굴",
+"sub": "피어나는 데 백 년, 부서지는 데 한 걸음",
+"layout": "ring",
+"obj": "embers",
+"mood": "glow",
+"guard": "saltcrab",
+"gname": "소금꽃 '눈물샘'",
+"affix": [
+"volley"
+],
+"extra": [],
+"biome": 1
+},
+{
+"n": 16,
+"name": "메아리 갱",
+"sub": "네 발소리가 너보다 먼저 도착한다",
+"layout": "ladder",
+"obj": "hunt",
+"mood": "dark",
+"guard": "minerghoul",
+"gname": "메아리 '두 번 부르는 자'",
+"affix": [
+"blink"
+],
+"extra": [],
+"biome": 1
+},
+{
+"n": 17,
+"name": "짠 바람의 틈",
+"sub": "바다가 없는데 바다 냄새가 난다",
+"layout": "fork",
+"obj": "hunt",
+"mood": "dim",
+"guard": "saltcrab",
+"gname": "쌍집게 '밀물과 썰물'",
+"affix": [
+"twin"
+],
+"extra": [],
+"biome": 1
+},
+{
+"n": 18,
+"name": "천 개의 촛농",
+"sub": "광부들은 돌아갈 길에 촛불을 심었다",
+"layout": "star",
+"obj": "embers",
+"mood": "glow",
+"guard": "minerghoul",
+"gname": "촛농투성이 '마지막 교대조'",
+"affix": [
+"frenzy",
+"summon"
+],
+"extra": [],
+"biome": 1
+},
+{
+"n": 19,
+"name": "왕의 광맥",
+"sub": "벽이 숨을 쉰다",
+"layout": "spiral",
+"obj": "defend",
+"mood": "dark",
+"guard": "saltcrab",
+"gname": "왕의 집게 '염관'",
+"affix": [
+"shield",
+"quake"
+],
+"extra": [],
+"biome": 1
+},
+{
+"n": 20,
+"name": "결정왕의 옥좌",
+"sub": "그는 자라는 것을 멈추지 못했다",
+"layout": "arena",
+"obj": "boss",
+"mood": "glow",
+"guard": "saltking",
+"gname": "결정거인",
+"affix": [],
+"extra": [],
+"biome": 1
+},
+{
+"n": 21,
+"name": "젖은 서가",
+"sub": "책장을 넘기면 물이 흐른다",
+"layout": "line",
+"obj": "hunt",
+"mood": "deep",
+"guard": "inkeel",
+"gname": "먹물 고리 '초고'",
+"affix": [
+"volley"
+],
+"extra": [],
+"biome": 2
+},
+{
+"n": 22,
+"name": "반납되지 않은 방",
+"sub": "연체된 지 삼백 년",
+"layout": "ladder",
+"obj": "hunt",
+"mood": "deep",
+"guard": "pagewraith",
+"gname": "독촉장 '붉은 도장'",
+"affix": [
+"swift"
+],
+"extra": [],
+"biome": 2
+},
+{
+"n": 23,
+"name": "색인의 회랑",
+"sub": "네 이름도 여기 어딘가에 있다",
+"layout": "canyon",
+"obj": "seal",
+"mood": "cold",
+"guard": "inkeel",
+"gname": "각주 '작은 글씨'",
+"affix": [
+"summon"
+],
+"extra": [],
+"biome": 2
+},
+{
+"n": 24,
+"name": "산호 열람실",
+"sub": "산호가 책을 읽고 있다",
+"layout": "ring",
+"obj": "embers",
+"mood": "coral",
+"guard": "pagewraith",
+"gname": "펼침면 '좌우'",
+"affix": [
+"twin"
+],
+"extra": [],
+"biome": 2
+},
+{
+"n": 25,
+"name": "금서 보관소",
+"sub": "사슬은 책이 아니라 독자를 위한 것",
+"layout": "cross",
+"obj": "seal",
+"mood": "cold",
+"guard": "pagewraith",
+"gname": "금서 '읽지 마시오'",
+"affix": [
+"blink",
+"volley"
+],
+"extra": [
+"saltcrab"
+],
+"biome": 2
+},
+{
+"n": 26,
+"name": "잉크 폭포",
+"sub": "문장이 쏟아져 웅덩이가 된다",
+"layout": "spiral",
+"obj": "hunt",
+"mood": "deep",
+"guard": "inkeel",
+"gname": "폭포장어 '만연체'",
+"affix": [
+"giant",
+"volley"
+],
+"extra": [],
+"biome": 2
+},
+{
+"n": 27,
+"name": "속삭이는 지하실",
+"sub": "조용히 해 달라고 책들이 말한다",
+"layout": "zigzag",
+"obj": "hunt",
+"mood": "cold",
+"guard": "pagewraith",
+"gname": "사서보 '쉿'",
+"affix": [
+"summon"
+],
+"extra": [
+"minerghoul"
+],
+"biome": 2
+},
+{
+"n": 28,
+"name": "마지막 장이 없는 책",
+"sub": "결말을 찾는 자들이 여기 산다",
+"layout": "fork",
+"obj": "embers",
+"mood": "coral",
+"guard": "inkeel",
+"gname": "미완 '…그리고'",
+"affix": [
+"regen",
+"frenzy"
+],
+"extra": [],
+"biome": 2
+},
+{
+"n": 29,
+"name": "심해 대출대",
+"sub": "종을 한 번만 울리시오",
+"layout": "star",
+"obj": "defend",
+"mood": "deep",
+"guard": "pagewraith",
+"gname": "대출계 '세 권까지'",
+"affix": [
+"shield",
+"blink"
+],
+"extra": [],
+"biome": 2
+},
+{
+"n": 30,
+"name": "가라앉은 천장",
+"sub": "여덟 개의 팔로 모든 책을 안고",
+"layout": "arena",
+"obj": "boss",
+"mood": "deep",
+"guard": "archivist",
+"gname": "심해 사서",
+"affix": [],
+"extra": [],
+"biome": 2
+},
+{
+"n": 31,
+"name": "바람 없는 언덕",
+"sub": "바람을 기다리는 날개들",
+"layout": "line",
+"obj": "hunt",
+"mood": "dawn",
+"guard": "rustraptor",
+"gname": "녹깃 '새벽발'",
+"affix": [
+"swift"
+],
+"extra": [],
+"biome": 3
+},
+{
+"n": 32,
+"name": "태엽 풀밭",
+"sub": "풀잎 사이에서 째깍거리는 소리",
+"layout": "zigzag",
+"obj": "hunt",
+"mood": "noon",
+"guard": "gearbeetle",
+"gname": "큰태엽 '한 바퀴 반'",
+"affix": [
+"shield"
+],
+"extra": [],
+"biome": 3
+},
+{
+"n": 33,
+"name": "부러진 날개 풍차",
+"sub": "그래도 하루에 한 번은 돈다",
+"layout": "isles",
+"obj": "embers",
+"mood": "noon",
+"guard": "rustraptor",
+"gname": "바람흉내 '휘파람'",
+"affix": [
+"leaper"
+],
+"extra": [],
+"biome": 3
+},
+{
+"n": 34,
+"name": "기름 냄새 나는 들",
+"sub": "들꽃마다 녹이 피었다",
+"layout": "fork",
+"obj": "hunt",
+"mood": "dusk",
+"guard": "gearbeetle",
+"gname": "기름배 '윤활'",
+"affix": [
+"quake"
+],
+"extra": [],
+"biome": 3
+},
+{
+"n": 35,
+"name": "허수아비의 언덕",
+"sub": "누군가 허수아비에게 검을 쥐여 주었다",
+"layout": "cross",
+"obj": "seal",
+"mood": "dusk",
+"guard": "rustraptor",
+"gname": "쌍깃 '흉내와 메아리'",
+"affix": [
+"twin"
+],
+"extra": [
+"minerghoul"
+],
+"biome": 3
+},
+{
+"n": 36,
+"name": "먹구름 목장",
+"sub": "구름을 몰던 개들은 어디로 갔을까",
+"layout": "ring",
+"obj": "hunt",
+"mood": "storm",
+"guard": "gearbeetle",
+"gname": "천둥딱지 '우르릉'",
+"affix": [
+"storm"
+],
+"extra": [
+"mosshound"
+],
+"biome": 3
+},
+{
+"n": 37,
+"name": "톱니 다리",
+"sub": "건널 때마다 이가 하나씩 빠진다",
+"layout": "isles",
+"obj": "defend",
+"mood": "storm",
+"guard": "rustraptor",
+"gname": "톱니부리 '열두 이빨'",
+"affix": [
+"frenzy",
+"swift"
+],
+"extra": [],
+"biome": 3
+},
+{
+"n": 38,
+"name": "바람개비 묘지",
+"sub": "아이들의 이름이 적힌 바람개비들",
+"layout": "star",
+"obj": "embers",
+"mood": "dusk",
+"guard": "gearbeetle",
+"gname": "묘지기 '멈춘 태엽'",
+"affix": [
+"regen",
+"shield"
+],
+"extra": [],
+"biome": 3
+},
+{
+"n": 39,
+"name": "폭풍의 눈썹",
+"sub": "머리카락이 서기 시작한다",
+"layout": "canyon",
+"obj": "hunt",
+"mood": "storm",
+"guard": "rustraptor",
+"gname": "벼락깃 '마른하늘'",
+"affix": [
+"storm",
+"swift"
+],
+"extra": [],
+"biome": 3
+},
+{
+"n": 40,
+"name": "폭풍 둥지",
+"sub": "돛으로 지은 날개, 번개로 지은 알",
+"layout": "arena",
+"obj": "boss",
+"mood": "storm",
+"guard": "stormroc",
+"gname": "돛날개 폭풍매",
+"affix": [],
+"extra": [],
+"biome": 3
+},
+{
+"n": 41,
+"name": "포자 골목",
+"sub": "숨을 얕게 쉴 것",
+"layout": "line",
+"obj": "hunt",
+"mood": "dusk",
+"guard": "sporeling",
+"gname": "갓 '흥정꾼'",
+"affix": [
+"summon"
+],
+"extra": [],
+"biome": 4
+},
+{
+"n": 42,
+"name": "등불나방 거리",
+"sub": "빛을 사고파는 시장",
+"layout": "zigzag",
+"obj": "embers",
+"mood": "night",
+"guard": "moth",
+"gname": "은분 '가루장수'",
+"affix": [
+"volley"
+],
+"extra": [],
+"biome": 4
+},
+{
+"n": 43,
+"name": "우산버섯 광장",
+"sub": "비가 오지 않아도 모두 우산을 쓴다",
+"layout": "cross",
+"obj": "hunt",
+"mood": "dusk",
+"guard": "sporeling",
+"gname": "우산장수 '큰갓'",
+"affix": [
+"giant"
+],
+"extra": [],
+"biome": 4
+},
+{
+"n": 44,
+"name": "야광 저울",
+"sub": "무게를 달 수 없는 것만 거래한다",
+"layout": "fork",
+"obj": "seal",
+"mood": "night",
+"guard": "moth",
+"gname": "저울눈 '반 근'",
+"affix": [
+"swift",
+"volley"
+],
+"extra": [],
+"biome": 4
+},
+{
+"n": 45,
+"name": "말린 별 가게",
+"sub": "유리병 속에서 아직 깜박인다",
+"layout": "ring",
+"obj": "embers",
+"mood": "night",
+"guard": "sporeling",
+"gname": "점원 '하나 더'",
+"affix": [
+"twin"
+],
+"extra": [
+"pagewraith"
+],
+"biome": 4
+},
+{
+"n": 46,
+"name": "뿌리 밑 여관",
+"sub": "침대마다 뿌리가 이불을 덮고 있다",
+"layout": "ladder",
+"obj": "hunt",
+"mood": "mist",
+"guard": "moth",
+"gname": "투숙객 '잠꼬대'",
+"affix": [
+"blink"
+],
+"extra": [],
+"biome": 4
+},
+{
+"n": 47,
+"name": "가격표 없는 진열장",
+"sub": "값은 나중에 치르게 된다",
+"layout": "spiral",
+"obj": "hunt",
+"mood": "night",
+"guard": "sporeling",
+"gname": "외상값 '이자까지'",
+"affix": [
+"frenzy",
+"summon"
+],
+"extra": [
+"gearbeetle"
+],
+"biome": 4
+},
+{
+"n": 48,
+"name": "포자비 내리는 밤",
+"sub": "비는 위로 내린다",
+"layout": "star",
+"obj": "defend",
+"mood": "night",
+"guard": "moth",
+"gname": "밤비 '젖은 날개'",
+"affix": [
+"storm",
+"volley"
+],
+"extra": [],
+"biome": 4
+},
+{
+"n": 49,
+"name": "여왕의 정찰병들",
+"sub": "버섯이 고개를 돌린다",
+"layout": "canyon",
+"obj": "hunt",
+"mood": "dusk",
+"guard": "sporeling",
+"gname": "근위대장 '균모'",
+"affix": [
+"shield",
+"summon"
+],
+"extra": [],
+"biome": 4
+},
+{
+"n": 50,
+"name": "균사 궁정",
+"sub": "한 송이의 여왕, 천 갈래의 신하",
+"layout": "arena",
+"obj": "boss",
+"mood": "night",
+"guard": "mycelqueen",
+"gname": "균사 여왕",
+"affix": [],
+"extra": [],
+"biome": 4
+},
+{
+"n": 51,
+"name": "첫눈 종루",
+"sub": "종소리가 얼어서 떨어졌다",
+"layout": "line",
+"obj": "hunt",
+"mood": "snow",
+"guard": "frostknight",
+"gname": "서리깃발 '무언'",
+"affix": [
+"shield"
+],
+"extra": [],
+"biome": 5
+},
+{
+"n": 52,
+"name": "고드름 회랑",
+"sub": "고개를 들지 마시오",
+"layout": "zigzag",
+"obj": "hunt",
+"mood": "cold",
+"guard": "icespider",
+"gname": "처마 밑 '거꾸로'",
+"affix": [
+"leaper"
+],
+"extra": [],
+"biome": 5
+},
+{
+"n": 53,
+"name": "얼어붙은 행렬",
+"sub": "행진하던 모습 그대로",
+"layout": "canyon",
+"obj": "seal",
+"mood": "snow",
+"guard": "frostknight",
+"gname": "행렬의 끝 '깃대잡이'",
+"affix": [
+"summon"
+],
+"extra": [],
+"biome": 5
+},
+{
+"n": 54,
+"name": "은빛 거미줄",
+"sub": "얼음으로 짠 악보",
+"layout": "ring",
+"obj": "hunt",
+"mood": "glow",
+"guard": "icespider",
+"gname": "현악기 '여덟 줄'",
+"affix": [
+"volley"
+],
+"extra": [],
+"biome": 5
+},
+{
+"n": 55,
+"name": "금 간 종",
+"sub": "한 번 울리면 두 번 들린다",
+"layout": "cross",
+"obj": "defend",
+"mood": "snow",
+"guard": "frostknight",
+"gname": "쌍종 '댕과 뎅'",
+"affix": [
+"twin"
+],
+"extra": [],
+"biome": 5
+},
+{
+"n": 56,
+"name": "눈보라 계단",
+"sub": "올라온 만큼 내려가는 기분",
+"layout": "spiral",
+"obj": "hunt",
+"mood": "storm",
+"guard": "icespider",
+"gname": "흰 독 '설맹'",
+"affix": [
+"frost",
+"swift"
+],
+"extra": [
+"rustraptor"
+],
+"biome": 5
+},
+{
+"n": 57,
+"name": "수도사의 침묵",
+"sub": "말하면 입김이 글씨가 된다",
+"layout": "ladder",
+"obj": "embers",
+"mood": "cold",
+"guard": "frostknight",
+"gname": "묵언 '서약'",
+"affix": [
+"blink",
+"shield"
+],
+"extra": [
+"pagewraith"
+],
+"biome": 5
+},
+{
+"n": 58,
+"name": "얼음 아래의 불빛",
+"sub": "누가 아래에서 등불을 흔든다",
+"layout": "star",
+"obj": "embers",
+"mood": "glow",
+"guard": "icespider",
+"gname": "얼음등 '속불'",
+"affix": [
+"frost",
+"volley"
+],
+"extra": [],
+"biome": 5
+},
+{
+"n": 59,
+"name": "종지기의 계단",
+"sub": "발밑이 울린다",
+"layout": "fork",
+"obj": "hunt",
+"mood": "snow",
+"guard": "frostknight",
+"gname": "수문장 '삼백예순 계단'",
+"affix": [
+"quake",
+"frenzy"
+],
+"extra": [],
+"biome": 5
+},
+{
+"n": 60,
+"name": "영원한 자정",
+"sub": "열두 번째 종은 아직 울리지 않았다",
+"layout": "arena",
+"obj": "boss",
+"mood": "snow",
+"guard": "bellringer",
+"gname": "종치기 거인",
+"affix": [],
+"extra": [],
+"biome": 5
+},
+{
+"n": 61,
+"name": "식지 않은 문",
+"sub": "손잡이를 잡지 말 것",
+"layout": "line",
+"obj": "hunt",
+"mood": "ember",
+"guard": "slagbrute",
+"gname": "문고리 '달군 손'",
+"affix": [
+"fire"
+],
+"extra": [],
+"biome": 6
+},
+{
+"n": 62,
+"name": "쇳물 운하",
+"sub": "강이 흐르는 대로 길이 바뀐다",
+"layout": "isles",
+"obj": "hunt",
+"mood": "ember",
+"guard": "emberdrake",
+"gname": "운하지기 '불지느러미'",
+"affix": [
+"fire",
+"leaper"
+],
+"extra": [],
+"biome": 6
+},
+{
+"n": 63,
+"name": "망치 소리의 방",
+"sub": "대장장이는 없고 소리만 남았다",
+"layout": "cross",
+"obj": "seal",
+"mood": "dark",
+"guard": "slagbrute",
+"gname": "모루가슴 '쉰두 번째'",
+"affix": [
+"quake"
+],
+"extra": [],
+"biome": 6
+},
+{
+"n": 64,
+"name": "재의 눈",
+"sub": "따뜻한 눈이 내린다",
+"layout": "zigzag",
+"obj": "hunt",
+"mood": "ash",
+"guard": "emberdrake",
+"gname": "재비늘 '식은 숨'",
+"affix": [
+"blink",
+"fire"
+],
+"extra": [
+"frostknight"
+],
+"biome": 6
+},
+{
+"n": 65,
+"name": "풀무의 폐",
+"sub": "벽이 들이쉬고 내쉰다",
+"layout": "ring",
+"obj": "embers",
+"mood": "ember",
+"guard": "slagbrute",
+"gname": "쌍풀무 '들숨과 날숨'",
+"affix": [
+"twin",
+"fire"
+],
+"extra": [],
+"biome": 6
+},
+{
+"n": 66,
+"name": "주형의 회랑",
+"sub": "네 모습의 주형도 준비되어 있다",
+"layout": "ladder",
+"obj": "hunt",
+"mood": "dark",
+"guard": "emberdrake",
+"gname": "주형 '실패작'",
+"affix": [
+"giant",
+"regen"
+],
+"extra": [
+"gearbeetle"
+],
+"biome": 6
+},
+{
+"n": 67,
+"name": "용암 저수지",
+"sub": "이곳의 물고기는 빛난다",
+"layout": "star",
+"obj": "embers",
+"mood": "ember",
+"guard": "slagbrute",
+"gname": "저수지 '끓는 점'",
+"affix": [
+"fire",
+"quake"
+],
+"extra": [],
+"biome": 6
+},
+{
+"n": 68,
+"name": "달군 사슬 다리",
+"sub": "식을 때마다 비명을 지른다",
+"layout": "isles",
+"obj": "defend",
+"mood": "ash",
+"guard": "emberdrake",
+"gname": "사슬비늘 '고리'",
+"affix": [
+"frenzy",
+"volley"
+],
+"extra": [],
+"biome": 6
+},
+{
+"n": 69,
+"name": "용의 부스러기",
+"sub": "비늘 하나가 방패만 하다",
+"layout": "canyon",
+"obj": "hunt",
+"mood": "ember",
+"guard": "slagbrute",
+"gname": "비늘갑옷 '줍는 자'",
+"affix": [
+"shield",
+"fire",
+"frenzy"
+],
+"extra": [],
+"biome": 6
+},
+{
+"n": 70,
+"name": "용광로의 심장",
+"sub": "불은 처음부터 그의 것이었다",
+"layout": "arena",
+"obj": "boss",
+"mood": "ember",
+"guard": "forgedragon",
+"gname": "용광로 용",
+"affix": [],
+"extra": [],
+"biome": 6
+},
+{
+"n": 71,
+"name": "신기루 문턱",
+"sub": "발자국이 앞쪽으로 찍힌다",
+"layout": "line",
+"obj": "hunt",
+"mood": "noon",
+"guard": "glassscorpion",
+"gname": "신기루 '두 번째 꼬리'",
+"affix": [
+"blink"
+],
+"extra": [],
+"biome": 7
+},
+{
+"n": 72,
+"name": "거울 사구",
+"sub": "모래알마다 네가 비친다",
+"layout": "zigzag",
+"obj": "hunt",
+"mood": "noon",
+"guard": "mirrormask",
+"gname": "웃는 '맞은편'",
+"affix": [
+"swift",
+"blink"
+],
+"extra": [],
+"biome": 7
+},
+{
+"n": 73,
+"name": "유리비 유적",
+"sub": "비가 그친 자리에 창문이 남았다",
+"layout": "fork",
+"obj": "seal",
+"mood": "dusk",
+"guard": "glassscorpion",
+"gname": "유리독 '투명'",
+"affix": [
+"volley",
+"thorns"
+],
+"extra": [],
+"biome": 7
+},
+{
+"n": 74,
+"name": "얼굴 없는 석상",
+"sub": "마주 보면 네 얼굴을 빌려 간다",
+"layout": "cross",
+"obj": "hunt",
+"mood": "dusk",
+"guard": "mirrormask",
+"gname": "빌린 얼굴 '아무개'",
+"affix": [
+"twin",
+"blink"
+],
+"extra": [
+"slagbrute"
+],
+"biome": 7
+},
+{
+"n": 75,
+"name": "모래시계 협곡",
+"sub": "위쪽의 모래가 얼마 남지 않았다",
+"layout": "canyon",
+"obj": "defend",
+"mood": "noon",
+"guard": "glassscorpion",
+"gname": "모래시계 '삼 분'",
+"affix": [
+"frenzy",
+"quake"
+],
+"extra": [],
+"biome": 7
+},
+{
+"n": 76,
+"name": "정오가 멈춘 곳",
+"sub": "그림자가 사라진 지 오래",
+"layout": "star",
+"obj": "embers",
+"mood": "noon",
+"guard": "mirrormask",
+"gname": "한낮 '그림자 없는 자'",
+"affix": [
+"fire",
+"blink"
+],
+"extra": [],
+"biome": 7
+},
+{
+"n": 77,
+"name": "거꾸로 선 오아시스",
+"sub": "물은 하늘에 있다",
+"layout": "ring",
+"obj": "embers",
+"mood": "glow",
+"guard": "glassscorpion",
+"gname": "오아시스 '깊이 석 자'",
+"affix": [
+"regen",
+"volley"
+],
+"extra": [
+"inkeel"
+],
+"biome": 7
+},
+{
+"n": 78,
+"name": "반사의 미로",
+"sub": "왼쪽이 오른쪽이고 오른쪽은 너다",
+"layout": "ladder",
+"obj": "hunt",
+"mood": "dusk",
+"guard": "mirrormask",
+"gname": "미로 '막다른 길'",
+"affix": [
+"summon",
+"blink"
+],
+"extra": [],
+"biome": 7
+},
+{
+"n": 79,
+"name": "뱀이 벗어 둔 허물",
+"sub": "이 협곡 전체가 허물이다",
+"layout": "spiral",
+"obj": "hunt",
+"mood": "night",
+"guard": "glassscorpion",
+"gname": "허물지기 '속 빈 것'",
+"affix": [
+"shield",
+"giant",
+"thorns"
+],
+"extra": [],
+"biome": 7
+},
+{
+"n": 80,
+"name": "유리비늘 사구",
+"sub": "모래 밑에서 거울이 움직인다",
+"layout": "arena",
+"obj": "boss",
+"mood": "dusk",
+"guard": "sandserpent",
+"gname": "유리비늘 대사",
+"affix": [],
+"extra": [],
+"biome": 7
+},
+{
+"n": 81,
+"name": "막이 오르는 층",
+"sub": "객석은 언제나 만석이다",
+"layout": "line",
+"obj": "hunt",
+"mood": "stage",
+"guard": "marionette",
+"gname": "개막 '첫 줄'",
+"affix": [
+"swift"
+],
+"extra": [],
+"biome": 8
+},
+{
+"n": 82,
+"name": "꼭두각시 분장실",
+"sub": "누가 네 화장을 고쳐 주었다",
+"layout": "ladder",
+"obj": "hunt",
+"mood": "stage",
+"guard": "curtainbeast",
+"gname": "분장사 '덧칠'",
+"affix": [
+"giant",
+"regen"
+],
+"extra": [],
+"biome": 8
+},
+{
+"n": 83,
+"name": "끊어진 실의 복도",
+"sub": "실이 없어도 춤은 끝나지 않는다",
+"layout": "zigzag",
+"obj": "seal",
+"mood": "dark",
+"guard": "marionette",
+"gname": "끊긴 실 '혼자 추는 자'",
+"affix": [
+"frenzy",
+"leaper"
+],
+"extra": [],
+"biome": 8
+},
+{
+"n": 84,
+"name": "텅 빈 객석의 박수",
+"sub": "박수 소리가 점점 가까워진다",
+"layout": "cross",
+"obj": "hunt",
+"mood": "stage",
+"guard": "curtainbeast",
+"gname": "박수부대 '앙코르'",
+"affix": [
+"summon",
+"quake"
+],
+"extra": [
+"sporeling"
+],
+"biome": 8
+},
+{
+"n": 85,
+"name": "그림자 대기실",
+"sub": "네 그림자가 먼저 입장했다",
+"layout": "ring",
+"obj": "embers",
+"mood": "dark",
+"guard": "marionette",
+"gname": "쌍둥이 배역 '갑과 을'",
+"affix": [
+"twin",
+"blink"
+],
+"extra": [],
+"biome": 8
+},
+{
+"n": 86,
+"name": "무대 아래",
+"sub": "함정 문은 늘 웃으며 열린다",
+"layout": "star",
+"obj": "embers",
+"mood": "dark",
+"guard": "curtainbeast",
+"gname": "함정문 '발밑'",
+"affix": [
+"quake",
+"regen"
+],
+"extra": [
+"mirrormask"
+],
+"biome": 8
+},
+{
+"n": 87,
+"name": "세 번째 종이 울리면",
+"sub": "늦은 관객은 돌아갈 수 없다",
+"layout": "spiral",
+"obj": "defend",
+"mood": "stage",
+"guard": "marionette",
+"gname": "시계태엽 '제시간'",
+"affix": [
+"swift",
+"storm",
+"frenzy"
+],
+"extra": [
+"gearbeetle"
+],
+"biome": 8
+},
+{
+"n": 88,
+"name": "대본에 없는 장면",
+"sub": "다음 줄이 비어 있다",
+"layout": "fork",
+"obj": "hunt",
+"mood": "night",
+"guard": "curtainbeast",
+"gname": "삭제된 장면 '암전'",
+"affix": [
+"blink",
+"shield",
+"volley"
+],
+"extra": [],
+"biome": 8
+},
+{
+"n": 89,
+"name": "리허설의 밤",
+"sub": "내일도 오늘과 같은 공연",
+"layout": "canyon",
+"obj": "hunt",
+"mood": "stage",
+"guard": "marionette",
+"gname": "수석 무용수 '백 번째 죽음'",
+"affix": [
+"frenzy",
+"twin"
+],
+"extra": [],
+"biome": 8
+},
+{
+"n": 90,
+"name": "암전 오페라",
+"sub": "지휘봉이 내려오면 빛이 꺼진다",
+"layout": "arena",
+"obj": "boss",
+"mood": "stage",
+"guard": "maestro",
+"gname": "그림자 지휘자",
+"affix": [],
+"extra": [],
+"biome": 8
+},
+{
+"n": 91,
+"name": "별의 난간",
+"sub": "발아래에 하늘이 있다",
+"layout": "line",
+"obj": "hunt",
+"mood": "star",
+"guard": "starseraph",
+"gname": "난간지기 '첫 별'",
+"affix": [
+"volley"
+],
+"extra": [],
+"biome": 9
+},
+{
+"n": 92,
+"name": "부서진 성운교",
+"sub": "다리는 빛이 건너던 길이었다",
+"layout": "isles",
+"obj": "hunt",
+"mood": "star",
+"guard": "voidstag",
+"gname": "성운뿔 '먼지길'",
+"affix": [
+"leaper",
+"blink"
+],
+"extra": [],
+"biome": 9
+},
+{
+"n": 93,
+"name": "공허 사슴의 숲",
+"sub": "나무 대신 뿔이 자란다",
+"layout": "cross",
+"obj": "seal",
+"mood": "nebula",
+"guard": "voidstag",
+"gname": "겨울뿔 '빈 숲'",
+"affix": [
+"twin",
+"frost"
+],
+"extra": [
+"frostknight"
+],
+"biome": 9
+},
+{
+"n": 94,
+"name": "이름을 잃은 별자리",
+"sub": "선을 다시 이어 주시오",
+"layout": "star",
+"obj": "embers",
+"mood": "star",
+"guard": "starseraph",
+"gname": "잃은 별 '북쪽'",
+"affix": [
+"storm",
+"volley",
+"shield"
+],
+"extra": [],
+"biome": 9
+},
+{
+"n": 95,
+"name": "식어 가는 태양의 방",
+"sub": "아직 손을 녹일 수는 있다",
+"layout": "ring",
+"obj": "defend",
+"mood": "dusk",
+"guard": "slagbrute",
+"gname": "식은 해 '저녁'",
+"affix": [
+"fire",
+"giant",
+"quake"
+],
+"extra": [
+"slagbrute",
+"emberdrake"
+],
+"biome": 9
+},
+{
+"n": 96,
+"name": "천 개의 꺼진 등",
+"sub": "모두 같은 손이 껐다",
+"layout": "ladder",
+"obj": "embers",
+"mood": "nebula",
+"guard": "starseraph",
+"gname": "등지기 '구백아흔아홉'",
+"affix": [
+"summon",
+"frenzy",
+"volley"
+],
+"extra": [
+"marionette"
+],
+"biome": 9
+},
+{
+"n": 97,
+"name": "중력의 뜰",
+"sub": "떨어지는 방향을 고르시오",
+"layout": "isles",
+"obj": "hunt",
+"mood": "star",
+"guard": "voidstag",
+"gname": "무게 '아래로'",
+"affix": [
+"quake",
+"leaper",
+"swift"
+],
+"extra": [
+"curtainbeast"
+],
+"biome": 9
+},
+{
+"n": 98,
+"name": "되감기는 계단",
+"sub": "이 층은 전에 지나온 적이 있다",
+"layout": "spiral",
+"obj": "hunt",
+"mood": "nebula",
+"guard": "mosshound",
+"gname": "돌아온 '모로'",
+"affix": [
+"giant",
+"frenzy",
+"storm",
+"twin"
+],
+"extra": [
+"mosshound",
+"saltcrab",
+"rustraptor"
+],
+"biome": 9
+},
+{
+"n": 99,
+"name": "마지막 점등사의 방",
+"sub": "네 등불과 똑같은 등불이 놓여 있다",
+"layout": "canyon",
+"obj": "defend",
+"mood": "star",
+"guard": "starseraph",
+"gname": "그림자 등불 '너보다 먼저 온 자'",
+"affix": [
+"shield",
+"blink",
+"storm",
+"frenzy"
+],
+"extra": [
+"marionette",
+"voidstag"
+],
+"biome": 9
+},
+{
+"n": 100,
+"name": "백 번째 등불",
+"sub": "처음 켠 자가, 처음으로 껐다",
+"layout": "arena",
+"obj": "boss",
+"mood": "last",
+"guard": "firstkeeper",
+"gname": "첫 번째 점등사",
+"affix": [],
+"extra": [],
+"biome": 9
+}
+],
+"biomes": [
+{
+"key": "b1",
+"glow": "#ffd080",
+"name": "이끼 온실",
+"en": "The Moss Conservatory",
+"mons": [
+"mosshound",
+"thornling"
+],
+"sky": "b1",
+"ground": "forrest_ground_01",
+"path": "mossy_cobblestone",
+"wall": "mossy_rock",
+"tint": [
+"#98a088",
+"#9c9e94",
+"#8c9484"
+],
+"sun": "#ffe2b0",
+"sune": 1.35,
+"amb": "#8fb0a0",
+"fog": "#9db8a4",
+"fogd": 0.01,
+"style": "cliff",
+"liquid": "",
+"grass": 9000,
+"grasscol": [
+"#5f8a3a",
+"#9ab85a"
+],
+"part": "pollen"
+},
+{
+"key": "b2",
+"glow": "#70c8ff",
+"name": "소금 갱도",
+"en": "The Salt Mines",
+"mons": [
+"saltcrab",
+"minerghoul"
+],
+"sky": "b2",
+"ground": "rock_ground_02",
+"path": "gray_rocks",
+"wall": "rock_face_03",
+"tint": [
+"#a8b0b8",
+"#98a0ac",
+"#8c98a8"
+],
+"sun": "#b8dcff",
+"sune": 0.75,
+"amb": "#6888a8",
+"fog": "#5a7890",
+"fogd": 0.022,
+"style": "cave",
+"liquid": "",
+"grass": 0,
+"grasscol": [
+"#ffffff",
+"#ffffff"
+],
+"part": "dust"
+},
+{
+"key": "b3",
+"glow": "#50e0f0",
+"name": "잠긴 서고",
+"en": "The Drowned Archive",
+"mons": [
+"inkeel",
+"pagewraith"
+],
+"sky": "b3",
+"ground": "monastery_stone_floor",
+"path": "marble_mosaic_tiles",
+"wall": "castle_brick_07",
+"tint": [
+"#8898a0",
+"#a0a8a0",
+"#7c8c98"
+],
+"sun": "#a8d8e0",
+"sune": 0.85,
+"amb": "#508098",
+"fog": "#2c5468",
+"fogd": 0.024,
+"style": "built",
+"liquid": "water",
+"grass": 0,
+"grasscol": [
+"#ffffff",
+"#ffffff"
+],
+"part": "bubble"
+},
+{
+"key": "b4",
+"glow": "#ffc070",
+"name": "녹슨 풍차 들판",
+"en": "The Rusted Mills",
+"mons": [
+"rustraptor",
+"gearbeetle"
+],
+"sky": "b4",
+"ground": "aerial_grass_rock",
+"path": "stone_pathway",
+"wall": "rock_face",
+"tint": [
+"#9c9a80",
+"#a49c8c",
+"#9c9080"
+],
+"sun": "#ffd090",
+"sune": 1.55,
+"amb": "#a8a8b8",
+"fog": "#b8a48c",
+"fogd": 0.006,
+"style": "drop",
+"liquid": "cloud",
+"grass": 11000,
+"grasscol": [
+"#a89848",
+"#d8c070"
+],
+"part": "seed"
+},
+{
+"key": "b5",
+"glow": "#50c8ff",
+"name": "야광버섯 시장",
+"en": "The Glowcap Bazaar",
+"mons": [
+"sporeling",
+"moth"
+],
+"sky": "b5",
+"ground": "mud_forest",
+"path": "forest_leaves_03",
+"wall": "rock_pitted_mossy",
+"tint": [
+"#70687c",
+"#6c5c6c",
+"#6c6480"
+],
+"sun": "#b898e8",
+"sune": 0.75,
+"amb": "#6c58a0",
+"fog": "#4c3c70",
+"fogd": 0.02,
+"style": "mound",
+"liquid": "glow",
+"grass": 6000,
+"grasscol": [
+"#3a5a78",
+"#7a68b8"
+],
+"part": "spore"
+},
+{
+"key": "b6",
+"glow": "#90d0ff",
+"name": "서리 종루",
+"en": "The Frost Belfry",
+"mons": [
+"frostknight",
+"icespider"
+],
+"sky": "b6",
+"ground": "snow_02",
+"path": "cobblestone_floor_08",
+"wall": "castle_brick_02_white",
+"tint": [
+"#c8d0dc",
+"#a4acb8",
+"#98a4b4"
+],
+"sun": "#fff0e0",
+"sune": 1.35,
+"amb": "#88a4c8",
+"fog": "#a4b8d0",
+"fogd": 0.015,
+"style": "cliff",
+"liquid": "",
+"grass": 0,
+"grasscol": [
+"#ffffff",
+"#ffffff"
+],
+"part": "snow"
+},
+{
+"key": "b7",
+"glow": "#ff7020",
+"name": "잿불 주물소",
+"en": "The Ember Foundry",
+"mons": [
+"slagbrute",
+"emberdrake"
+],
+"sky": "b7",
+"ground": "burned_ground_01",
+"path": "metal_plate",
+"wall": "rock_wall_10",
+"tint": [
+"#68625f",
+"#6c6866",
+"#605a5a"
+],
+"sun": "#ffc0a0",
+"sune": 0.95,
+"amb": "#8c7888",
+"fog": "#40221e",
+"fogd": 0.015,
+"style": "moat",
+"liquid": "lava",
+"grass": 0,
+"grasscol": [
+"#ffffff",
+"#ffffff"
+],
+"part": "ember"
+},
+{
+"key": "b8",
+"glow": "#ffe0a0",
+"name": "거울 사막",
+"en": "The Mirror Desert",
+"mons": [
+"glassscorpion",
+"mirrormask"
+],
+"sky": "b8",
+"ground": "sand_02",
+"path": "red_sandstone_pavement",
+"wall": "cliff_side",
+"tint": [
+"#a49480",
+"#9c8878",
+"#a08878"
+],
+"sun": "#ffe6c0",
+"sune": 1.55,
+"amb": "#8890b0",
+"fog": "#c8a888",
+"fogd": 0.008,
+"style": "canyon",
+"liquid": "",
+"grass": 1500,
+"grasscol": [
+"#a89060",
+"#c8b078"
+],
+"part": "sand"
+},
+{
+"key": "b9",
+"glow": "#ffb060",
+"name": "그림자 극장",
+"en": "The Umbral Theatre",
+"mons": [
+"marionette",
+"curtainbeast"
+],
+"sky": "b9",
+"ground": "dark_wooden_planks",
+"path": "velour_velvet",
+"wall": "dark_paneled_wood",
+"tint": [
+"#8c7a70",
+"#a03c48",
+"#847068"
+],
+"sun": "#ffd8b0",
+"sune": 1.15,
+"amb": "#a08098",
+"fog": "#281824",
+"fogd": 0.02,
+"style": "built",
+"liquid": "",
+"grass": 0,
+"grasscol": [
+"#ffffff",
+"#ffffff"
+],
+"part": "mote"
+},
+{
+"key": "b10",
+"glow": "#90a8ff",
+"name": "별바다 정상",
+"en": "The Starless Crown",
+"mons": [
+"starseraph",
+"voidstag"
+],
+"sky": "b10",
+"ground": "marble_01",
+"path": "patterned_slate_tiles",
+"wall": "marble_cliff_03",
+"tint": [
+"#747a94",
+"#5a6078",
+"#6c7290"
+],
+"sun": "#d0d8ff",
+"sune": 1.0,
+"amb": "#586098",
+"fog": "#20244c",
+"fogd": 0.01,
+"style": "isle",
+"liquid": "",
+"grass": 0,
+"grasscol": [
+"#ffffff",
+"#ffffff"
+],
+"part": "star"
+}
+],
+"moods": {
+"dawn": [
+"#ffd8b8",
+0.95,
+0.95,
+1.1,
+1.0,
+60,
+24
+],
+"noon": [
+"#ffffff",
+1.15,
+1.05,
+0.8,
+1.0,
+30,
+56
+],
+"dusk": [
+"#ffb890",
+0.95,
+0.9,
+1.0,
+1.0,
+-50,
+22
+],
+"night": [
+"#a8b8f0",
+0.75,
+0.8,
+1.1,
+0.95,
+120,
+40
+],
+"mist": [
+"#e8f0f0",
+0.75,
+1.1,
+2.0,
+1.0,
+20,
+48
+],
+"storm": [
+"#c8d4e4",
+0.75,
+0.9,
+1.7,
+0.95,
+80,
+50
+],
+"dim": [
+"#ffffff",
+0.9,
+0.9,
+1.0,
+1.0,
+40,
+60
+],
+"dark": [
+"#c8d0f0",
+0.65,
+0.72,
+1.25,
+0.95,
+10,
+62
+],
+"glow": [
+"#c8f0ff",
+1.05,
+1.15,
+0.85,
+1.05,
+-30,
+55
+],
+"deep": [
+"#b8e8ff",
+0.9,
+0.95,
+1.15,
+1.0,
+25,
+64
+],
+"cold": [
+"#d0dcff",
+0.85,
+0.95,
+1.0,
+1.0,
+-65,
+46
+],
+"coral": [
+"#ffd8d8",
+1.05,
+1.05,
+0.85,
+1.0,
+45,
+52
+],
+"snow": [
+"#ffffff",
+0.95,
+1.05,
+1.5,
+1.0,
+35,
+38
+],
+"ember": [
+"#ffd0a0",
+1.0,
+1.0,
+1.0,
+1.0,
+20,
+48
+],
+"ash": [
+"#d8d0d0",
+0.8,
+1.0,
+1.6,
+0.95,
+70,
+44
+],
+"stage": [
+"#ffe8c8",
+1.1,
+0.95,
+0.9,
+1.0,
+0,
+58
+],
+"star": [
+"#ffffff",
+1.0,
+1.0,
+1.0,
+1.0,
+40,
+48
+],
+"nebula": [
+"#f0c8ff",
+0.9,
+1.15,
+1.2,
+1.0,
+-40,
+42
+],
+"last": [
+"#ffd8a0",
+1.1,
+0.8,
+1.3,
+1.0,
+0,
+26
+]
+}
+}

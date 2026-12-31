@@ -41,9 +41,22 @@ static func mesh(path: String) -> Mesh:
 	for i in me.get_surface_count(): me.surface_set_material(i, by_name(me.surface_get_name(i), .5 if path.contains("g_fern") else 0.0))
 	cache[k] = me; return me
 static func prop(n: String) -> Mesh: return mesh("res://assets/props/%s.glb" % n)
-static func monster(n: String) -> ShaderMaterial:
+static func gear(n: String) -> ShaderMaterial: return monster(n, "gear")
+static func monster(n: String, dir := "monsters") -> ShaderMaterial:
 	var m := ShaderMaterial.new(); m.shader = load("res://shaders/monster.gdshader")
 	for k in [["t_albedo", "_a"], ["t_normal", "_n"], ["t_orm", "_r"], ["t_emis", "_e"]]:
-		var p: String = "res://assets/monsters/%s%s.webp" % [n, k[1]]
+		var p: String = "res://assets/%s/%s%s.webp" % [dir, n, k[1]]
 		if ResourceLoader.exists(p): m.set_shader_parameter(k[0], load(p))
 	return m
+static var _bl: Array
+static func blade(i: int) -> ShaderMaterial:
+	if _bl.is_empty(): _bl = JSON.parse_string(FileAccess.get_file_as_string("res://assets/data/blades.json"))
+	var b: Dictionary = _bl[i - 1]; var m := ShaderMaterial.new(); m.shader = load("res://shaders/blade.gdshader")
+	for k in ["steel", "core", "edge"]: m.set_shader_parameter(k, Color.html(b[k]))
+	m.set_shader_parameter("core_e", b.core_e); m.set_shader_parameter("pat", int(b.pat)); return m
+## A sword as a node: baked hilt + procedural blade. Returns the MeshInstance3D.
+static func sword(i: int) -> MeshInstance3D:
+	var n := "sword%02d" % i; var s: Node = (load("res://assets/gear/%s.glb" % n) as PackedScene).instantiate(); var src: MeshInstance3D = s if s is MeshInstance3D else s.find_children("*", "MeshInstance3D", true, false)[0]
+	var mi := MeshInstance3D.new(); mi.mesh = src.mesh; s.free()
+	for k in mi.mesh.get_surface_count(): mi.set_surface_override_material(k, blade(i) if (mi.mesh as ArrayMesh).surface_get_name(k) == "blade" else gear(n))
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; return mi
