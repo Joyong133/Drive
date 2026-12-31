@@ -15,22 +15,17 @@ func setup(s: Surface) -> void:
 func _design(r: RandomNumberGenerator, i: int) -> Dictionary:
 	var plan: String = ["strider", "hopper", "floater", "flyer", "crawler"][(i * 2 + r.randi() % 2) % 5]; var earth := sf.body.tex == "earth"; var c := Color.from_hsv(r.randf(), r.randf_range(.3, .75), r.randf_range(.45, .9)); var c2 := Color.from_hsv(fposmod(c.h + r.randf_range(.3, .6), 1), .6, .95)
 	if earth: c = [Color(.6, .42, .25), Color(.85, .82, .78), Color(.4, .38, .36)][i]; c2 = Color(.95, .9, .8); plan = ["strider", "flyer", "hopper"][i]
-	var gl := Color(c2.r, c2.g, c2.b, .3) if not earth else c2; var k := {"plan": plan, "size": r.randf_range(.5, 1.9) if not earth else [1.0, .4, .35][i], "speed": r.randf_range(1.2, 3.5), "name": Gen.syll(r) + {"strider": " 사슴", "hopper": " 토끼", "floater": " 해파리", "flyer": " 가오리", "crawler": " 딱정벌레"}[plan], "n": r.randi_range(2, 6), "key": "%s-%d" % [sf.body.name, i]}
+	var k := {"plan": plan, "size": r.randf_range(.5, 1.9) if not earth else [1.0, .4, .42][i], "speed": r.randf_range(1.2, 3.5), "name": Gen.syll(r) + {"strider": " 사슴", "hopper": " 토끼", "floater": " 해파리", "flyer": " 가오리", "crawler": " 딱정벌레"}[plan], "n": r.randi_range(2, 6), "key": "%s-%d" % [sf.body.name, i]}
 	if earth: k.name = ["사슴", "갈매기", "토끼"][i]
-	var b := MB.new(); var l := MB.new(); k["legs"] = 0
-	match plan:
-		"strider": b.rock(Vector3(0, 0, 0), Vector3(.34, .36, .75), r.randi(), c, 6, .18); b.path([Vector3(0, .15, -.6), Vector3(0, .6, -.95), Vector3(0, 1.0, -1.1)], .11, 6, c); b.sphere(Vector3(0, 1.08, -1.28), Vector3(.14, .15, .26), c, 6); for s in [-1, 1]: b.sphere(Vector3(s * .12, 1.13, -1.32), Vector3.ONE * .045, Color(.03, .03, .03), 4); b.path([Vector3(s * .07, 1.2, -1.15), Vector3(s * .28, 1.5, -1.1), Vector3(s * .22, 1.85, -1.2)], .025, 4, gl)
-		"hopper": b.rock(Vector3.ZERO, Vector3(.36, .38, .5), r.randi(), c, 6, .15); b.sphere(Vector3(0, .32, -.45), Vector3(.24, .24, .26), c.lightened(.1), 6); for s in [-1, 1]: b.sphere(Vector3(s * .12, .4, -.64), Vector3.ONE * .06, Color(.03, .03, .03), 4); b.cone(Vector3(s * .1, .5, -.4), Vector3(s * .16, .98, -.28), .06, .015, 5, gl); 
-		"floater": b.sphere(Vector3.ZERO, Vector3(.7, .55, .7), Color(c.r, c.g, c.b, .45), 7, 0, .55); b.sphere(Vector3(0, .02, 0), Vector3.ONE * .24, gl, 5)
-		"flyer": b.sphere(Vector3.ZERO, Vector3(.16, .13, .5), c, 6); b.path([Vector3(0, 0, .45), Vector3(0, .02, 1.1)], .03, 4, c2)
-		"crawler": b.sphere(Vector3.ZERO, Vector3(.45, .3, .62), c, 7, 0, .6); b.sphere(Vector3(0, .02, -.62), Vector3(.2, .16, .18), c.darkened(.3), 5); for i2 in 5: b.sphere(Vector3(0, .3 - absf(i2 - 2) * .04, -.35 + i2 * .18), Vector3.ONE * .07, gl, 4)
-	match plan:
-		"strider": l.path([Vector3.ZERO, Vector3(0, -.5, .08), Vector3(0, -1.0, 0)], .055, 5, c.darkened(.2)); k.legs = 4; k["h"] = 1.0
-		"hopper": l.path([Vector3.ZERO, Vector3(0, -.12, .18), Vector3(0, -.34, -.05)], .06, 5, c.darkened(.15)); k.legs = 4; k["h"] = .36
-		"floater": l.path([Vector3.ZERO, Vector3(.04, -.6, 0), Vector3(-.03, -1.2, 0), Vector3(.02, -1.9, 0)], .02, 4, gl); k.legs = 8; k["h"] = 3.0
-		"flyer": l.tri(Vector3(0, 0, -.35), Vector3(1.3, .05, .1), Vector3(0, 0, .35), c); l.tri(Vector3(0, 0, -.35), Vector3(0, 0, .35), Vector3(1.3, .05, .1), c2); k.legs = 2; k["h"] = 14.0
-		"crawler": l.path([Vector3.ZERO, Vector3(.25, .1, 0), Vector3(.42, -.25, 0)], .035, 4, c.darkened(.4)); k.legs = 6; k["h"] = .25
-	k["body"] = b.build(); k["leg"] = l.build(); return k
+	var ms: String = {"strider": "strider2" if r.randf() < .4 else "strider"}.get(plan, plan); if earth: ms = ["deer", "gull", "rabbit"][i]
+	k["h"] = {"strider": 1.0, "hopper": .36, "floater": 3.0, "flyer": 14.0, "crawler": .25}[plan]; k["mesh"] = load("res://assets/mesh/fa_%s.res" % ms); k["foot"] = {"strider": .62, "hopper": .42, "floater": .7, "flyer": 1.0, "crawler": .6}[plan]
+	var m := U.shader_mat("res://shaders/jelly.gdshader" if plan == "floater" else "res://shaders/creature.gdshader"); k["mat"] = m; var P := {"c_back": c, "c_glow": Color.from_hsv(c2.h, .65, 1.0)}
+	if plan != "floater":
+		P.merge({"detail": sf._detail, "c_belly": Color.from_hsv(c.h, c.s * .45, minf(c.v * 1.25, .95)), "c_mark": c2.darkened(.25), "mark": r.randf_range(.5, 1), "hop": 1.0 if plan == "hopper" else 0.0, "flap": .55 if plan == "flyer" else 0.0})
+		if earth: P.merge({"c_back": [Color(.42, .27, .15), Color(.62, .65, .70), Color(.46, .37, .28)][i], "c_belly": [Color(.72, .60, .46), Color(.93, .93, .92), Color(.80, .74, .66)][i], "c_mark": [Color(.80, .70, .55), Color(.06, .06, .07), Color(.36, .29, .22)][i], "mark": [.45, 1.0, .5][i], "c_horn": [Color(.36, .29, .21), Color(.92, .62, .12), Color(.3, .2, .16)][i], "fur": [1.0, .3, 1.0][i], "flap": .42 if i == 1 else 0.0}, true)
+		var V: Array = {"strider": [Vector4(.05, -.34, -.58, -.30), Vector4(.05, .36, -.58, .52), Vector2(.16, -.42)], "strider2": [Vector4(0, -.40, -.60, -.40), Vector4(0, .42, -.60, .44), Vector2(.14, -.58)], "deer": [Vector4(.02, -.40, -.60, -.43), Vector4(.05, .42, -.60, .55), Vector2(.12, -.52)], "hopper": [Vector4(.02, -.26, -.17, -.29), Vector4(.02, .20, -.17, .16), Vector2(.14, -.30)], "rabbit": [Vector4(.02, -.26, -.17, -.29), Vector4(.02, .20, -.17, .16), Vector2(.14, -.30)]}.get(ms, []); if V: P.merge({"pf": V[0], "pb": V[1], "pn": V[2]}); k["graze"] = {"deer": -1.45, "strider": -1.0, "strider2": -.25}.get(ms, -.3)
+	for q in P: m.set_shader_parameter(q, P[q])
+	return k
 
 func shift(d: Vector3) -> void: for h in herd: h.node.position += d
 
@@ -38,17 +33,8 @@ func _spawn(px: float, pz: float) -> void:
 	var k: Dictionary = kinds[randi() % kinds.size()]; var a := randf() * TAU; var d := randf_range(28, 75)
 	for i in k.n:
 		var x := px + cos(a) * d + randfn(0, 5); var z := pz + sin(a) * d + randfn(0, 5); var h := sf.ground(x, z); if h < sf.sea + .3 and k.plan != "flyer" and k.plan != "floater": continue
-		var n := Node3D.new(); add_child(n); U.inst(n, k.body, Structs.mat()); var legs := []
-		for j in k.legs:
-			var p := Vector3.ZERO; var ry := 0.0; var sx: float = -1 if j % 2 else 1
-			match k.plan:
-				"strider": p = Vector3(sx * .2, -.05, -.45 if j < 2 else .5)
-				"hopper": p = Vector3(sx * .2, -.02, -.25 if j < 2 else .25)
-				"floater": p = Vector3(cos(TAU * j / 8) * .4, 0, sin(TAU * j / 8) * .4)
-				"flyer": ry = 0.0 if j == 0 else PI
-				"crawler": p = Vector3(sx * .3, -.02, -.35 + .35 * (j / 2)); ry = 0.0 if sx > 0 else PI
-			var lg := U.inst(n, k.leg, Structs.mat(), p); lg.rotation.y = ry; legs.append(lg)
-		var s: float = k.size * randf_range(.75, 1.2); n.scale = Vector3.ONE * s; n.position = Vector3(x - sf.ox, h, z - sf.oz); herd.append({"k": k, "node": n, "legs": legs, "s": s, "yaw": randf() * TAU, "ty": randf() * TAU, "ph": randf() * 9.0, "sp": 0.0, "tsp": 1.0, "next": 0.0, "y": h})
+		var n := Node3D.new(); add_child(n); var mt: ShaderMaterial = k.mat.duplicate(); var mi := U.inst(n, k.mesh, mt); mi.extra_cull_margin = 1.0; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var s: float = k.size * randf_range(.75, 1.2); n.scale = Vector3.ONE * s; n.position = Vector3(x - sf.ox, h, z - sf.oz); herd.append({"k": k, "node": n, "mat": mt, "nod": 0.0, "turn": 0.0, "s": s, "yaw": randf() * TAU, "ty": randf() * TAU, "ph": randf() * 9.0, "sp": 0.0, "tsp": 1.0, "next": 0.0, "y": h})
 
 func tick(dt: float, px: float, pz: float, alt: float) -> void:
 	if kinds.is_empty(): return
@@ -72,10 +58,6 @@ func tick(dt: float, px: float, pz: float, alt: float) -> void:
 			"flyer": y = h.y + 14 + sin(ph * .2) * 4; n.position += f * 4.0 * dt
 			"strider": y += sin(ph * 2) * .03; pitch = sin(ph) * .02
 		n.position.y = y; n.rotation = Vector3(pitch, h.yaw, 0)
-		for j in h.legs.size():
-			var l: MeshInstance3D = h.legs[j]; var w := clampf(h.sp, 0, 1.2)
-			match k.plan:
-				"strider", "hopper": l.rotation.x = sin(ph * 2 + (PI if (j == 1 or j == 2) else 0.0)) * .5 * w
-				"floater": l.rotation = Vector3(sin(ph + j) * .16, 0, cos(ph * .8 + j) * .16)
-				"flyer": l.rotation.z = sin(ph * 2.4) * .55 * (1 if j == 0 else -1) * (1 if j == 0 else -1)
-				"crawler": l.rotation.z = sin(ph * 4 + j * 2.1) * .2 * w; l.rotation.y = (0.0 if j % 2 == 0 else PI) + cos(ph * 4 + j * 2.1) * .25 * w
+		var mt: ShaderMaterial = h.mat; var idle: bool = h.sp < .25 and k.plan in ["strider", "hopper"]; var toy := wrapf(atan2(-dx, -dz) - h.yaw, -PI, PI); var see: bool = d < 16 # 가까우면 이쪽을 본다
+		h.nod = U.damp(h.nod, (k.get("graze", 0.0) if idle and not see and sin(ph * .35) > -.2 else sin(ph * 2.0) * .05 * clampf(h.sp, 0, 1)), 1.6, dt); h.turn = U.damp(h.turn, clampf(toy, -.9, .9) if see and absf(toy) < 2.0 else sin(ph * .23) * .25, 2.2, dt)
+		mt.set_shader_parameter("ph", ph); if k.plan != "floater": mt.set_shader_parameter("gait", clampf(h.sp * .75, 0, 1.15)); mt.set_shader_parameter("nod", h.nod); mt.set_shader_parameter("turn", -h.turn)

@@ -24,13 +24,13 @@ void fragment(){
 			if(a.y>a.x&&a.y>a.z){ u=v_p.xz; gx=dx.xz; gy=dy.xz; T=vec3(1.0,0.0,0.0); B=vec3(0.0,0.0,-1.0); }
 			else if(a.x>a.z){ u=v_p.zy; gx=dx.zy; gy=dy.zy; T=vec3(0.0,0.0,1.0); B=vec3(0.0,1.0,0.0); }
 			else { u=v_p.xy; gx=dx.xy; gy=dy.xy; T=vec3(1.0,0.0,0.0); B=vec3(0.0,1.0,0.0); }
-			vec4 t=textureGrad(hull,vec3(u*k*vec2(1.0,-1.0),L>7.5?0.0:L),gx*k*vec2(1.0,-1.0),gy*k*vec2(1.0,-1.0)); vec2 m=(t.xy*2.0-1.0)*(L==5.0?0.22:1.0); n=normalize(n+T*m.x+B*m.y); ro=t.z; ao=t.w; if(L>7.5){ ro=0.16+ro*0.12; n=normalize(mix(normalize(v_n),n,0.35)); } c*=mix(1.0,ao*1.12,0.85); me=L==5.0?0.75:(L==2.0?0.45:0.0);
+			vec4 t=textureGrad(hull,vec3(u*k*vec2(1.0,-1.0),L>7.5?0.0:L),gx*k*vec2(1.0,-1.0),gy*k*vec2(1.0,-1.0)); vec2 m=(t.xy*2.0-1.0)*(L==5.0?0.22:(L==7.0?0.45:1.0)); n=normalize(n+T*m.x+B*m.y); ro=t.z; ao=t.w; if(L>7.5){ ro=0.16+ro*0.12; n=normalize(mix(normalize(v_n),n,0.35)); } c*=mix(1.0,ao*1.12,0.85); me=L==5.0?0.75:(L==2.0?0.45:0.0);
 		}
 		vec3 r=reflect(normalize(v_v),n); float f=pow(1.0-clamp(dot(-normalize(v_v),n),0.0,1.0),5.0); vec3 F=mix(vec3(0.04),c,me)+(1.0-ro)*f*0.5; float s=0.0; vec3 dn=n-normalize(v_n); vec3 vb=(v_b+vec3(0.010,0.012,0.017)*v_in)*clamp(1.0+dn.y*0.9+(dn.x+dn.z)*0.25,0.35,1.7);
 		if(r.y>0.03&&v_p.z>split){ float q=(strip.x-v_p.y)/r.y; vec2 h=v_p.xz+r.xz*q; float w=0.015+(ro*ro*1.1+length(fwidth(normalize(v_n)))*1.2+(L==5.0?0.06:0.0))*q; float d=min(abs(abs(h.x)-strip.y),abs(h.x)+strip.w)-strip.z; s=(1.0-smoothstep(-w*0.5,w,d))*smoothstep(strip_z.x-w,strip_z.x+w,h.y)*(1.0-smoothstep(strip_z.y-w,strip_z.y+w,h.y))*strip.z/(strip.z+w*0.55)*7.0*gloss*lamp; }
 		float lum=dot(v_b,vec3(0.33)); s*=smoothstep(0.0,0.12,lum);
 		vec3 sky=(u_amb.rgb*1.3+u_suncol.rgb*0.05)*v_s;
 		ALBEDO=c; ROUGHNESS=clamp(ro,0.32,1.0); METALLIC=me*0.6; SPECULAR=0.5; NORMAL=normalize((VIEW_MATRIX*MODEL_MATRIX*vec4(n,0.0)).xyz);
-		EMISSION=c*(vb+sky)*(1.0-me*0.35)+F*(vec3(1.0,0.87,0.72)*s+(v_b*0.7+sky)*(0.35+0.65*r.y*step(0.0,r.y))*mix(1.0,2.2,me)*ao);
+		EMISSION=c*(vb+sky)*(1.0-me*0.35)+F*(vec3(1.0,0.87,0.72)*s+(v_b*0.7+sky)*(0.35+0.65*r.y*step(0.0,r.y))*mix(1.0,1.5,me)*ao);
 	}
 }

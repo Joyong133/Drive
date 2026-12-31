@@ -63,6 +63,7 @@ var _g := 9.8
 var _dtrav := Vector3.ZERO
 var test_hook := Callable()
 
+var _inn := -1.0
 func _ready() -> void:
 	xr = XRServer.find_interface("OpenXR"); var on := xr != null and xr.is_initialized()
 	if on:
@@ -544,6 +545,7 @@ func _hands(dt: float) -> void:
 		elif mode == "FOOT": call_bike()
 		else: _scan()
 	R.tool_mesh.visible = mode in ["FOOT", "EVA"]
+	var inn := 0.0 if mode in ["FOOT", "EVA"] else 1.0; if inn != _inn: _inn = inn; L.light(inn); R.light(inn)
 	# 손목 메뉴 (맨손)
 	var wp := L.palm.origin; var to := wp - player.head(); wrist.visible = L.bare and to.length() < .65 and -player.cam.global_transform.basis.z.dot(to.normalized()) > .9
 	if wrist.visible:
@@ -616,7 +618,7 @@ func _ship_laser(dt: float) -> void:
 	_set_beam(beam, Vector3(-1.5, .2, -1), e, .035); _set_beam(beam2, Vector3(1.5, .2, -1), e, .035)
 
 func _tool(h: Hand, o: Vector3, d: Vector3, dt: float) -> void:
-	_lz = .7; h.buzz(.15, .02); var s := o + d * .25; var e := s + d * 40.0; var pw := 1 + .4 * (G.up("laser") - 1)
+	_lz = .7; h.buzz(.15, .02); var s: Vector3 = h.tool_mesh.global_transform * Vector3(0, .022, -.264) if h.tool_mesh and h.tool_mesh.visible else o + d * .25; var e := o + d * 40.0; var pw := 1 + .4 * (G.up("laser") - 1)
 	if loc == "SURF":
 		var t := terr(s); var td := (att * d).normalized(); var best = null; var bt := 34.0
 		for q in surface.ores: var c: Vector3 = q.pos + Vector3(0, .45, 0) - t; var k := c.dot(td); if k > 0 and k < bt and (c - td * k).length() < .95 + k * .02: bt = k; best = q

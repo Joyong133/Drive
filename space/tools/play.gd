@@ -17,7 +17,9 @@ func until(f: Callable, t := 40.0) -> bool:
 func body(n: String) -> Body:
 	for b in m.space.bodies: if b.name == n or b.kind == n: return b
 	return null
-func near(b: Body, k: float) -> void: m.anchor = b; var s: Body = m.space.bodies[0]; var d := Vector3(s.x - b.x, s.y - b.y, s.z - b.z).normalized(); d = (d + d.cross(Vector3.UP) * .5).normalized(); m.sx = d.x * b.R * k; m.sy = d.y * b.R * k; m.sz = d.z * b.R * k; m.att = Basis.looking_at(-d, Vector3.UP); m.speed = 0; m.ship.throttle = 0; b.dist = b.R * k
+func near(b: Body, k: float) -> void:
+	m.anchor = b; var s: Body = m.space.bodies[0]; var d := Vector3(s.x - b.x, s.y - b.y, s.z - b.z).normalized(); if d == Vector3.ZERO: d = Vector3.RIGHT
+	d = (d + d.cross(Vector3.UP) * .5).normalized(); m.sx = d.x * b.R * k; m.sy = d.y * b.R * k; m.sz = d.z * b.R * k; m.att = Basis.looking_at(-d, Vector3.UP); m.speed = 0; m.ship.throttle = 0; b.dist = b.R * k
 func _ready() -> void:
 	var a := Array(OS.get_cmdline_user_args()).filter(func(x): return x != "--fresh"); out = a[0]
 	if a.has("--stereo"): var mv = XRServer.find_interface("Native mobile"); mv.initialize(); mv.k1 = 0.0; mv.k2 = 0.0; mv.eye_height = 1.6; get_viewport().use_xr = true
@@ -63,7 +65,7 @@ func stn() -> void:
 	near(body("지구"), 3.0); await w(.3); m.target = body("가온 정거장"); m.start_auto(); print("arrive ", await until(func(): return m.orbiting, 80), " d ", m.target.dist); await w(2); print("hold d ", m.target.dist); await shot("a"); m._context(); print("act ", m.act.get("label")); m.do_act(); await until(func(): return m.mode == "LOUNGE" and not m.busy, 20); m.player.place(Vector3(0, 0, 4), 0, true); await shot("b", 20)
 func star() -> void:
 	near(body("태양"), 1.2); m.sx = 7e8; await w(2); print("sun d/R ", m.space.bodies[0].dist / m.space.bodies[0].R); await shot("a")
-	var of := Missions.offers(m.space.star, m.space.bodies, body("station")); print("offers ", of.map(func(x): return "%s/%d" % [x.title, x.need])); Missions.accept(of[0]); print("missions ", G.d.missions.size()); m._income(); m.toggle_tour(); await until(func(): return m.tour_seen.size() >= 1, 20); await until(func(): return m.orbiting, 50); print("tour at ", m.target.name, " auto ", m.auto); await shot("b")
+	var of := Missions.offers(m.space.star, m.space.bodies, body("station")); print("offers ", of.map(func(x): return "%s/%d" % [x.title, x.need])); Missions.accept(of[0]); print("missions ", G.d.missions.size()); m._income(); m.toggle_tour(); await until(func(): return m.tour_seen.size() >= 1, 20); await until(func(): return m.orbiting, 78); print("tour at ", m.target.name, " auto ", m.auto); await shot("b")
 func hole() -> void:
 	m.jump(G.cat.by_id("s:cygx1"), true); await until(func(): return not m.busy and m.space.star.id == "s:cygx1", 60); await shot("a"); var b: Body = m.space.bodies[0]; m.anchor = b; m.sx = 0; m.sy = b.R * .5; m.sz = b.R * 5; m.att = Basis.IDENTITY; m.ship.throttle = 1; await w(1); await shot("b"); print("galaxy ok ", await until(func(): return m.space.star.gal == 1 and not m.busy, 70), " ", m.space.star.name, " ", m.space.bodies.size()); await shot("c")
 func save() -> void:

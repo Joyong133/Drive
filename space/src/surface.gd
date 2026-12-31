@@ -133,7 +133,7 @@ func stop() -> void:
 	_tasks.clear(); _done.clear(); _cdone.clear()
 	for c in [_chunks, _pending, _want, _cells, _cbusy, _grass, _poi_cells, _bufs, _gbusy, _nodes]: c.clear()
 	_gdone.clear(); _ndone.clear(); _nbusy = false; _npos = Vector2(1e9, 1e9)
-	ores.clear(); pois.clear(); fauna = null; water = null
+	ores.clear(); pois.clear(); _sh_fix.clear(); fauna = null; water = null
 	if root: root.queue_free(); root = null
 
 # ---------- 높이 ----------
@@ -371,7 +371,7 @@ static func _blob_mesh() -> ArrayMesh:
 func _add_poi(p: Dictionary) -> void:
 	p.pos.y = height(p.pos.x, p.pos.z)
 	if p.pos.y < sea: return
-	var b := Structs.poi(p.type, int(p.pos.x) * 7 + int(p.pos.z)); p["name"] = b[1]; p["lore"] = b[2]; p["done"] = false; p["key"] = "%s|%s|%d,%d" % [body.name, p.type, int(lat0 * 50 + p.pos.x), int(lon0 * 50 + p.pos.z)]; var n: Node3D = b[0]; root.add_child(n); n.position = p.pos - Vector3(ox, 0, oz); n.rotation.y = U.hf(int(p.pos.x)) * TAU; p["node"] = n; pois.append(p)
+	var b := Structs.poi(p.type, int(p.pos.x) * 7 + int(p.pos.z)); p["name"] = b[1]; p["lore"] = b[2]; p["done"] = false; p["key"] = "%s|%s|%d,%d" % [body.name, p.type, int(lat0 * 50 + p.pos.x), int(lon0 * 50 + p.pos.z)]; var n: Node3D = b[0]; root.add_child(n); n.position = p.pos - Vector3(ox, 0, oz); n.rotation.y = U.hf(int(p.pos.x)) * TAU; p["node"] = n; pois.append(p); _shadow_for(n, p.type)
 
 func _update_pois(px: float, pz: float) -> void:
 	var S := 900.0; var c := Vector2i(floori(px / S), floori(pz / S))
@@ -388,8 +388,26 @@ func _update_pois(px: float, pz: float) -> void:
 func _spawn_saved_base() -> void:
 	for b in G.d.base.get(site_key(), []): spawn_base(b)
 func site_key() -> String: return "%s|%s|%d|%d" % [G.d.star, body.name, roundi(lat0 * 100), roundi(lon0 * 100)]
+# ---------- 접지 그림자 (구조물, 동물) ----------
+var _sh_mm: MultiMeshInstance3D
+var _sh_fix: Array = [] # [node, 반지름, 높이]
+func _shadows(fa: Fauna) -> void:
+	if not is_instance_valid(_sh_mm):
+		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = _blob_mesh(); mm.instance_count = 64; _sh_mm = MultiMeshInstance3D.new(); _sh_mm.multimesh = mm; _sh_mm.material_override = blob_mat; _sh_mm.custom_aabb = AABB(Vector3.ONE * -500, Vector3.ONE * 1000); _sh_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; root.add_child(_sh_mm)
+	_sh_mm.position = Vector3.ZERO; var n := 0; var mm2 := _sh_mm.multimesh
+	for q in _sh_fix:
+		if n >= 40 or not is_instance_valid(q[0]): continue
+		n = _put_sh(mm2, n, q[0].position, q[1], q[2])
+	if fa: for h in fa.herd: if n < 64 and h.k.plan != "flyer": n = _put_sh(mm2, n, Vector3(h.node.position.x, h.y, h.node.position.z), h.k.foot * h.s, .2 * h.s)
+	mm2.visible_instance_count = n
+func _put_sh(mm: MultiMesh, n: int, p: Vector3, r: float, hh: float) -> int:
+	if p.length_squared() > 160000: return n
+	var x := p.x + ox; var z := p.z + oz; var e := maxf(r * .6, .4); var up := Vector3(height(x - e, z) - height(x + e, z), 2 * e, height(x, z - e) - height(x, z + e)).normalized(); var t := up.cross(Vector3.FORWARD).normalized(); mm.set_instance_transform(n, Transform3D(Basis(t * r, up * hh, Vector3(0, 0, 1)), Vector3(p.x, ground(x, z), p.z))); return n + 1
+const SH_R := {"flag": [.5, 1.6], "light": [.6, 2.0], "habitat": [5.6, 2.0], "green": [5.2, 1.6], "solar": [3.2, 1.0], "drill": [2.6, 3.0], "pad": [7.4, .4], "antenna": [1.6, 5.0], "statue": [1.7, 3.0], "monolith": [2.4, 5.0], "obelisk": [3.2, 6.0], "wreck": [6.5, 1.5], "cache": [1.5, .8], "bones": [5.0, .8], "geyser": [3.0, .5], "dish": [3.4, 4.0], "apollo": [4.2, 1.5], "rover": [1.5, .6], "io": [3, .6], "europa": [3, .6]}
+func _shadow_for(n: Node3D, t: String) -> void: var q: Array = SH_R.get(t, [2.0, 1.0]); _sh_fix = _sh_fix.filter(func(v): return is_instance_valid(v[0])); _sh_fix.append([n, q[0], q[1]])
+
 func spawn_base(b: Dictionary) -> void:
-	var n := Structs.base(b.t); root.add_child(n); n.position = Vector3(b.x - ox, ground(b.x, b.z), b.z - oz); n.rotation.y = b.get("r", 0.0)
+	var n := Structs.base(b.t); root.add_child(n); n.position = Vector3(b.x - ox, ground(b.x, b.z), b.z - oz); n.rotation.y = b.get("r", 0.0); _shadow_for(n, b.t)
 
 # ---------- 날씨/하늘 ----------
 func _setup_weather(b: Body) -> void:
@@ -445,4 +463,5 @@ func update(dt: float, px: float, py: float, pz: float, to_world: Basis, space: 
 		var wv: Vector3 = {"snow": Vector3(wind * 2, -1.4, .4), "rain": Vector3(wind, -9, 0), "dust": Vector3(4 + wind * 9, -.1, 1), "ember": Vector3(.5, .9, .2), "spore": Vector3(.25, .08, .1)}[weather_kind]; _wt += (vel * -1.0 + wv) * dt
 		wmat.set_shader_parameter("rot", to_world); wmat.set_shader_parameter("travel", -_wt); weather.visible = g < 900
 	if fauna: fauna.tick(dt, px, pz, g)
+	_shadows(fauna)
 var _wt := Vector3.ZERO

@@ -22,7 +22,6 @@ var g_val := 0.0
 var beam: MeshInstance3D
 var dot: MeshInstance3D
 var glove: MeshInstance3D
-var bones: MultiMeshInstance3D
 var over_ui := false
 var vel := Vector3.ZERO
 var _lp := Vector3.ZERO
@@ -30,39 +29,70 @@ var sim := {}                        # 개발용 입력 주입
 var _pinch0 := Vector3.ZERO
 var _pinching := false
 var tool_mesh: Node3D
-const BONES := [[1, 2], [2, 3], [3, 4], [4, 5], [1, 6], [6, 7], [7, 8], [8, 9], [9, 10], [1, 11], [11, 12], [12, 13], [13, 14], [14, 15], [1, 16], [16, 17], [17, 18], [18, 19], [19, 20], [1, 21], [21, 22], [22, 23], [23, 24], [24, 25]]
+const GRIP_TILT := .61 # 막대를 비스듬히 쥔 각도
 
 func setup(l: bool, origin: Node3D) -> void:
 	left = l; var t := "left_hand" if l else "right_hand"; aim = XRController3D.new(); aim.tracker = t; aim.pose = "aim_pose"; origin.add_child(aim); grip_node = XRController3D.new(); grip_node.tracker = t; grip_node.pose = "grip_pose"; origin.add_child(grip_node)
-	var c := Color(.9, .92, .96); var o := Color(.95, .5, .15); var m := MB.new(); var s := -1.0 if l else 1.0
-	m.box(Vector3(0, 0, .03), Vector3(.045, .085, .095), c, Basis.IDENTITY, .018); m.cone(Vector3(0, -.005, .07), Vector3(0, -.01, .16), .04, .048, 12, c); m.torus(Vector3(0, -.008, .11), Basis.IDENTITY, .046, .007, 18, 6, o)
-	for i in 4: var y := .032 - i * .021; m.path([Vector3(-s * .012, y, -.015), Vector3(-s * .014, y, -.055 + i * .003), Vector3(-s * .034, y, -.058 + i * .003), Vector3(-s * .04, y, -.03)] if i > 0 else [Vector3(-s * .01, y, -.015), Vector3(-s * .012, y, -.06), Vector3(-s * .016, y, -.098)], .0105, 7, c.darkened(.04 * i))
-	m.path([Vector3(-s * .01, .035, .03), Vector3(-s * .03, .05, 0), Vector3(-s * .034, .046, -.035)], .012, 7, c)
-	glove = m.add_to(grip_node, [_mat(), _mat(), _mat()], false)
-	var cm := CapsuleMesh.new(); cm.radius = .5; cm.height = 2.0; cm.radial_segments = 8; cm.rings = 3; var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = cm; mm.instance_count = BONES.size(); bones = MultiMeshInstance3D.new(); bones.multimesh = mm; var bm := StandardMaterial3D.new(); bm.albedo_color = c; bm.roughness = .7; bones.material_override = bm; origin.add_child(bones); bones.visible = false
+	mat = U.shader_mat("res://shaders/gear.gdshader"); mat.set_shader_parameter("hull", U.tex_arr("res://assets/tex/hull.webp")); mat.set_shader_parameter("skin", true); mat.set_shader_parameter("side", -1.0 if l else 1.0)
+	rest = PackedVector3Array(REST); if l: for i in 26: rest[i].x *= -1
+	glove = U.inst(origin, load("res://assets/mesh/glove_%s.res" % ("l" if l else "r")), mat); glove.custom_aabb = AABB(Vector3.ONE * -3, Vector3.ONE * 6); glove.visible = false
 	var b := MB.new(); b.cur = 1; b.cone(Vector3.ZERO, Vector3(0, 0, -1), .0016, .0006, 5, Color(.5, .85, 1), false, Color(.2, .4, .6)); var bmt := StandardMaterial3D.new(); bmt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; bmt.vertex_color_use_as_albedo = true; bmt.blend_mode = BaseMaterial3D.BLEND_MODE_ADD; bmt.render_priority = 30; beam = U.inst(aim, b.build(), bmt); beam.visible = false
 	var sp := SphereMesh.new(); sp.radius = .006; sp.height = .012; sp.radial_segments = 10; sp.rings = 5; var dm := StandardMaterial3D.new(); dm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; dm.albedo_color = Color(.6, .95, 1); dm.render_priority = 31; dm.no_depth_test = true; dm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; dot = U.inst(self, sp, dm); dot.top_level = true; dot.visible = false
 	if not l:
-		m = MB.new(); var d := Color(.16, .17, .2); m.box(Vector3(0, .02, -.05), Vector3(.05, .06, .2), c, Basis.IDENTITY, .015); m.box(Vector3(0, .055, -.02), Vector3(.03, .02, .12), o, Basis.IDENTITY, .006); m.cyl(Vector3(0, .02, -.15), Vector3(0, .02, -.24), .016, 10, d); m.torus(Vector3(0, .02, -.2), Basis.IDENTITY, .022, .005, 14, 5, o); m.cur = 1; m.cyl(Vector3(0, .02, -.24), Vector3(0, .02, -.243), .011, 10, Color(.4, .9, 1)); tool_mesh = Node3D.new(); aim.add_child(tool_mesh); m.add_to(tool_mesh, [_mat(), _emat(), _mat()], false); tool_mesh.visible = false
+		gear = mat.duplicate(); gear.set_shader_parameter("skin", false); tool_mesh = Node3D.new(); aim.add_child(tool_mesh); U.inst(tool_mesh, load("res://assets/mesh/tool.res"), gear); tool_mesh.visible = false
 
-static func _mat() -> StandardMaterial3D: var m := StandardMaterial3D.new(); m.vertex_color_use_as_albedo = true; m.vertex_color_is_srgb = true; m.roughness = .65; m.cull_mode = BaseMaterial3D.CULL_DISABLED; return m
-static func _emat() -> StandardMaterial3D: var m := _mat(); m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; return m
+# ---------- 장갑 스키닝 ----------
+const REST := [Vector3.ZERO, Vector3(0, 0, .065), Vector3(-.020, -.012, .045), Vector3(-.043, -.024, .013), Vector3(-.060, -.032, -.017), Vector3(-.071, -.038, -.044), Vector3(-.018, 0, .035), Vector3(-.026, .002, -.030), Vector3(-.029, 0, -.068), Vector3(-.030, -.002, -.092), Vector3(-.031, -.004, -.114), Vector3(-.003, .002, .033), Vector3(-.003, .005, -.034), Vector3(-.003, .003, -.078), Vector3(-.003, .001, -.105), Vector3(-.003, -.001, -.128), Vector3(.010, 0, .034), Vector3(.018, .002, -.028), Vector3(.021, 0, -.069), Vector3(.022, -.002, -.095), Vector3(.023, -.004, -.117), Vector3(.022, -.003, .036), Vector3(.037, -.003, -.020), Vector3(.043, -.005, -.051), Vector3(.046, -.007, -.070), Vector3(.048, -.009, -.089)]
+const CH := [[2, 3, 4, 5], [7, 8, 9, 10], [12, 13, 14, 15], [17, 18, 19, 20], [22, 23, 24, 25]]
+var rest: PackedVector3Array
+var mat: ShaderMaterial
+var gear: ShaderMaterial
+var _curl := [0.0, 0.0, 0.0]
+
+func light(inn: float) -> void: ## 1 = 실내, 0 = 바깥
+	mat.set_shader_parameter("inn", inn); if gear: gear.set_shader_parameter("inn", inn)
+
+static func _pf(j: PackedVector3Array) -> Array: # 손바닥 기저, 중심, 크기
+	var z := (j[1] - (j[7] + j[22]) * .5).normalized(); var x := j[22] - j[7]; x = (x - z * x.dot(z)).normalized(); return [Basis(x, z.cross(x), z), (j[1] + j[7] + j[12] + j[17] + j[22]) / 5.0, j[1].distance_to(j[12]) + j[22].distance_to(j[7])]
+
+func _skin(j: PackedVector3Array) -> void: # 관절 위치만으로 뼈 행렬을 만든다 (런타임별 축 차이에 영향 없음)
+	var c := _pf(j); var r := _pf(rest); var Rp: Basis = c[0] * (r[0] as Basis).transposed(); var s := clampf(c[2] / r[2], .5, 1.8); var o := PackedVector4Array(); o.resize(48); _row(o, 0, Rp.scaled_local(Vector3.ONE * s), c[1], r[1])
+	for f in 5:
+		var R := Rp
+		for k in 3:
+			var a: int = CH[f][k]; var b: int = CH[f][k + 1]; var d0 := rest[b] - rest[a]; var l0 := d0.length(); d0 /= l0; var d := j[b] - j[a]; var l := d.length(); if l < .002: d = R * d0; l = l0 * s
+			else: d /= l
+			var q := (R * d0).normalized(); if q.dot(d) > -.999: R = Basis(Quaternion(q, d)) * R
+			var e := l / (l0 * s) - 1.0; var S := Basis(Vector3(1 + e * d0.x * d0.x, e * d0.x * d0.y, e * d0.x * d0.z), Vector3(e * d0.x * d0.y, 1 + e * d0.y * d0.y, e * d0.y * d0.z), Vector3(e * d0.x * d0.z, e * d0.y * d0.z, 1 + e * d0.z * d0.z)); _row(o, 1 + f * 3 + k, (R * S).scaled_local(Vector3.ONE * s), j[a], rest[a])
+	mat.set_shader_parameter("b", o)
+
+static func _row(o: PackedVector4Array, i: int, M: Basis, to: Vector3, from: Vector3) -> void:
+	var t := to - M * from; o[i * 3] = Vector4(M.x.x, M.y.x, M.z.x, t.x); o[i * 3 + 1] = Vector4(M.x.y, M.y.y, M.z.y, t.y); o[i * 3 + 2] = Vector4(M.x.z, M.y.z, M.z.z, t.z)
+
+func _pose(T: Transform3D) -> PackedVector3Array: # 컨트롤러를 쥔 손: 트리거/그립에 따라 손가락이 굽는다
+	var point := grip > .5 and trigger < .08; var ti := .02 if point else lerpf(.30, .78, trigger); var tg := lerpf(.50, 1.0, grip); _curl[0] = lerpf(_curl[0], ti, .35); _curl[1] = lerpf(_curl[1], tg, .35); _curl[2] = lerpf(_curl[2], .75 if ax or by or stick.length() > .2 else .35, .35)
+	var j := PackedVector3Array(rest)
+	for f in 5:
+		var cu: float = _curl[2] if f == 0 else (_curl[0] if f == 1 else minf(_curl[1] + f * .02, 1.05)); var ax3 := Vector3(-.5, 1.0 if left else -1.0, 0).normalized() if f == 0 else Vector3(-1, 0, 0); var B := Basis.IDENTITY; var an: Array = [.30, .55, .60] if f == 0 else [1.05, 1.65, 1.0]
+		for k in 3: B = B * Basis(ax3, an[k] * cu); j[CH[f][k + 1]] = j[CH[f][k]] + B * (rest[CH[f][k + 1]] - rest[CH[f][k]])
+	for i in 26: j[i] = T * j[i]
+	return j
 
 func poll(origin: Node3D, dt: float) -> void:
 	_p = {"trigger": trigger, "grip": grip, "ax": ax, "by": by, "click": click, "menu": menu, "stick": stick}
 	if not sim.is_empty():
 		trigger = sim.get("trigger", 0.0); grip = sim.get("grip", 0.0); stick = sim.get("stick", Vector2.ZERO); ax = sim.get("ax", false); by = sim.get("by", false); menu = sim.get("menu", false)
-		if sim.has("aim"): aim.transform = sim.aim; grip_node.transform = sim.aim
+		if sim.has("aim"): aim.transform = sim.aim; grip_node.transform = (sim.aim as Transform3D) * Transform3D(Basis(Vector3.RIGHT, .75))
 	else:
 		trigger = aim.get_float("trigger"); grip = aim.get_float("grip"); stick = aim.get_vector2("primary"); ax = aim.is_button_pressed("ax_button"); by = aim.is_button_pressed("by_button"); click = aim.is_button_pressed("primary_click"); menu = aim.is_button_pressed("menu_button")
 	if stick.length() < .14: stick = Vector2.ZERO
-	var ht := XRServer.get_tracker("/user/hand_tracker/left" if left else "/user/hand_tracker/right") as XRHandTracker; var joints := ht != null and ht.has_tracking_data; bare = joints and ht.hand_tracking_source == XRHandTracker.HAND_TRACKING_SOURCE_UNOBSTRUCTED; bones.visible = joints; glove.visible = not joints and (aim.get_has_tracking_data() or not sim.is_empty())
-	palm = grip_node.global_transform; tip = palm * Vector3(0, .032, -.1)
-	if joints:
-		var O := origin.global_transform; var jt := []; for i in 26: jt.append(ht.get_hand_joint_transform(i).origin)
-		for i in BONES.size():
-			var a: Vector3 = jt[BONES[i][0]]; var b: Vector3 = jt[BONES[i][1]]; var d := b - a; var l := maxf(d.length(), .004); var y := d / l; var x := y.cross(Vector3.FORWARD if absf(y.z) < .9 else Vector3.RIGHT).normalized(); var r := .024 if BONES[i][0] == 1 else .0205; bones.multimesh.set_instance_transform(i, Transform3D(Basis(x * r, y * (l * .5 + r * .5), x.cross(y) * r), (a + b) * .5))
-		tip = O * jt[10]; palm = Transform3D(O.basis * ht.get_hand_joint_transform(0).basis, O * (jt[0] as Vector3))
+	var ht := XRServer.get_tracker("/user/hand_tracker/left" if left else "/user/hand_tracker/right") as XRHandTracker; var joints := ht != null and ht.has_tracking_data; bare = joints and ht.hand_tracking_source == XRHandTracker.HAND_TRACKING_SOURCE_UNOBSTRUCTED; glove.visible = joints or aim.get_has_tracking_data() or not sim.is_empty(); palm = grip_node.global_transform
+	if joints or glove.visible:
+		var O := origin.global_transform; var jt := PackedVector3Array()
+		if joints: for i in 26: jt.append(ht.get_hand_joint_transform(i).origin)
+		else: var c := cos(GRIP_TILT); var s := sin(GRIP_TILT); var m := -1.0 if left else 1.0; jt = _pose(O.affine_inverse() * palm * Transform3D(Basis(Vector3(0, -s * m, c * m), Vector3(m, 0, 0), Vector3(0, c, s)), Vector3(.031 * m, .022 * c, .022 * s)))
+		_skin(jt); tip = O * jt[10]; if tool_mesh and tool_mesh.visible: var ab := aim.global_transform.basis; var hc := O * ((jt[13] + jt[18] + jt[6]) / 3.0) if joints else palm.origin; tool_mesh.global_transform = Transform3D(ab, hc - ab * Vector3(0, -.038, .006))
+		if joints: palm = Transform3D(O.basis * ht.get_hand_joint_transform(0).basis, O * jt[0])
 	# 맨손 가상 스틱: 핀치한 채 끌면 스틱이 된다
 	if bare:
 		var pl := origin.global_transform.affine_inverse() * palm.origin
