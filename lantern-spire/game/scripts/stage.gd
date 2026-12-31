@@ -83,18 +83,18 @@ func _spawn_guard() -> void:
 	if tw and "와" in info.gname or tw and "과" in info.gname: var q: String = info.gname; var a := q.find("'"); var inner := q.substr(a + 1).trim_suffix("'"); for sep in ["과 ", "와 "]: if inner.contains(sep): parts = Array(inner.split(sep))
 	for i in (2 if tw else 1): var p := g + Vector3(cos(y), 0, -sin(y)) * (0.0 if not tw else (i * 2 - 1) * 2.6); var m := spawn(info.guard, p, y, {"guard": true, "affix": info.affix, "name": parts[i % parts.size()], "node": 500}); m.leash = 99; guards.append(m)
 func _start_guard() -> void:
-	phase = 2; guard_t = 0.0; _veil(false); Sfx.at("gate_close", gate.p, 2); if guards.is_empty(): _spawn_guard()
+	phase = 2; guard_t = 0.0; Game.player.goal_t = minf(Game.player.goal_t, .5); _veil(false); Sfx.at("gate_close", gate.p, 2); if guards.is_empty(): _spawn_guard()
 	for m: Monster in guards: m.wake()
 	var ax := []; for a in info.affix: ax.append(Db.AFFIX.get(a, a))
 	Game.player.toast(info.gname, Db.TITLE.get(info.guard, "") if n % 10 == 0 else ("층지기" + (" · " + " · ".join(ax) if not ax.is_empty() else "")), Color(1, .55, .35), 3.4); Sfx.music(("boss3" if n >= 90 else ("boss2" if n >= 50 else "boss1")) if n % 10 == 0 else "boss" + str(1 + n % 2))
 func _guardian_down(m: Monster) -> void:
-	phase = 3; shots.clear_enemy(); Sfx.ui("bell", -4); Sfx.music(bio.key); drop(m.mid(), "ash", 14); drop(m.mid(), "heal", 3)
+	phase = 3; _veil(true); shots.clear_enemy(); Sfx.ui("bell", -4); Sfx.music(bio.key); drop(m.mid(), "ash", 14); drop(m.mid(), "heal", 3)
 	for o: Monster in mons: if o.alive() and not o.guard and not o.dummy: o.hp = 0; o._die()
 	Game.player.toast("층지기가 잠들었다", "큰 등불에 검을 대어 불을 켜세요", Color(1, .85, .55), 3.2); Game.player.say("큰 등불에 다가가 검이나 불씨탄으로 불을 켜세요", 12); lampfx.halo.visible = true
 func _lantern() -> void: var h := Fx.halo(lamp + Vector3.UP * 2.9, 3.5, Color(1, .6, .25), .35); h.visible = false; add_child(h); lampfx = {"halo": h, "f": null}
 func relight() -> void:
 	if phase != 3: return
-	phase = 4; lit_t = 0.0; Sfx.ui("grand_ignite", 2); Game.player.rumble(1, .5); Game.player.rumble(1, .5, false); lampfx.f = _flame(lamp + Vector3.UP * 2.3, 1.6); lampfx.f.amount = 50; lampfx.halo.scale = Vector3.ONE * 3.0; lampfx.halo.visible = true; fx.flash(lamp + Vector3.UP * 2.6, 16.0, Color(1, .8, .5), .9)
+	phase = 4; lit_t = 0.0; Game.player.goal_t = minf(Game.player.goal_t, .3); Sfx.ui("grand_ignite", 2); Game.player.rumble(1, .5); Game.player.rumble(1, .5, false); lampfx.f = _flame(lamp + Vector3.UP * 2.7, 1.6); lampfx.f.amount = 70; lampfx.f.emission_sphere_radius = 1.0; lampfx.halo.scale = Vector3.ONE * 3.4; lampfx.halo.visible = true; fx.flash(lamp + Vector3.UP * 2.6, 16.0, Color(1, .8, .5), .9)
 	for i in 6: fx.ring(lamp, 6.0 + i * 5, Color(1, .65, .3), .9 + i * .25)
 	Game.heal(Game.max_hp())
 func _process(dt: float) -> void:
@@ -108,6 +108,7 @@ func _process(dt: float) -> void:
 	if n == 0: _hub_tick(dt); return
 	for c in crystals: c.cd -= dt; if c.hp > 0: c.halo.scale = Vector3.ONE * (1.0 + .15 * sin(clock * 3.0))
 	if Game.hp > 0: _flow(dt, pl)
+	if lampfx.halo.visible: var c0 := lamp + Vector3.UP * 3.4; lampfx.halo.position = c0 + (pl.head() - c0).normalized() * 1.7   # keep the glow in front of the cage
 	if lit_t >= 0 and lit_t < 9.0:
 		lit_t += dt; var r := lit_t * lit_t * 5.5 + lit_t * 10.0; Game.shader("g_wave", Vector4(lamp.x, lamp.y, lamp.z, r)); view.set_lit(smoothstep(0.0, 3.2, lit_t)); for h in view.halos: if not h[3].visible and h[0].distance_to(lamp) < r: h[3].visible = true
 		if lit_t > 3.4 and not said.has("clear"): said.clear = 1; Game.main.cleared(self)

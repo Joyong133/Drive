@@ -2,7 +2,7 @@ extends Node
 const PATH := "user://save.json"
 var d := {}
 const DEF := {"cleared": 0, "lv": 1, "xp": 0, "ash": 0, "sword": 1, "swords": {"1": 0}, "charms": [], "worn": [], "arts": {}, "stars": {}, "talked": -1, "kills": 0, "deaths": 0, "time": 0.0, "hints": {}, "ended": false,
-	"set": {"turn": 0, "vig": true, "left": false, "hand_dir": false, "diff": 1, "mus": .7, "sfx": .9, "hap": true, "height": 0.0, "tilt": 25.0, "gfx": 1}}
+	"set": {"turn": 0, "vig": true, "left": false, "hand_dir": false, "diff": 1, "mus": .7, "sfx": .9, "hap": true, "height": 0.0, "lean": 0.0, "gfx": 1}}
 func _ready() -> void: load_it()
 func load_it() -> void:
 	d = DEF.duplicate(true)

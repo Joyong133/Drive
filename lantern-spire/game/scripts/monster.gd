@@ -24,6 +24,7 @@ func _setup(o: Dictionary) -> void:
 	for a in ["idle", "walk", "run"]: an.get_animation(a).loop_mode = Animation.LOOP_LINEAR
 	for c in d.caps: var bn: String = c.bone; var i := sk.find_bone(bn.replace(".", "_")); caps.append([i, Vector3(c.a[0], c.a[1], c.a[2]), Vector3(c.b[0], c.b[1], c.b[2]), float(c.r) * sc, bn in d.weak or bn.replace(".", "_") in d.weak])
 	var bio: Dictionary = st.bio; mat.set_shader_parameter("rim_col", Color.html(bio.sun).lerp(Color.html(bio.amb), .5)); strafe = 1.0 if randf() < .5 else -1.0
+	if boss: mat.set_shader_parameter("fill", .50); mat.set_shader_parameter("far", 1.9)
 	if guard and not boss: mat.set_shader_parameter("tint_amt", .22); mat.set_shader_parameter("tint", Color.html(bio.glow)); mat.set_shader_parameter("emis_mul", 3.4); mat.set_shader_parameter("rim", .7)
 	if shmat == null: shmat = StandardMaterial3D.new(); shmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; shmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; shmat.albedo_texture = Fx.soft(); shmat.albedo_color = Color(0, 0, 0, .78); shmat.disable_fog = true
 	shadow = MeshInstance3D.new(); var pm := PlaneMesh.new(); pm.size = Vector2.ONE * float(d.radius) * sc * 4.4; shadow.mesh = pm; shadow.material_override = shmat; shadow.position.y = .05; shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(shadow)
@@ -116,10 +117,10 @@ func _chase(dt: float, dist: float, dir: Vector3) -> void:
 			if boss and phase == 0 and a.kind in ["erupt", "wave"]: w *= .5
 			if ok: for q in int(w * 5): c.append(a)
 		if not c.is_empty() and (dist < 3.0 or bk.sees(position, pl.pos)): _begin(c.pick_random()); return
-	var want := 1.35 * sc + rad if tok else 3.6 + rad; var v := 0.0; var mv := Vector3.ZERO; var run := float(d.speed) * spd; var see := dist < 3.0 or bk.sees(position, pl.pos)
+	var want := (1.35 * sc if not boss else 1.95) + rad if tok else 3.6 + rad; var v := 0.0; var mv := Vector3.ZERO; var run := float(d.speed) * spd; var see := dist < 3.0 or bk.sees(position, pl.pos)
 	if not see: mv = st.route(position, pl.pos); v = run * .85
 	elif dist > want + .3: mv = dir; v = run if dist > want + 2.0 else float(d.walk) * spd * 1.35
-	elif dist < want * .55: mv = -dir; v = float(d.walk) * spd * .8
+	elif dist < want * (.55 if not boss else .80): mv = -dir; v = float(d.walk) * spd * .8
 	else: mv = dir.rotated(Vector3.UP, PI * .5 * strafe); v = float(d.walk) * spd * .6; if randf() < dt * .3: strafe = -strafe
 	_face(pl.pos if see else position + mv, 4.5 * spd, dt); var o := position; _move(mv, v, dt)
 	var moved := Vector2(position.x - o.x, position.z - o.z).length() / maxf(dt, .001); stuck = stuck + dt if v > .5 and moved < v * .15 else 0.0
@@ -139,7 +140,7 @@ func _attack(dt: float, dist: float, dir: Vector3) -> void:
 	if k == "melee": far = maxf(far, .55 * sc if not boss else 1.3)   # step into the blow
 	if not warned and t0 * alen - t < .30: warned = true; st.fx.flash(_bones()[0], .5 * sc if not boss else 1.1, Color(1, .55, .2), .22); Sfx.at("warn", mid(), -12 if not guard else -6, 1.0 if not guard else .8)
 	if (k == "leap" or far > 0) and u > t0 - .16 and u < t1:   # carry the body towards the player
-		if lunge == Vector3.ZERO: lunge = dir * clampf(dist - (float(d.radius) * sc + .55), 0.0, maxf(far, 1.6 * sc)) / maxf(.05, (t1 - t0 + .16) * alen)
+		if lunge == Vector3.ZERO: lunge = dir * clampf(dist - (float(d.radius) * sc + (.55 if not boss else 1.15)), 0.0, maxf(far, 1.6 * sc)) / maxf(.05, (t1 - t0 + .16) * alen)
 		_move(lunge.normalized(), lunge.length(), dt)
 	if u > t0 - .10 and u < t1 and k in ["melee", "leap"] and not struck:
 		var bs := _bones(); var pr: int = pl.try_parry(self, bs, u >= t0 - .02)
@@ -160,12 +161,13 @@ func _attack(dt: float, dist: float, dir: Vector3) -> void:
 		if "quake" in affix and k == "leap": st.shots.wave(position, 9.0, 6.0, dmg * .6, Color(1, .6, .3), self)
 		if "fire" in affix and k in ["melee", "leap", "slam"]: st.shots.erupt(position + dir * 1.2, 1.2, 1.0, dmg * .6, "fire", self)
 		state = CHASE; t = 0.0; var c := 1.5 if not guard else (1.0 if not boss else .95); acd = randf_range(.6, 1.4) * c * lerpf(1.2, .75, minf(1.0, n01())) * (.65 if phase >= 1 else 1.0) * (.7 if "swift" in affix else 1.0) / spd; play("idle", 1.0, .2); charge = 0.0; mat.set_shader_parameter("charge", 0.0); st.free_token(self)
+const SHORT := {"gearbeetle": "attack2", "icespider": "attack1 attack2", "starseraph": "attack2", "inkeel": "attack1"}   # thin limbs that pass beside a standing player: judged by distance instead
 ## A blow lands only if the striking limb really comes close to the player's body (so ducking and side-stepping work).
 func _strike(dist: float, dir: Vector3) -> void:
 	var pl = Game.player; var a: Vector3 = pl.pos + Vector3.UP * .25; var b: Vector3 = pl.head(); var face := Vector3(sin(yaw), 0, cos(yaw)); var m := .34 + .22 * sc + (.35 if boss else 0.0); var best := 99.0
 	for p in _bones(): var q := Geometry3D.get_closest_point_to_segment(p, a, b); best = minf(best, p.distance_to(q) - m)
 	if OS.has_environment("LS_GAP"): gap = minf(gap, best); gapd = dist
-	if "wpn" in atk.bones or boss and t / alen > (float(atk.t0) + float(atk.t1)) * .5: best = minf(best, dist - float(atk.reach) * sc * .92) if face.dot(dir) > .72 and not (atk.get("dir") == "h" and b.y - pl.pos.y < 1.05) else best
+	if "wpn" in atk.bones or SHORT.get(key, "").contains(str(atk.clip)) or boss and t / alen > (float(atk.t0) + float(atk.t1)) * .5: best = minf(best, dist - float(atk.reach) * sc * .92) if face.dot(dir) > .72 and not (atk.get("dir") == "h" and b.y - pl.pos.y < 1.05) else best
 	if best < 0.0:
 		struck = true; var r: String = pl.hurt(dmg * float(atk.dmg), mid(), self, true); count(_ak(), 1)
 		if r == "parry": parried(2)

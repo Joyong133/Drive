@@ -40,6 +40,7 @@ renderer/rendering_method.mobile="gl_compatibility"
 textures/vram_compression/import_etc2_astc=true
 textures/vram_compression/import_s3tc_bptc=true
 anti_aliasing/quality/msaa_3d=2
+mesh_lod/lod_change/threshold_pixels=2.0
 lights_and_shadows/directional_shadow/size=2048
 lights_and_shadows/directional_shadow/size.mobile=1024
 lights_and_shadows/directional_shadow/16_bits=true
@@ -51,7 +52,9 @@ openxr/enabled=true
 openxr/enabled.linuxbsd=false
 openxr/foveation_level=2
 openxr/foveation_dynamic=true
-openxr/reference_space=1
+openxr/foveation_eye_tracked=false
+openxr/reference_space=2
+openxr/default_action_map="res://openxr_action_map.tres"
 shaders/enabled=true
 
 [shader_globals]

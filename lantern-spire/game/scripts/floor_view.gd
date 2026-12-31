@@ -14,14 +14,15 @@ func build(n: int, fl: Dictionary, bi: Dictionary, md: Array) -> void:
 	set_lit(0.0)
 func _props() -> void:
 	for nm in bk.hd.props:
-		var me := Mats.prop(nm); var cells := {}; var cs := 1000.0 if nm in ["gate", "great_lantern"] else 26.0
+		var me := Mats.prop(nm); var cells := {}; var cs := 1000.0 if nm in ["gate", "great_lantern"] else (13.0 if nm == "g_tree" else 26.0)
 		for p in bk.hd.props[nm]: var k := Vector2i(int(p[0] / cs), int(p[2] / cs)); cells.get_or_add(k, []).append(p)
 		for k in cells:
 			var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = me; mm.instance_count = cells[k].size(); var i := 0
 			for p in cells[k]: mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, p[3]).scaled(Vector3.ONE * p[4]), Vector3(p[0], p[1], p[2]))); i += 1
 			var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; add_child(mi); mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			if nm in ["g_fern", "a_books", "m_cluster", "w_fence", "s_cart", "a_coral", "t_candle", "brazier", "lamppost"]: mi.visibility_range_end = 46.0
-			mi.lod_bias = .8
+			if nm == "g_tree": mi.visibility_range_end = 62.0
+			mi.lod_bias = .55
 		for p in bk.hd.props[nm]:
 			var b := Basis(Vector3.UP, p[3]).scaled(Vector3.ONE * p[4]); var o := Vector3(p[0], p[1], p[2])
 			match nm:

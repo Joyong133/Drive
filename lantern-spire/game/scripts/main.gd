@@ -6,18 +6,25 @@ func _ready() -> void:
 	if xr and (xr.is_initialized() or xr.initialize()):
 		Game.xr = true; get_viewport().use_xr = true; DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED); var r = xr.get_available_display_refresh_rates()
 		if 72.0 in r: xr.display_refresh_rate = 72.0
-		get_viewport().msaa_3d = Viewport.MSAA_4X; xr.session_stopping.connect(Save.write); xr.pose_recentered.connect(func(): if stage: player.place(player.pos, player.cam.global_rotation.y - PI))
+		get_viewport().msaa_3d = Viewport.MSAA_4X; xr.session_stopping.connect(Save.write); xr.session_visible.connect(func(): get_tree().paused = true); xr.session_focussed.connect(func(): get_tree().paused = false)   # the system menu pauses the fight
 	else: DisplayServer.window_set_title("백등탑")
-	player = Player.new(); add_child(player); var b := -1
+	quality(); player = Player.new(); add_child(player); var b := -1
 	for a in arg: if a.begins_with("floor="): b = int(a.substr(6))
 	for a in arg: if a.begins_with("duel="): var du = load("res://dev/duel.gd").new(); player.bot = du; add_child(du); return
 	for a in arg: if a.begins_with("bot"): var bt = load("res://scripts/bot.gd").new(); bt.opts = arg; player.bot = bt; add_child(bt)
 	for a in arg: if a == "xrtest": add_child(load("res://dev/xrtest.gd").new())
+	for a in arg: if a == "prims": add_child(load("res://dev/prims.gd").new())
 	for a in arg: if a == "dbg": add_child(load("res://dev/dbg.gd").new())
 	for a in arg: if a.begins_with("shot="): var sh = load("res://dev/shot.gd").new(); sh.opts = arg; add_child(sh); return
 	if player.bot: return
 	if b >= 0: travel(b)
 	else: await travel(0); title()
+## Render scale per headset: Quest 2 and Pro have less than half the GPU of a Quest 3.
+func quality() -> void:
+	if not Game.xr: return
+	var xr = XRServer.find_interface("OpenXR"); var nm := str(xr.get_system_info().get("XRRuntimeName", "")) + str(xr.get_system_info()); var weak := "Quest 2" in nm or "Quest2" in nm or "Quest Pro" in nm
+	xr.render_target_size_multiplier = [.75, .9, 1.0][int(Save.opt("gfx"))] if weak else [.85, 1.0, 1.2][int(Save.opt("gfx"))]
+	if xr.has_method("set_cpu_level"): xr.set_cpu_level(OpenXRInterface.PERF_SETTINGS_LEVEL_SUSTAINED_HIGH); xr.set_gpu_level(OpenXRInterface.PERF_SETTINGS_LEVEL_SUSTAINED_HIGH)
 func travel(n: int) -> void:
 	if busy: return
 	busy = true; close(); player.frozen = true; await _fade(1.0, .5 if stage else .01)
@@ -49,7 +56,8 @@ func died() -> void:
 		if m.guard or m.node >= 900: m.queue_free()
 		else: m.hp = m.mhp; m.place(m.home, m.yaw); m.state = Monster.IDLE; m.play("idle")
 	stage.mons = stage.mons.filter(func(m): return is_instance_valid(m) and not m.is_queued_for_deletion()); stage.guards.clear(); stage.tokens.clear()
-	if stage.phase == 2: stage.phase = 1; stage._veil(true); Sfx.music(stage.bio.key)
+	if stage.phase >= 1: stage._veil(true)
+	if stage.phase == 2: stage.phase = 1; Sfx.music(stage.bio.key)
 	var f: int = Game.flasks; Game.refill(); Game.flasks = maxi(f, 1); Game.revived = false; var p := stage.v3(stage.bk.hd.start.p); var y: float = stage.bk.hd.start.yaw
 	if stage.phase >= 1: p = stage.gate.p - Vector3(sin(stage.gate.yaw), 0, cos(stage.gate.yaw)) * 4.0; p = stage.bk.push(p, .4); y = stage.gate.yaw
 	p.y = stage.bk.ground(p.x, p.z); player.place(p, y); player.inv = 2.0; await get_tree().create_timer(.3).timeout; player.frozen = false; Game.stats.emit(); _fade(0.0, 1.2)
@@ -65,9 +73,11 @@ func cleared(st: Stage) -> void:
 	open(func(p): _clear_ui(p, st, stars, t, bonus))
 ## ---------------------------------------------------------------- panels
 func open(f: Callable) -> void:
-	close(); ui = Panel3D.new(); add_child(ui); player.panel = ui; f.call(ui); ui.present(player); Sfx.ui("ui_click", -6)
+	close(); ui = Panel3D.new(); add_child(ui); player.panel = ui; if stage and stage.n > 0 and stage.phase < 3: stage.process_mode = Node.PROCESS_MODE_DISABLED   # menus stop the fight
+	f.call(ui); ui.present(player); Sfx.ui("ui_click", -6)
 	if not Game.xr: Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 func close() -> void:
+	if stage: stage.process_mode = Node.PROCESS_MODE_INHERIT
 	if ui: ui.queue_free(); ui = null; player.panel = null; if not Game.xr and not player.bot: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 func toggle_menu() -> void:
 	if ui: close(); Sfx.ui("ui_back")
@@ -85,8 +95,8 @@ func _menu_ui(p: Panel3D) -> void:
 	p.head("쉼표", ("%d층 %s" % [stage.n, stage.info.name]) if stage.n > 0 else "첫불 마을"); p.text(stage.goal_text() + "\n공격력 %d · 체력 %d · 켠 등불 %d/100" % [Game.attack(), Game.max_hp(), int(Save.d.cleared)], 28); p.btn("계속하기", close, true); p.btn("부적과 검 바꾸기", func(): open(_gear_ui)); p.btn("설정", func(): open(_set_ui)); if stage.n > 0: p.btn("이 층 다시 시작", func(): travel(stage.n)); p.btn("마을로 돌아가기", func(): travel(0))
 	if not Game.xr: p.btn("게임 끝내기", func(): Save.write(); get_tree().quit())
 func _set_ui(p: Panel3D) -> void:
-	p.head("설정", ""); var s := func(k: String, nm: String, op: Array): p.pick(nm, op, op.map(func(o): return o[1]).find(Save.opt(k)), func(i: int): Save.d["set"][k] = op[i][1]; Save.write(); Sfx.volumes(); if player.sword: player.hudy = player.eyes().global_rotation.y)
-	s.call("diff", "난이도", [["편안하게", 0], ["보통", 1], ["매섭게", 2]]); s.call("turn", "회전", [["30도씩", 0], ["부드럽게", 1], ["45도씩", 2]]); s.call("vig", "이동할 때 시야 좁히기", [["켬", true], ["끔", false]]); s.call("hand_dir", "이동 기준", [["머리", false], ["왼손", true]]); s.call("left", "검을 드는 손", [["오른손", false], ["왼손", true]]); s.call("tilt", "칼날 각도", [["10°", 10.0], ["25°", 25.0], ["40°", 40.0], ["55°", 55.0]]); s.call("height", "키 보정", [["-10cm", -.1], ["0", 0.0], ["+10cm", .1], ["앉아서 +40cm", .4]]); s.call("hap", "진동", [["켬", true], ["끔", false]]); s.call("mus", "음악", [["끔", 0.0], ["작게", .35], ["보통", .7], ["크게", 1.0]]); s.call("sfx", "효과음", [["끔", 0.0], ["작게", .5], ["보통", .9], ["크게", 1.0]]); p.btn("닫기", close, true)
+	p.head("설정", ""); var s := func(k: String, nm: String, op: Array): p.pick(nm, op, op.map(func(o): return o[1]).find(Save.opt(k)), func(i: int): Save.d["set"][k] = op[i][1]; Save.write(); Sfx.volumes(); quality(); if player.sword: player.hudy = player.eyes().global_rotation.y)
+	s.call("diff", "난이도", [["편안하게", 0], ["보통", 1], ["매섭게", 2]]); s.call("gfx", "화질", [["가볍게", 0], ["보통", 1], ["선명하게", 2]]); s.call("turn", "회전", [["30도씩", 0], ["부드럽게", 1], ["45도씩", 2]]); s.call("vig", "이동할 때 시야 좁히기", [["켬", true], ["끔", false]]); s.call("hand_dir", "이동 기준", [["머리", false], ["왼손", true]]); s.call("left", "검을 드는 손", [["오른손", false], ["왼손", true]]); s.call("lean", "칼날 각도", [["많이 눕힘", -30.0], ["눕힘", -15.0], ["기본", 0.0], ["세움", 15.0]]); s.call("height", "키 보정", [["-10cm", -.1], ["0", 0.0], ["+10cm", .1], ["앉아서 +40cm", .4]]); s.call("hap", "진동", [["켬", true], ["끔", false]]); s.call("mus", "음악", [["끔", 0.0], ["작게", .35], ["보통", .7], ["크게", 1.0]]); s.call("sfx", "효과음", [["끔", 0.0], ["작게", .5], ["보통", .9], ["크게", 1.0]]); p.btn("닫기", close, true)
 func _clear_ui(p: Panel3D, st: Stage, stars: int, t: float, bonus: int) -> void:
 	var n := st.n; p.head("%d층의 등불이 켜졌습니다" % n, st.info.name); p.text("★".repeat(stars) + "☆".repeat(3 - stars), 60, Color(1, .8, .4)); p.text("걸린 시간 %d:%02d   쓰러뜨린 적 %d   받아치기 %d\n상자 %d/%d   얻은 재 %d (보너스 %d)" % [int(t) / 60, int(t) % 60, int(Game.run.get("kills", 0)), int(Game.run.get("parry", 0)), int(Game.run.get("chests", 0)), st.chests.size(), int(Game.run.get("ash", 0)), bonus], 28)
 	if n < 100: p.btn("다음 층으로  ·  %d층 %s" % [n + 1, Db.fl(n + 1).name], func(): travel(n + 1), true)

@@ -19,9 +19,12 @@ func _ready() -> void:
 	for s in ["left", "right"]:
 		var c := XRController3D.new(); c.tracker = s + "_hand"; c.pose = "grip"; add_child(c); ctl[s] = c; var a := XRController3D.new(); a.tracker = s + "_hand"; a.pose = "aim"; add_child(a); aim[s] = a
 	rh = Node3D.new(); add_child(rh); lh = Node3D.new(); add_child(lh); equip()
-	for h in [rh, lh]: var g := MeshInstance3D.new(); g.mesh = _raw("gauntlet"); g.material_override = Mats.gear("gauntlet"); g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; h.add_child(g); if h == lh: g.scale.x = -1
-	for h in [rh, lh]:   # a sleeve closes the cuff; long enough in flat mode to leave the screen
-		var sl := MeshInstance3D.new(); var cy := CylinderMesh.new(); var ln := .10 if Game.xr else .50; cy.top_radius = .040; cy.bottom_radius = .062; cy.height = ln; cy.radial_segments = 14; cy.rings = 1; sl.mesh = cy; var cm := StandardMaterial3D.new(); cm.albedo_texture = Mats.env_tex("velour_velvet", "d"); cm.normal_enabled = true; cm.normal_texture = Mats.env_tex("velour_velvet", "n"); cm.albedo_color = Color(.55, .16, .12); cm.uv1_scale = Vector3(3, 6, 1); cm.roughness = .95; sl.material_override = cm; sl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; sl.transform = Transform3D(Basis(Vector3.RIGHT, -PI * .5), Vector3(.062 * (1 if h == rh else -1) * 0.0, 0, .20 + ln * .5)); h.add_child(sl)
+	for h in [rh, lh]:
+		var g := MeshInstance3D.new(); g.mesh = _raw("gauntlet"); g.material_override = Mats.gear("gauntlet"); g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; h.add_child(g)
+		if h == lh: g.scale.x = -1
+		if Game.xr: g.rotation.x = .24   # the wrist sits a little below a right angle
+	for h in ([] if Game.xr else [rh, lh]):   # flat mode only: a headset does not know where the elbow is, so there the gloves float
+		var sl := MeshInstance3D.new(); sl.mesh = _raw("sleeve"); sl.material_override = Mats.gear("sleeve"); sl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; var k := 1.5; sl.scale = Vector3(1, 1, k); sl.position = Vector3(0, 0, .19 - .19 * k); h.add_child(sl); if h == lh: sl.scale.x = -1
 	lantern = Node3D.new(); add_child(lantern); lantern.top_level = true; var lm := MeshInstance3D.new(); lm.mesh = _raw("handlantern"); lm.material_override = Mats.gear("handlantern"); lm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; lantern.add_child(lm); lglow = Fx.halo(Vector3(0, -.19, 0), .75, Color(1, .6, .25), .55); lantern.add_child(lglow)
 	ward = MeshInstance3D.new(); var q := QuadMesh.new(); q.size = Vector2(1.05, 1.05); ward.mesh = q; wmat = ShaderMaterial.new(); wmat.shader = load("res://shaders/veil.gdshader"); wmat.set_shader_parameter("kind", 1); wmat.set_shader_parameter("pulse", 0.0); wmat.set_shader_parameter("col", Color(1, .68, .28)); ward.material_override = wmat; ward.top_level = true; ward.visible = false; add_child(ward)
 	tunm = MeshInstance3D.new(); var sm := SphereMesh.new(); sm.radius = .5; sm.height = 1.0; sm.radial_segments = 24; sm.rings = 12; tunm.mesh = sm; tun = ShaderMaterial.new(); tun.shader = load("res://shaders/tunnel.gdshader"); tun.render_priority = 100; tunm.material_override = tun; tunm.custom_aabb = AABB(Vector3.ONE * -3, Vector3.ONE * 6); eyes().add_child(tunm)
@@ -86,6 +89,7 @@ func _locomotion(dt: float) -> void:
 			if absf(tx) > .25: _turn(-tx * 2.2 * dt)
 		elif absf(tx) < .4: turned = false
 		elif not turned and absf(tx) > .7: turned = true; _turn(-signf(tx) * deg_to_rad([30, 0, 45][int(Save.opt("turn"))]))
+		if Vector2(cam.global_position.x - pos.x, cam.global_position.z - pos.z).length() > .7: place(pos, cam.global_rotation.y - PI); o = pos   # recentred or tracking came back: stay where the hero stands
 		var c := cam.global_position; var want := Vector3(c.x, pos.y, c.z) + d; var res := bk.push(want, .26, o); res = _bump(res); global_position += Vector3(res.x - c.x, 0, res.z - c.z); pos = Vector3(res.x, pos.y, res.z)
 	else: pos = _bump(bk.push(pos + d, .26, o))
 	pos.y = lerpf(pos.y, bk.ground(pos.x, pos.z), 1.0 - exp(-dt * 11.0))
@@ -107,7 +111,7 @@ func _key(k: String, u: float) -> Transform3D:
 	var a: Array = K[i]; var b: Array = K[i + 1]; var s := clampf((u - a[0]) / (b[0] - a[0]), 0, 1); return _tf(a[1], a[2], a[3]).interpolate_with(_tf(b[1], b[2], b[3]), s)
 func _hands(dt: float) -> void:
 	if Game.xr:
-		var tl := deg_to_rad(float(Save.opt("tilt"))); var R: Node3D = ctl[_side("right")]; var L: Node3D = ctl[_side("left")]; rh.global_transform = R.global_transform * Transform3D(Basis(Vector3.RIGHT, -PI * .5 + tl), Vector3.ZERO); lh.global_transform = L.global_transform * Transform3D(Basis(Vector3.RIGHT, -PI * .5 + .35), Vector3.ZERO); return
+		var tl := deg_to_rad(float(Save.opt("lean"))); var R: Node3D = ctl[_side("right")]; var L: Node3D = ctl[_side("left")]; rh.global_transform = R.global_transform * Transform3D(Basis(Vector3.RIGHT, -PI * .5 + tl), Vector3.ZERO); lh.global_transform = L.global_transform * Transform3D(Basis(Vector3.RIGHT, -PI * .5 + .35), Vector3.ZERO); return
 	var C := flat_cam.global_transform; var bob := sin(last_step / 1.55 * PI) * .012 * clampf(vel.length() / 3.0, 0, 1); var rest := _tf(Vector3(.27, -.30 + bob, -.56), Vector3(-.30, .80, -.55), Vector3(.10, -1, .25)); var want := rest
 	if sw_t >= 0:
 		sw_t += dt / (.36 if not sw_art else .30) * (.6 if chill > 0 else 1.0)

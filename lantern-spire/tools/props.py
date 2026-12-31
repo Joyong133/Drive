@@ -15,7 +15,7 @@ def box(s, c, h, m, r=.02, Rm=None, k=.01): s.box(R, V(*c), h, m, r, k, Rm)
 # ---------------------------------------------------------------- common
 @reg(5200, .035, 2.5)
 def great_lantern(s):
-    base(s); s.em('glass', 'lantern', 1); s.tm('carve', 'castle_brick_07', '#9a948a', '#75706c', 1.8, det=[(1, 1.5, .04)])
+    base(s); s.em('glass', 'lantern', 4.6); s.tm('carve', 'castle_brick_07', '#9a948a', '#75706c', 1.8, det=[(1, 1.5, .04)])
     for r, y, h in ((2.6, 0, .30), (2.15, .30, .30), (1.75, .6, .26)): s.grp(.02); s.ell(R, V(0, y, 0), (r, h, r), 'carve', .05); box(s, (0, y+h/2-.05, 0), (r*.80, h/2, r*.80), 'carve', .06); box(s, (0, y+h/2-.05, 0), (r*.80, h/2, r*.80), 'carve', .06, rot(0, 45))
     s.grp(.05); cyl(s, (0, .7, 0), (0, 2.1, 0), .85, .55, 'carve', .1); s.torus(R, V(0, 2.15, 0), .72, .16, 'carve'); s.torus(R, V(0, 1.0, 0), .95, .12, 'carve'); s.grp(.01); s.torus(R, V(0, 2.42, 0), 1.06, .10, 'brass'); disc(s, (0, 2.34, 0), .90, .10, 'brass'); s.ell(R, V(0, 3.45, 0), (.80, 1.0, .80), 'glass', .01)
     for i in range(8): a = TAU*i/8; d = V(sin(a), 0, cos(a)); s.grp(.01); s.horn(R, [V(0, 2.42, 0)+d*1.02, V(0, 3.2, 0)+d*1.22, V(0, 4.3, 0)+d*1.0, V(0, 4.75, 0)+d*.35], .055, .05, 'brass', 8, .01)
@@ -63,7 +63,7 @@ def g_fern(s):
 @reg(1500, .07, 2.5)
 def g_rock(s):
     s.tm('r', 'mossy_rock', '#8c9080', '#707a64', 2.4, det=[(1, .9, .20), (5, .8, .22), (1, 3, .05)]); s.grp(.05); s.ell(R, V(0, .5, 0), (1.3, 1.0, 1.0), 'r', .3); s.ell(R, V(.8, .3, .4), (.8, .7, .8), 'r', .3); s.ell(R, V(-.6, 1.0, -.2), (.7, .7, .6), 'r', .3)
-@reg(3600, .06, 3)
+@reg(4600, .06, 3)
 def g_tree(s):
     s.tm('bark', 'moss_wood', '#8a7a60', '#6a7048', 1.6, det=[(3, 5, .05), (1, 1.6, .08)]); s.tm('leaf', 'forest_leaves_03', '#74984a', '#4c7034', 1.3, det=[(2, 3.2, .16), (1, 1.2, .20)]); s.grp(.08); r = s.rng; T = bez([V(0, 0, 0), V(.5, 1.8, .1), V(-.4, 3.2, .2), V(.3, 5.0, 0)], 9); rr = np.linspace(.50, .17, 9); [s.cone(R, T[i], T[i+1], rr[i], rr[i+1], 'bark', .1) for i in range(8)]
     for i in range(7): a = TAU*i/7; d = V(sin(a), 0, cos(a)); s.horn(R, [d*.15+V(0, .7, 0), d*.6+V(0, .35, 0), d*(1.1+.3*(i % 2))+V(0, -.1, 0)], .20, .05, 'bark', 5, .12)

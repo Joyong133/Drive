@@ -9,7 +9,7 @@ func max_flask() -> int: return 3 + (1 if Save.has_charm("oil") else 0)
 func attack() -> float: return Db.sword_atk(int(Save.d.sword), Save.sword_up()) * (1.0 + .012 * (int(Save.d.lv) - 1)) * (1.12 if Save.has_charm("edge") else 1.0) * (1.6 if buff > 0 else 1.0)
 func crit() -> float: return Db.SWORDS[int(Save.d.sword) - 1][2] + (.10 if Save.has_charm("eye") else 0.0)
 func perk() -> String: return Db.SWORDS[int(Save.d.sword) - 1][3]
-func dmg_mul() -> float: return [.55, 1.0, 1.4][int(Save.opt("diff"))] * (.85 if Save.has_charm("guard") else 1.0)
+func dmg_mul() -> float: return [.55, 1.0, 1.4][int(Save.opt("diff"))] * (.85 if Save.has_charm("guard") else 1.0) * (1.0 - minf(.4, .08 * float(run.get("deaths", 0))))   # every fall on a floor makes the next try a little kinder
 func refill() -> void: hp = max_hp(); ep = maxf(ep, 50.0); guard = 100.0; flasks = max_flask(); revived = false; stats.emit()
 func heal(a: float) -> void: hp = minf(max_hp(), hp + a); stats.emit()
 func gain_ep(a: float) -> void: ep = clampf(ep + a, 0, max_ep()); stats.emit()

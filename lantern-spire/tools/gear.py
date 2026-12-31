@@ -108,6 +108,14 @@ def gauntlet():   # right hand closed on a +Y handle at the origin; forearm runs
     s.grp(.003); s.ell(R0, V(.052, .0, .028), (.012, .044, .036), 'steel', .006); s.ell(R0, V(.040, 0, .024), (.014, .06, .05), 'steel', .004, op=1); s.grp(.0015); s.torus(R0, V(.063, 0, .030), .014, .003, 'gold', .002, rot(0, 0, 90)); s.ell(R0, V(.062, 0, .030), (.004, .009, .009), 'gem')
     w = V(.020, 0, .085); e = V(.022, .0, .27); s.grp(.004); s.cone(R0, w, e-V(0, 0, .055), .029, .034, 'cloth', .01); s.grp(.003); s.torus(R0, w+V(0, 0, .004), .032, .008, 'leather', .004, rot(90)); s.shell([R0], w+V(0, 0, .012), V(.022, 0, .235), .036, .054, .0045, 'steel', .8, 0, 0, 0, 4.0); [s.torus(R0, w+V(0, 0, z), r, .0045, 'gold', .003, rot(90)) for z, r in ((.016, .037), (.148, .053))]; s.grp(.002); [s.box(R0, V(.058+.004*i, 0, .115+.04*i), (.006, .012, .012), 'gold', .003) for i in range(3)]; return s
 @reg
+def sleeve():   # gathered coat sleeve behind the gauntlet, z .17 -> .56
+    s = new('sleeve', 23); s.mat('cloth', '#5a2020', '#2c1014', 7, .94, cav=.9, edge='#b06048', edgea=.35, det=[(6, 260, .0007), (1, 26, .0035), (1, 60, .0014)]); s.mat('trim', '#b88c44', '#6a4a20', 12, .45, .8, cav=.85, edge='#ffe0a0', edgea=.6); s.mat('leather', '#4a3020', '#2a1a12', 12, .75, cav=.85, edge='#a07850', edgea=.4); r = s.rng
+    c = V(.022, 0, 0); s.grp(.012); s.cone(R0, c+V(0, 0, .19), c+V(0, 0, .56), .044, .066, 'cloth', .01)
+    for i in range(5): z = .235+.072*i+r.normal(0, .010); q = .043+.0092*i; s.grp(.030); s.torus(R0, c+V(r.normal(0, .003), r.normal(0, .003), z), q, .0085, 'cloth', .030, rot(90+r.normal(0, 17), r.normal(0, 17), 0))
+    for i in range(9): a = 2.4*i; z = .24+.03*i; q = .046+.018*(z-.2)/.36; d = V(sin(a), cos(a), 0); s.grp(.016); s.horn(R0, [c+d*q+V(0, 0, z-.05), c+d*(q+.004)+V(.01*cos(a), -.01*sin(a), z), c+d*q+V(.02*cos(a), -.02*sin(a), z+.06)], .0065, .003, 'cloth', 5, .016)
+    s.grp(.004); s.torus(R0, c+V(0, 0, .186), .044, .0065, 'trim', .003, rot(90)); s.torus(R0, c+V(0, 0, .200), .047, .0040, 'leather', .003, rot(90)); s.grp(.003)
+    s.torus(R0, c+V(0, 0, .330), .061, .0060, 'leather', .004, rot(90, 7)); s.box(R0, c+V(.064, 0, .330), (.006, .016, .014), 'trim', .003); return s
+@reg
 def darkcrystal():
     s = new('darkcrystal', 22); s.mat('c', '#1c1430', '#0c0818', 4, .15, .2, cav=.4, edge='#9060ff', edgea=.7, emis='#5a18c0', em_mode=1, det=[(4, 5, .012)]); s.mat('core', '#a050ff', None, 5, .2, 0, cav=0, emis='#8a30ff'); r = s.rng; s.grp(.004); s.crystal(R0, V(0, -.1, 0), V(.04, 2.1, .02), .30, 'c', .5)
     for i in range(9): a = 2.4*i; u = .16+.045*i; s.crystal(R0, V(sin(a)*u*.8, -.1, cos(a)*u*.8), V(sin(a)*u*2.1, 1.45-.13*i, cos(a)*u*2.1), .16-.010*i, 'c', .7)
@@ -144,5 +152,6 @@ if __name__ == '__main__':
         if s is not None:
             if n.startswith('sword'): static(s, 2600 if n not in ('sword05', 'sword10') else 3400, .0026, 1024)
             elif n == 'gauntlet': static(s, 3600, .0030, 1024)
+            elif n == 'sleeve': static(s, 1500, .0040, 512)
             elif n == 'handlantern': static(s, 3400, .0030, 1024)
             else: static(s, 1500, .022, 512, .8)

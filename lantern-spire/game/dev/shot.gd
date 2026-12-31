@@ -18,7 +18,15 @@ func _solo() -> void:
 	for a in opts: if a.begins_with("floor="): n = int(a.substr(6))
 	Save.d = Save.DEF.duplicate(true); Save.d.cleared = maxi(0, n - 1 if n > 0 else 37); Save.d.ash = 3200; Save.d.swords = {"1": 2, "2": 0, "3": 1, "4": 0}; Save.d.charms = ["wick", "edge"]; Save.d.worn = ["edge"]; Save.d.stars = {"1": 3, "2": 2, "3": 3, "31": 2, "32": 1}; Game.player.bot = self; await Game.main.travel(n)
 	if view != "": var v := Array(view.split(",")).map(func(s): return float(s)); var p := Game.player as Player; p.pos = Vector3(v[0], Game.stage.bk.ground(v[0], v[1]), v[1]); p.yaw = v[2]; p.pitch = v[3]
-	if ui != "": Game.main.call(ui)
+	for a in opts:
+		if a.begins_with("meet="):   # stand this far from the guardian
+			var st: Stage = Game.stage; var p := Game.player as Player; st._open_gate(true); st._start_guard(); var g: Vector3 = st.guards[0].position; var y: float = st.bk.hd.gate.yaw; var q := g - Vector3(sin(y), 0, cos(y)) * float(a.substr(5)); q = st.bk.push(q, .4); p.place(Vector3(q.x, st.bk.ground(q.x, q.z), q.z), y); p.inv = 1e6
+		if a == "relit": var st: Stage = Game.stage; st.phase = 3; var p := Game.player as Player; var g: Vector3 = st.v3(st.bk.hd.guard.p); p.place(Vector3(g.x, st.bk.ground(g.x, g.z), g.z), atan2(st.lamp.x - g.x, st.lamp.z - g.z)); await get_tree().create_timer(1.0).timeout; st.relight()
+	if ui != "":
+		match ui:
+			"clear": Game.run = {"kills": 14, "parry": 6, "chests": 1, "ash": 420}; Game.main.open(func(p): Game.main._clear_ui(p, Game.stage, 2, 143.0, 120))
+			"_set_ui", "_gear_ui", "_end_ui", "_menu_ui": Game.main.open(Callable(Game.main, ui))
+			_: Game.main.call(ui)
 func _process(dt: float) -> void:
 	if Game.stage == null or Game.main.busy: return
 	t += dt

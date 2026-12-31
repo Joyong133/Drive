@@ -151,6 +151,9 @@ class Sculpt:
         full = len(f)
         if len(f) > tris:
             v = v.astype(np.float32); v2, f2 = fast_simplification.simplify(v, f, target_reduction=1-tris/len(f), agg=4.0)
+            for _ in range(5):   # noisy foliage stalls above the target: go again
+                if len(f2) <= tris*1.15: break
+                v2, f2 = fast_simplification.simplify(v2.astype(np.float32), f2, target_reduction=1-tris/len(f2), agg=7.0)
             v, f = v2.astype(float), f2
         used = np.unique(f); re = -np.ones(len(v), int); re[used] = np.arange(len(used)); v = v[used]; f = re[f]
         # orientation + degenerate removal
