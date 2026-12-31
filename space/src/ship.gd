@@ -125,7 +125,11 @@ func set_shelf() -> void:
 	for c in shelf.get_children(): c.queue_free()
 	var i := 0
 	for k in G.d.cargo:
-		if int(G.d.cargo[k]) > 0 and i < 6: var n := U.inst(shelf, Flora.ore_mesh(k, hash(k)), Flora.mat(), Vector3(1.24, 1.37, 3.6 + i * .19)); n.scale = Vector3.ONE * .09; i += 1
+		if int(G.d.cargo[k]) <= 0 or i >= 6: continue
+		var at := Vector3(1.24, 1.37, 3.6 + i * .19); i += 1
+		if Gen.BIO.has(k): # 채취물은 실물 그대로 진열
+			var me: Mesh = Forage.mesh(k); var bb: AABB = me.get_aabb(); var m: ShaderMaterial = Forage.mats(null, k, 0)[0]; m.set_shader_parameter("inn", 1.0); var s := minf(.15 / bb.get_longest_axis_size(), 1.0); var q := U.inst(shelf, me, m, at - Vector3(0, .012 + bb.position.y * s, 0)); q.scale = Vector3.ONE * s; q.rotation.y = 1.2
+		else: var n := U.inst(shelf, Flora.ore_mesh(k, hash(k)), Flora.mat(), at); n.scale = Vector3.ONE * .09
 
 func update_controls(dt: float, thrust: float) -> void:
 	throttle_node.position = THR + Vector3(0, 0, .12 - throttle * .24); stick_node.basis = Basis.from_euler(Vector3(stick.x * .35, -stick.y * .4, -stick.z * .35))

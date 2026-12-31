@@ -12,7 +12,9 @@ static func offers(star: Dictionary, bodies: Array[Body], station: Body) -> Arra
 			var n := r.randi_range(3, 6 + lv / 3); m.merge({"type": "scan", "need": n, "title": "천체 조사 %d곳" % n, "text": "처음 보는 행성, 위성, 생물을 %d번 스캔" % n, "cr": int(280 * n * k)}, true)
 		elif q < .72:
 			var ore: String = Gen.ORES[mini(r.randi() % (5 + lv / 2), Gen.ORES.size() - 3)]; var n := r.randi_range(8, 15 + lv); m.merge({"type": "mine", "ore": ore, "need": n, "title": "%s %d개 채굴" % [ore, n], "text": "행성 표면이나 소행성에서 %s 채굴 (캔 것은 그대로 가짐)" % ore, "cr": int((400 + n * Gen.ORE_PRICE[ore] * 0.8) * k)}, true)
-		elif q < .88:
+		elif q < .82:
+			var bk: String = ["산딸기", "갓버섯", "들꽃", "약초", "목재", "토양 샘플", "운석 조각", "사막장미", "서리꽃", "발광버섯", "젤리 열매", "별꽃"][r.randi() % mini(6 + lv / 2, 12)]; var n := r.randi_range(4, 8 + lv / 2); m.merge({"type": "mine", "ore": bk, "need": n, "title": "%s %d개 채취" % [bk, n], "text": "행성 표면에서 %s 채취 (모은 것은 그대로 가짐)" % bk, "cr": int((420 + n * Gen.cost(bk) * 1.2) * k)}, true)
+		elif q < .91:
 			var kd: String = ["rock", "desert", "ice", "lava", "terra", "toxic", "crystal", "gas"][r.randi() % 8]; var b := Body.new(); b.kind = kd; m.merge({"type": "land", "kind": kd, "title": "%s 답사" % b.kind_ko(), "text": "아무 %s%s 착륙해 환경 자료 수집" % [b.kind_ko(), "에"], "cr": int(1400 * k)}, true)
 		else:
 			var n := 3 + lv / 5; m.merge({"type": "bounty", "need": n, "title": "폭주 드론 %d기 제거" % n, "text": "소행성 지대를 어지럽히는 고장난 채굴 드론을 함선 레이저로 정지", "cr": int(650 * n * k)}, true)

@@ -4,10 +4,11 @@ extends RefCounted
 var M                                # main.gd
 var panel: VRPanel
 var page := "nav"
+var _bag := true
 var sel_star := {}
 var _th: Theme
 var _scroll := 0
-const TABS := [["nav", "항성계"], ["map", "별지도"], ["mission", "의뢰"], ["cargo", "화물·거래"], ["up", "함선 개조"], ["build", "기지"], ["codex", "도감"], ["set", "설정"], ["help", "도움말"]]
+const TABS := [["nav", "항성계"], ["map", "별지도"], ["mission", "의뢰"], ["cargo", "화물·가방"], ["craft", "조합"], ["up", "함선 개조"], ["build", "기지"], ["codex", "도감"], ["set", "설정"], ["help", "도움말"]]
 
 func _init(m, p: VRPanel) -> void:
 	M = m; panel = p; _th = Theme.new(); _th.default_font = G.font; _th.default_font_size = 24
@@ -33,13 +34,14 @@ func open(pg := "") -> void:
 	for t in TABS: var b := btn(tabs, t[1], open.bind(t[0])); b.toggle_mode = true; b.set_pressed_no_signal(t[0] == page)
 	btn(tabs, "닫기", M.toggle_menu)
 	var body := VBoxContainer.new(); body.size_flags_horizontal = Control.SIZE_EXPAND_FILL; h.add_child(body); var top := row(body)
-	lab(top, "Lv.%d %s" % [G.level(), G.rank()], 24, Color(1, .85, .5), true); lab(top, "%s cr" % U.comma(G.d.credits), 24, Color(.6, 1, .7)); lab(top, "연료 %d/%d" % [G.d.fuel, G.fuel_max()], 24, Color(.6, .85, 1)); lab(top, "화물 %d/%d" % [G.cargo_used(), G.cargo_max()], 24)
+	lab(top, "Lv.%d %s" % [G.level(), G.rank()], 24, Color(1, .85, .5), true); lab(top, "%s cr" % U.comma(G.d.credits), 24, Color(.6, 1, .7)); lab(top, "연료 %d/%d" % [G.d.fuel, G.fuel_max()], 24, Color(.6, .85, 1)); lab(top, "화물 %d/%d" % [G.cargo_used(), G.cargo_max()], 24); lab(top, "가방 %d/%d" % [G.bag_used(), G.bag_max()], 24)
 	match page:
 		"nav": _nav(body)
 		"map": _map(body)
 		"mission": _mission(body)
 		"cargo": _cargo(body)
 		"up": _up(body)
+		"craft": _craft(body)
 		"build": _build(body)
 		"codex": _codex(body)
 		"set": _settings(body)
@@ -79,12 +81,15 @@ func _mission(p: Node) -> void:
 		lab(p, "%s 게시판" % M.docked.name, 26, Color(1, .85, .5)); var have: Array = G.d.missions.map(func(q): return q.id)
 		for m in Missions.offers(M.space.star, M.space.bodies, M.docked).filter(func(q): return not have.has(q.id)).slice(0, 5): var r := row(p); var v := VBoxContainer.new(); v.size_flags_horizontal = Control.SIZE_EXPAND_FILL; r.add_child(v); v.add_theme_constant_override("separation", 0); lab(v, m.title, 22); para(v, m.text, 17, Color(.6, .75, .85)); lab(r, "%s cr" % U.comma(m.cr), 21, Color(.6, 1, .7)); btn(r, "수락", func(): Missions.accept(m); open())
 
-func price(o: String) -> int: return int(Gen.ORE_PRICE.get(o, 20) * (.7 + .8 * U.hf(hash(M.space.star.id), hash(o), int(Time.get_unix_time_from_system() / 3600.0))))
+func price(o: String) -> int: return int(Gen.cost(o) * (.7 + .8 * U.hf(hash(M.space.star.id), hash(o), int(Time.get_unix_time_from_system() / 3600.0))))
 func _cargo(p: Node) -> void:
-	lab(p, "화물칸", 26, Color(.7, .95, 1)); var ks: Array = G.d.cargo.keys().filter(func(k): return int(G.d.cargo[k]) > 0)
-	if ks.is_empty(): para(p, "비어 있어요. 행성의 빛나는 광맥이나 소행성을 캐 보세요.", 21)
+	var r0 := row(p); var bio := _bag; for t in [["채집 가방", true], ["화물칸 (광물)", false]]: var b := btn(r0, t[0], func(): _bag = t[1]; _scroll = 0; open()); b.toggle_mode = true; b.set_pressed_no_signal(_bag == t[1])
+	var ks: Array = G.d.cargo.keys().filter(func(k): return int(G.d.cargo[k]) > 0 and Gen.BIO.has(k) == bio)
+	if ks.is_empty(): para(p, "비어 있어요. 행성에 내려 꽃, 열매, 버섯, 수정을 손으로 따 보세요. 나무는 레이저로 벨 수 있어요." if bio else "비어 있어요. 행성의 빛나는 광맥이나 소행성을 캐 보세요.", 21)
 	_paged(p, ks, 7, func(k):
-		var r := row(p); lab(r, "◆ %s  x%d" % [k, G.d.cargo[k]], 23, (Gen.ORE_COL[k] as Color).lightened(.3), true)
+		var r := row(p); lab(r, "◆ %s  x%d" % [k, G.d.cargo[k]], 23, Gen.col(k).lightened(.3), true)
+		if bio and Gen.BIO[k].has("eat"): btn(r, "먹기", func(): G.d.cargo[k] = int(G.d.cargo[k]) - 1; M.forage.eat(k); G.changed.emit(); open(), true, 78)
+		if bio and M.on_foot_surface(): btn(r, "꺼내기", func(): M.forage.take_out(k); M.toggle_menu(), true, 96)
 		if M.docked: lab(r, "개당 %d" % price(k), 20); btn(r, "모두 팔기 +%s" % U.comma(price(k) * int(G.d.cargo[k])), func(): var n := int(G.d.cargo[k]); G.d.cargo.erase(k); G.credits(price(k) * n); G.xp(n); Sfx.play("pickup"); open()))
 	if M.docked:
 		var c := int((G.fuel_max() - G.d.fuel) * 4); btn(p, "연료 가득 채우기 (%s cr)" % U.comma(c), func(): if G.d.credits >= c: G.credits(-c); G.d.fuel = G.fuel_max(); Sfx.play("confirm"); open() 
@@ -94,6 +99,17 @@ func _cargo(p: Node) -> void:
 			for s in G.cat.specials: var cr := 4000 if (s.pos as Vector3).length() < 500 else 12000 if s.id != "s:sgra" else 25000; btn(g, "%s  %s cr" % [s.name.split(" (")[0], U.comma(cr)], func(): M.gate(s, cr), G.d.credits >= cr and s.id != M.space.star.id).add_theme_font_size_override("font_size", 20)
 			btn(g, "태양계 귀환  500 cr", func(): M.gate(G.cat.sol(), 500), G.d.credits >= 500 and M.space.star.id != "sol").add_theme_font_size_override("font_size", 20)
 	else: para(p, "판매, 보급, 은하 관문은 우주정거장에서 쓸 수 있어요. 연료는 별 가까이에서 태양풍을 모으면 공짜로 찹니다.", 19, Color(.6, .75, .85))
+
+func _craft(p: Node) -> void:
+	lab(p, "조합대", 26, Color(.7, .95, 1)); para(p, "모은 재료로 연료, 음식, 선물을 만듭니다. 만든 음식은 효과가 오래갑니다.", 19, Color(.6, .75, .85))
+	_paged(p, Gen.CRAFT, 7, func(c):
+		var r := row(p); var can := true; var need := PackedStringArray(); for k in c[1]: var h := int(G.d.cargo.get(k, 0)); can = can and h >= c[1][k]; need.append("%s %d/%d" % [k, h, c[1][k]])
+		lab(r, c[0], 23, Gen.col(c[0]).lightened(.3) if c[2] == 0 else Color(.6, .85, 1), true); lab(r, "  ".join(need), 18, Color(1, .85, .5) if can else Color(.55, .62, .68)); lab(r, "연료 +%d" % c[2] if c[2] else "%d cr" % Gen.cost(c[0]), 18, Color(.6, 1, .7)); btn(r, "만들기", func(): _make(c), can, 96))
+func _make(c: Array) -> void:
+	for k in c[1]: G.d.cargo[k] = int(G.d.cargo[k]) - int(c[1][k])
+	Sfx.play("confirm"); G.xp(6); if c[2]: G.d.fuel = minf(G.d.fuel + c[2], G.fuel_max()); G.say("%s 완성. 연료 +%d" % [c[0], c[2]], Color(.6, .85, 1)); G.changed.emit()
+	else: M.forage.got(c[0], 1)
+	open()
 
 func _up(p: Node) -> void:
 	lab(p, "함선 개조" + ("" if M.docked else "  (정거장에서 가능)"), 26, Color(.7, .95, 1))
@@ -110,9 +126,10 @@ func _build(p: Node) -> void:
 		var r := row(p); lab(r, b[0], 23); lab(r, b[3], 17, Color(.6, .75, .85), true); lab(r, need + ("%d cr" % b[2] if b[2] else "무료"), 18, Color(1, .85, .5)); btn(r, "설치", func(): M.build(k); open(), can, 80)
 
 func _codex(p: Node) -> void:
-	var s: Dictionary = G.d.stats; lab(p, "탐험 기록", 26, Color(.7, .95, 1)); para(p, "항성계 %d곳 · 점프 %d회 · 착륙 %d회 · 발견 %d종 · 채굴 %d개 · 완료 의뢰 %d건\n비행 %s · 걸음 %s · 여행 시간 %s" % [G.d.visited.size(), s.jumps, s.lands, G.d.disc.size(), s.mined, s.get("done", 0), U.dist_str(s.dist), U.dist_str(s.steps), U.time_str(s.time)], 21)
+	var s: Dictionary = G.d.stats; lab(p, "탐험 기록", 26, Color(.7, .95, 1)); para(p, "항성계 %d곳 · 점프 %d회 · 착륙 %d회 · 발견 %d종 · 채굴 %d개 · 채취 %d개 · 완료 의뢰 %d건\n비행 %s · 걸음 %s · 여행 시간 %s" % [G.d.visited.size(), s.jumps, s.lands, G.d.disc.size(), s.mined, s.get("picked", 0), s.get("done", 0), U.dist_str(s.dist), U.dist_str(s.steps), U.time_str(s.time)], 21)
 	lab(p, "업적 %d/%d" % [G.d.ach.size(), G.ACH.size()], 24, Color(1, .85, .5)); var g := GridContainer.new(); g.columns = 3; p.add_child(g)
 	for k in G.ACH: lab(g, ("★ " if G.d.ach.has(k) else "☆ ") + G.ACH[k][0] + "   ", 18, Color(1, .85, .4) if G.d.ach.has(k) else Color(.45, .55, .62)).tooltip_text = G.ACH[k][1]
+	var bk: Array = Gen.BIO.keys().filter(func(k): return not Gen.BIO[k].has("made")); var fd := bk.filter(func(k): return G.d.disc.has("bio|" + k)); para(p, "채취 도감 %d/%d   " % [fd.size(), bk.size()] + ", ".join(bk.map(func(k): return k if fd.has(k) else "???")), 18, Color(.7, 1, .75))
 	lab(p, "최근 발견", 24, Color(1, .85, .5)); var vs: Array = G.d.disc.values(); vs.reverse(); _paged(p, vs, 5, func(v): lab(p, "· " + str(v), 20))
 
 func _settings(p: Node) -> void:
@@ -125,7 +142,7 @@ func _settings(p: Node) -> void:
 	btn(p, "시점 다시 맞추기", M.recenter)
 
 func _help(p: Node) -> void:
-	for t in [["조종석", "왼손 그립: 추력 레버   오른손 그립: 조종간 (손목을 기울이고 비틀기)\n그립 없이도 왼쪽 스틱 위아래=속도, 좌우=롤 / 오른쪽 스틱=방향\n하늘의 별이나 행성을 가리키고 트리거: 목표 지정   A: 화면에 뜨는 행동   B: 자동항법\n조종간을 쥔 채 트리거: 레이저   왼손 Y: 좌석에서 일어서기   X: 메뉴"], ["걸을 때", "왼쪽 스틱: 이동   오른쪽 스틱: 회전   A: 점프 (길게: 제트팩)\n오른손 트리거: 채굴 레이저   왼손 트리거: 스캔   B: 호버바이크 부르기\nY: 함선 타기, 조사하기"], ["맨손", "핀치=트리거, 주먹=그립. 허공에서 핀치한 채 손을 끌면 스틱처럼 이동/회전합니다.\n왼손 손목을 보면 메뉴/행동/점프/바이크 버튼이 있습니다."], ["팁", "처음엔 B를 눌러 달까지 자동항법으로 가서 A로 착륙해 보세요.\n연료가 떨어지면 별 가까이 가면 채워집니다. 블랙홀에 뛰어들면 다른 은하로 갑니다."]]: lab(p, t[0], 24, Color(1, .85, .5)); para(p, t[1], 19)
+	for t in [["조종석", "왼손 그립: 추력 레버   오른손 그립: 조종간 (손목을 기울이고 비틀기)\n그립 없이도 왼쪽 스틱 위아래=속도, 좌우=롤 / 오른쪽 스틱=방향\n하늘의 별이나 행성을 가리키고 트리거: 목표 지정   A: 화면에 뜨는 행동   B: 자동항법\n조종간을 쥔 채 트리거: 레이저   왼손 Y: 좌석에서 일어서기   X: 메뉴"], ["걸을 때", "왼쪽 스틱: 이동   오른쪽 스틱: 회전   A: 점프 (길게: 제트팩)\n오른손 트리거: 채굴 레이저   왼손 트리거: 스캔   B: 호버바이크 부르기\nY: 함선 타기, 조사하기"], ["채취", "꽃·열매·버섯·수정에 손을 대고 그립을 쥔 채 당기면 뜯깁니다. 멀리 있으면 가리키고 그립: 손으로 날아옵니다.\n놓으면 가방, 휘두르며 놓으면 던지기, 입에 가져가면 먹기. 동물에게 내밀면 친구가 됩니다.\n오른손 트리거로 나무를 베면 통나무가 나오고, 발밑을 가리키고 그립을 쥐면 흙이나 물을 담습니다."], ["맨손", "핀치=트리거, 주먹=그립. 허공에서 핀치한 채 손을 끌면 스틱처럼 이동/회전합니다.\n왼손 손목을 보면 메뉴/행동/점프/바이크 버튼이 있습니다."], ["팁", "처음엔 B를 눌러 달까지 자동항법으로 가서 A로 착륙해 보세요.\n연료가 떨어지면 별 가까이 가면 채워집니다. 블랙홀에 뛰어들면 다른 은하로 갑니다."]]: lab(p, t[0], 24, Color(1, .85, .5)); para(p, t[1], 19)
 
 class StarMap extends Control:
 	var stars: Array; var center: Vector3; var rng := 5.0; var menus: Menus; var _hov := -1

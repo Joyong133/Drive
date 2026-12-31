@@ -8,9 +8,9 @@ var cat: Catalog
 var time := 0.0            # J2000 이후 초
 var time_scale := 1.0
 var d := {}
-const DEF := {"credits": 2500, "xp": 0, "star": "sol", "gal": 0, "cargo": {}, "fuel": 100.0, "up": {"engine": 1, "jump": 1, "tank": 1, "cargo": 1, "laser": 1, "scan": 1, "jet": 1}, "disc": {}, "codex": {}, "missions": [], "base": {}, "stats": {"dist": 0.0, "jumps": 0, "lands": 0, "mined": 0, "scans": 0, "time": 0.0, "steps": 0.0, "kills": 0}, "opt": {"sfx": 0.8, "music": 0.7, "turn": 45, "vignette": 1, "scale": 1.0, "hz": 72, "invert": 0, "lines": 0, "labels": 1, "seat": 0.0}, "first": 1, "ach": {}, "visited": {}, "date_off": 0.0, "paint": 0}
+const DEF := {"credits": 2500, "xp": 0, "star": "sol", "gal": 0, "cargo": {}, "fuel": 100.0, "up": {"engine": 1, "jump": 1, "tank": 1, "cargo": 1, "laser": 1, "scan": 1, "jet": 1}, "disc": {}, "codex": {}, "missions": [], "base": {}, "stats": {"dist": 0.0, "jumps": 0, "lands": 0, "mined": 0, "scans": 0, "time": 0.0, "steps": 0.0, "kills": 0, "picked": 0}, "opt": {"sfx": 0.8, "music": 0.7, "turn": 45, "vignette": 1, "scale": 1.0, "hz": 72, "invert": 0, "lines": 0, "labels": 1, "seat": 0.0}, "first": 1, "ach": {}, "visited": {}, "date_off": 0.0, "paint": 0}
 const UP := {"engine": ["크루즈 엔진", "최고 속도", 1200], "jump": ["점프 드라이브", "점프 거리", 1800], "tank": ["연료 탱크", "연료 용량", 900], "cargo": ["화물칸", "적재량", 800], "laser": ["채굴 레이저", "채굴 속도와 화력", 1000], "scan": ["스캐너", "스캔 거리와 속도", 700], "jet": ["제트팩", "비행 시간과 추력", 700]}
-const ACH := {"first_jump": ["첫 성간 도약", "다른 별로 점프하기"], "moon": ["작은 한 걸음", "달에 착륙하기"], "mars": ["붉은 행성", "화성에 착륙하기"], "gasdive": ["구름 잠수부", "가스 행성 대기에 들어가기"], "bh": ["사건의 지평선 너머", "블랙홀을 통과하기"], "life": ["우리는 혼자가 아니다", "외계 동물 스캔하기"], "eva": ["유영", "우주 공간으로 나가기"], "base": ["개척자", "기지 구조물 세우기"], "sys10": ["방랑자", "항성계 10곳 방문"], "sys100": ["은하의 순례자", "항성계 100곳 방문"], "rich": ["백만장자", "1,000,000 크레딧 모으기"], "center": ["은하의 심장", "궁수자리 A*에 도착"], "home": ["귀향", "다른 별을 다녀와 지구에 착륙"], "speed": ["광속 돌파", "빛보다 빠르게 날기"], "ruin": ["고대의 목소리", "외계 유적 조사하기"]}
+const ACH := {"pick": ["첫 수확", "손으로 무언가를 채취하기"], "herbal": ["식물학자", "채취물 12종 모으기"], "friend": ["종을 넘은 우정", "동물에게 먹이 주기"], "first_jump": ["첫 성간 도약", "다른 별로 점프하기"], "moon": ["작은 한 걸음", "달에 착륙하기"], "mars": ["붉은 행성", "화성에 착륙하기"], "gasdive": ["구름 잠수부", "가스 행성 대기에 들어가기"], "bh": ["사건의 지평선 너머", "블랙홀을 통과하기"], "life": ["우리는 혼자가 아니다", "외계 동물 스캔하기"], "eva": ["유영", "우주 공간으로 나가기"], "base": ["개척자", "기지 구조물 세우기"], "sys10": ["방랑자", "항성계 10곳 방문"], "sys100": ["은하의 순례자", "항성계 100곳 방문"], "rich": ["백만장자", "1,000,000 크레딧 모으기"], "center": ["은하의 심장", "궁수자리 A*에 도착"], "home": ["귀향", "다른 별을 다녀와 지구에 착륙"], "speed": ["광속 돌파", "빛보다 빠르게 날기"], "ruin": ["고대의 목소리", "외계 유적 조사하기"]}
 
 func _enter_tree() -> void:
 	font = load("res://assets/font/Pretendard-SemiBold.otf")
@@ -45,7 +45,12 @@ func up_cost(k: String) -> int: return int(UP[k][2] * pow(1.55, up(k) - 1))
 func cargo_max() -> int: return 40 + 30 * (up("cargo") - 1)
 func cargo_used() -> int:
 	var n := 0
-	for k in d.cargo: n += int(d.cargo[k])
+	for k in d.cargo: if not Gen.BIO.has(k): n += int(d.cargo[k])
+	return n
+func bag_max() -> int: return 60 + 30 * (up("cargo") - 1)
+func bag_used() -> int:
+	var n := 0
+	for k in d.cargo: if Gen.BIO.has(k): n += int(d.cargo[k])
 	return n
 func fuel_max() -> float: return 100.0 + 40.0 * (up("tank") - 1)
 func jump_range() -> float: return 5.0 * pow(1.28, up("jump") - 1)   # pc
@@ -67,9 +72,9 @@ func credits(n: int) -> void:
 	changed.emit()
 
 func add_cargo(k: String, n: int) -> int:
-	var m := mini(n, cargo_max() - cargo_used())
-	if m <= 0: say("화물칸이 가득 찼습니다. 정거장에서 팔아 주세요", Color(1, .5, .3)); return 0
-	d.cargo[k] = int(d.cargo.get(k, 0)) + m; d.stats.mined += m; Missions.event("mine", {"ore": k, "n": m}); changed.emit(); return m
+	var bio := Gen.BIO.has(k); var m := mini(n, bag_max() - bag_used() if bio else cargo_max() - cargo_used())
+	if m <= 0: say("채집 가방이 가득 찼습니다. 먹거나 조합하거나 정거장에서 팔아 주세요" if bio else "화물칸이 가득 찼습니다. 정거장에서 팔아 주세요", Color(1, .5, .3)); return 0
+	d.cargo[k] = int(d.cargo.get(k, 0)) + m; d.stats["picked" if bio else "mined"] += m; Missions.event("mine", {"ore": k, "n": m}); changed.emit(); return m
 
 func say(t: String, c := Color(.8, .95, 1)) -> void: toast.emit(t, c)
 

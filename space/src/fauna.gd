@@ -18,7 +18,7 @@ func _design(r: RandomNumberGenerator, i: int) -> Dictionary:
 	var k := {"plan": plan, "size": r.randf_range(.5, 1.9) if not earth else [1.0, .4, .42][i], "speed": r.randf_range(1.2, 3.5), "name": Gen.syll(r) + {"strider": " 사슴", "hopper": " 토끼", "floater": " 해파리", "flyer": " 가오리", "crawler": " 딱정벌레"}[plan], "n": r.randi_range(2, 6), "key": "%s-%d" % [sf.body.name, i]}
 	if earth: k.name = ["사슴", "갈매기", "토끼"][i]
 	var ms: String = {"strider": "strider2" if r.randf() < .4 else "strider"}.get(plan, plan); if earth: ms = ["deer", "gull", "rabbit"][i]
-	k["h"] = {"strider": 1.0, "hopper": .36, "floater": 3.0, "flyer": 14.0, "crawler": .25}[plan]; k["mesh"] = load("res://assets/mesh/fa_%s.res" % ms); k["foot"] = {"strider": .62, "hopper": .42, "floater": .7, "flyer": 1.0, "crawler": .6}[plan]
+	k["h"] = {"strider": 1.0, "hopper": .36, "floater": 3.0, "flyer": 14.0, "crawler": .25}[plan]; k["mesh"] = load("res://assets/mesh/fa_%s.res" % ms); k["foot"] = {"strider": .62, "hopper": .42, "floater": .7, "flyer": 1.0, "crawler": .6}[plan]; k["front"] = -(k.mesh as Mesh).get_aabb().position.z
 	var m := U.shader_mat("res://shaders/jelly.gdshader" if plan == "floater" else "res://shaders/creature.gdshader"); k["mat"] = m; var P := {"c_back": c, "c_glow": Color.from_hsv(c2.h, .65, 1.0)}
 	if plan != "floater":
 		P.merge({"detail": sf._detail, "c_belly": Color.from_hsv(c.h, c.s * .45, minf(c.v * 1.25, .95)), "c_mark": c2.darkened(.25), "mark": r.randf_range(.5, 1), "hop": 1.0 if plan == "hopper" else 0.0, "flap": .55 if plan == "flyer" else 0.0})
@@ -48,8 +48,15 @@ func tick(dt: float, px: float, pz: float, alt: float) -> void:
 			h.next = _t + randf_range(1.5, 6); h.ty = randf() * TAU; h.tsp = 0.0 if randf() < .4 else randf_range(.4, 1)
 			if d < 30 and randf() < .45: h.ty = atan2(-dx, -dz); h.tsp = .5      # 다가와서 구경
 			if d < 40 and randf() < .12: Sfx.play("creature", -14 - d * .3, 1.3 / h.s)
-		if d < 3.5 and k.plan != "floater": h.ty = atan2(dx, dz); h.tsp = 2.2; h.next = _t + 2.5  # 놀라 도망
-		h.yaw = lerp_angle(h.yaw, h.ty, minf(dt * 1.6, 1)); h.sp = U.damp(h.sp, h.tsp * k.speed, 2.5, dt); h.ph += dt * (1.0 + h.sp * 2.2 / h.s)
+		var lu = null; var ld := 14.0; if k.plan in ["strider", "hopper", "crawler"]: for q in sf.lures: var e := Vector2(q.x - x, q.z - z).length(); if e < ld: ld = e; lu = q
+		var mun := false; var low := 1.0
+		if lu != null: # 먹이를 보면 다가와 먹는다
+			h.ty = atan2(x - lu.x, z - lu.z); h.next = _t + .6; var gap: float = ld - k.front * h.s - .04; h.tsp = clampf(gap * .8, -.3, 1.2); low = clampf(1.15 - lu.up / maxf(.95 * h.s, .1), 0, 1); if absf(gap) < .22 and absf(wrapf(h.ty - h.yaw, -PI, PI)) < .35: mun = true; h["mu"] = h.get("mu", 0.0) + dt; if h.mu > 1.4: h.mu = 0.0; lu.done = h # 입이 먹이에 닿게 멈춘다
+		elif h.get("tame"):
+			if d > 6.5: h.ty = atan2(-dx, -dz); h.tsp = clampf(d * .14, .6, 2.0); h.next = _t + .8 # 친구는 따라온다
+			elif d < k.front * h.s + .9: h.ty = atan2(-dx, -dz); h.tsp = 0.0; h.next = _t + .5 # 몸에 부딪히지 않고 앞에 선다
+		elif d < 3.5 and k.plan != "floater": h.ty = atan2(dx, dz); h.tsp = 2.2; h.next = _t + 2.5  # 놀라 도망
+		h.yaw = lerp_angle(h.yaw, h.ty, minf(dt * (3.2 if lu != null else 1.6), 1)); h.sp = U.damp(h.sp, h.tsp * k.speed, 2.5, dt); h.ph += dt * (1.0 + h.sp * 2.2 / h.s)
 		var f := Vector3(-sin(h.yaw), 0, -cos(h.yaw)); n.position += f * h.sp * dt; var gy := sf.ground(n.position.x + sf.ox, n.position.z + sf.oz); if gy < sf.sea + .2 and k.plan in ["strider", "hopper", "crawler"]: n.position -= f * h.sp * dt; h.ty = h.yaw + PI; h.next = _t + 3; gy = h.y
 		h.y = U.damp(h.y, maxf(gy, sf.sea), 8, dt); var y: float = h.y + k.h * h.s; var pitch := 0.0; var ph: float = h.ph
 		match k.plan:
@@ -59,5 +66,5 @@ func tick(dt: float, px: float, pz: float, alt: float) -> void:
 			"strider": y += sin(ph * 2) * .03; pitch = sin(ph) * .02
 		n.position.y = y; n.rotation = Vector3(pitch, h.yaw, 0)
 		var mt: ShaderMaterial = h.mat; var idle: bool = h.sp < .25 and k.plan in ["strider", "hopper"]; var toy := wrapf(atan2(-dx, -dz) - h.yaw, -PI, PI); var see: bool = d < 16 # 가까우면 이쪽을 본다
-		h.nod = U.damp(h.nod, (k.get("graze", 0.0) if idle and not see and sin(ph * .35) > -.2 else sin(ph * 2.0) * .05 * clampf(h.sp, 0, 1)), 1.6, dt); h.turn = U.damp(h.turn, clampf(toy, -.9, .9) if see and absf(toy) < 2.0 else sin(ph * .23) * .25, 2.2, dt)
-		mt.set_shader_parameter("ph", ph); if k.plan != "floater": mt.set_shader_parameter("gait", clampf(h.sp * .75, 0, 1.15)); mt.set_shader_parameter("nod", h.nod); mt.set_shader_parameter("turn", -h.turn)
+		h.nod = U.damp(h.nod, (k.get("graze", 0.0) if idle and not see and sin(ph * .35) > -.2 else k.get("graze", 0.0) * low + sin(_t * 11.0) * .06 if mun else sin(ph * 2.0) * .05 * clampf(h.sp, 0, 1)), 1.6, dt); h.turn = U.damp(h.turn, clampf(toy, -.9, .9) if see and absf(toy) < 2.0 else sin(ph * .23) * .25, 2.2, dt)
+		mt.set_shader_parameter("ph", ph); if k.plan != "floater": mt.set_shader_parameter("gait", clampf(absf(h.sp) * .75, 0, 1.15)); mt.set_shader_parameter("nod", h.nod); mt.set_shader_parameter("turn", -h.turn)

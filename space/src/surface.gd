@@ -61,6 +61,11 @@ var ores: Array = []                 # {pos(지형), ore, n, node, hp, key}
 var pois: Array = []                 # {pos, type, name, node, done}
 var _poi_cells := {}
 var mined := {}
+var items: Array = []                # 채취물 (forage.gd)
+var finds: Array = []
+var fmats := {}
+var lures: Array = []                # 동물이 관심을 갖는 먹이
+var _cutd := {}                      # 베어 낸 나무 {칸: [[종, 번호, 위치, 굵기]]}
 var fauna: Fauna
 var _detail: Texture2D
 var _tick := 0.0
@@ -133,7 +138,7 @@ func stop() -> void:
 	_tasks.clear(); _done.clear(); _cdone.clear()
 	for c in [_chunks, _pending, _want, _cells, _cbusy, _grass, _poi_cells, _bufs, _gbusy, _nodes]: c.clear()
 	_gdone.clear(); _ndone.clear(); _nbusy = false; _npos = Vector2(1e9, 1e9)
-	ores.clear(); pois.clear(); _sh_fix.clear(); fauna = null; water = null
+	ores.clear(); pois.clear(); _sh_fix.clear(); items.clear(); finds = []; fmats.clear(); lures.clear(); _cutd.clear(); fauna = null; water = null
 	if root: root.queue_free(); root = null
 
 # ---------- 높이 ----------
@@ -263,6 +268,7 @@ func _species(sd: int) -> void:
 			var gc := (gp[1] as Color).lerp(gp[3], .3).lightened(.25)
 			for q in [[15, 70], [7, 14], [8, 50]]: grass.append({"mesh": Flora.grass(q[0], gc if q[0] != 7 else (gp[3] as Color).lightened(.1), .85), "n": q[1], "rock": false})
 	elif body.kind == "crystal": for i in 3: species.append(Flora.plant(sd + 100 + i * 13, "crystal", pal))
+	finds = Forage.table(self)
 	for i in 2: grass.append({"mesh": rock(rocks[i], 2), "n": 6 if life else 20, "rock": true})
 
 func _scatter(c: Vector2i, gen: int) -> void:
@@ -304,7 +310,7 @@ func _scatter_grass(c: Vector2i, gen: int) -> void:
 			var s := r.randf_range(.28, .5) + pow(r.randf(), 4.0) * .55 if not g.rock else .03 + pow(r.randf(), 3.0) * .22; var b := Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3(s, s, s)); if g.rock: b = Basis(Vector3(r.randf(), 1, r.randf()).normalized(), r.randf() * TAU).scaled(Vector3(s, s, s)); h -= s * .25
 			buf.append_array([b.x.x, b.y.x, b.z.x, x, b.x.y, b.y.y, b.z.y, h, b.x.z, b.y.z, b.z.z, z])
 		out.append(buf)
-	_mx.lock(); _gdone.append([c, out, gen]); _mx.unlock()
+	var its: Array = Forage.scatter(self, c); _mx.lock(); _gdone.append([c, out, gen, its]); _mx.unlock()
 
 func _gather(px: float, pz: float, cells: Dictionary, gen: int, bx: float, bz: float) -> void:
 	## 가까운 식물/바위만 모아 고해상도 메시로 그린다
@@ -316,7 +322,7 @@ func _gather(px: float, pz: float, cells: Dictionary, gen: int, bx: float, bz: f
 			var b: PackedFloat32Array = cells[c][si]
 			for i in range(0, b.size(), 12):
 				var x := b[i + 3] + dx; var z := b[i + 11] + dz
-				if (x - px) * (x - px) + (z - pz) * (z - pz) < R2: var q := b.slice(i, i + 12); q[3] = x - bx; q[11] = z - bz; buf.append_array(q)
+				if (x - px) * (x - px) + (z - pz) * (z - pz) < R2 and absf(b[i + 5]) + absf(b[i + 6]) + absf(b[i + 4]) > 1e-5: var q := b.slice(i, i + 12); q[3] = x - bx; q[11] = z - bz; buf.append_array(q)
 		out.append(buf)
 	_mx.lock(); _ndone.append([out, bx, bz, gen]); _mx.unlock()
 
@@ -328,11 +334,13 @@ func _update_props(px: float, pz: float, alt: float) -> void:
 			_cbusy[c] = true; _task(_scatter.bind(c, _gen))
 	_mx.lock(); var it = _cdone.pop_front(); var gt = _gdone.pop_front(); var nt = _ndone.pop_front(); _mx.unlock()
 	if it != null and it[3] == _gen:
-		var c: Vector2i = it[0]; var n := Node3D.new(); root.add_child(n); n.position = Vector3(c.x * CELL - ox, 0, c.y * CELL - oz); _cells[c] = n; _cbusy.erase(c); _bufs[c] = it[1]; _nver += 1
+		var c: Vector2i = it[0]; var n := Node3D.new(); root.add_child(n); n.position = Vector3(c.x * CELL - ox, 0, c.y * CELL - oz); _cells[c] = n; _cbusy.erase(c); for q in _cutd.get(c, []): _wipe(it[1], it[4], q[0], q[1]); _stump(n, q)
+		_bufs[c] = it[1]; _nver += 1
 		var close := maxi(absi(c.x - cc.x), absi(c.y - cc.y)) <= 1
 		for i in it[1].size():
 			var mi := _mm(species[i].far if i < ns else rock(rocks[i - ns], 1 if close else 2), it[1][i], pm[1] if i < ns else rm[1], Vector3.ZERO, n); if mi and i >= ns: mi.set_meta("rk", rocks[i - ns])
-		var bm := _mm(_blob_mesh(), it[4], blob_mat, Vector3.ZERO, n); if bm: bm.extra_cull_margin = 30
+			elif mi: mi.set_meta("si", i)
+		var bm := _mm(_blob_mesh(), it[4], blob_mat, Vector3.ZERO, n); if bm: bm.extra_cull_margin = 30; bm.set_meta("blob", 1)
 		for o in it[2]:
 			if mined.has(body.name + o[3]): continue
 			var node := U.inst(root, Flora.ore_mesh(o[1], hash(o[3])), Flora.mat(), Vector3(o[0].x - ox, o[0].y, o[0].z - oz)); node.scale = Vector3.ONE * (.7 + o[2] * .06); ores.append({"pos": o[0], "ore": o[1], "n": o[2], "node": node, "hp": 1.0, "key": body.name + o[3], "cell": c})
@@ -358,7 +366,24 @@ func _update_props(px: float, pz: float, alt: float) -> void:
 		if gt != null and gt[2] == _gen:
 			var c: Vector2i = gt[0]; _gbusy.erase(c); var n := Node3D.new(); root.add_child(n); n.position = Vector3(c.x * GS - ox, 0, c.y * GS - oz); _grass[c] = n
 			for i in gt[1].size(): _mm(grass[i].mesh, gt[1][i], rm[2] if grass[i].rock else pm[2], Vector3.ZERO, n)
-		for c in _grass.keys(): if absi(c.x - g.x) > 4 or absi(c.y - g.y) > 4 or alt > 60: _grass[c].queue_free(); _grass.erase(c)
+			for a in gt[3]: Forage.make(self, n, a, c)
+		for c in _grass.keys(): if absi(c.x - g.x) > 4 or absi(c.y - g.y) > 4 or alt > 60: _grass[c].queue_free(); _grass.erase(c); items = items.filter(func(q): return q.cell != c)
+## 나무 한 그루를 배치에서 지운다 (blob: 접지 그림자)
+static func _wipe(sets: Array, blob: PackedFloat32Array, si: int, i: int) -> void:
+	var b: PackedFloat32Array = sets[si]; var k := i * 12; var x := b[k + 3]; var z := b[k + 11]; for j in 12: if j % 4 != 3: b[k + j] = 0.0
+	sets[si] = b
+	for q in range(0, blob.size(), 12): if absf(blob[q + 3] - x) < .001 and absf(blob[q + 11] - z) < .001: for j in 12: if j % 4 != 3: blob[q + j] = 0.0
+func _stump(n: Node3D, q: Array) -> void:
+	if q[3] > 0.0: var k: float = q[3] / .17; var mi := U.inst(n, load("res://assets/mesh/h_stump.res"), Forage.mats(self, "목재" if body.kind == "terra" else "외계 목질", 0)[0], q[2] + Vector3(0, .10 * k, 0)); mi.scale = Vector3.ONE * k; mi.rotation.y = q[1]; mi.visibility_range_end = 90; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+func cut(c: Vector2i, si: int, i: int, tw: float) -> Transform3D:
+	var sets: Array = _bufs[c].duplicate(); var b: PackedFloat32Array = sets[si].duplicate(); sets[si] = b; var k := i * 12; var T := Transform3D(Basis(Vector3(b[k], b[k + 4], b[k + 8]), Vector3(b[k + 1], b[k + 5], b[k + 9]), Vector3(b[k + 2], b[k + 6], b[k + 10])), Vector3(b[k + 3] + c.x * CELL, b[k + 7], b[k + 11] + c.y * CELL))
+	var bm: MultiMeshInstance3D = null; var fm: MultiMeshInstance3D = null
+	for m in _cells[c].get_children(): if m.has_meta("blob"): bm = m
+	else: if m.get_meta("si", -1) == si: fm = m
+	var bl := bm.multimesh.buffer if bm else PackedFloat32Array(); _wipe(sets, bl, si, i); _bufs[c] = sets; _nver += 1; if bm: bm.multimesh.buffer = bl
+	if fm: fm.multimesh.buffer = sets[si]
+	if not _cutd.has(c): _cutd[c] = []
+	var q := [si, i, T.origin - Vector3(c.x * CELL, 0, c.y * CELL), tw * T.basis.y.length()]; _cutd[c].append(q); _stump(_cells[c], q); return T
 var _lcc := Vector2i(99999, 0)
 var _nseen := -1
 static var _bq: ArrayMesh

@@ -19,7 +19,7 @@ static func plant(sd: int, kind: String, pal: Array, earth := false) -> Dictiona
 	var f: String = forms[r0.randi() % forms.size()]; return form(f, sd, kind, pal, earth)
 
 static func form(f: String, sd: int, kind: String, pal: Array, earth := false) -> Dictionary:
-	var o := {"scale": Vector2(.7, 1.4), "density": .6, "tall": true, "form": f, "r": 2.0, "h": 5.0}; o["mesh"] = _make(f, U.rng(sd + 5), kind, pal, earth, 1, o); o["far"] = _make(f, U.rng(sd + 5), kind, pal, earth, 0, o); return o
+	var o := {"scale": Vector2(.7, 1.4), "density": .6, "tall": true, "form": f, "r": 2.0, "h": 5.0, "tw": .2, "fruit": []}; o["mesh"] = _make(f, U.rng(sd + 5), kind, pal, earth, 1, o); o["far"] = _make(f, U.rng(sd + 5), kind, pal, earth, 0, o); return o
 
 static func _dir(r: RandomNumberGenerator) -> Vector3: var a := r.randf() * TAU; var y := r.randf_range(-.55, 1.0); var c := sqrt(maxf(1 - y * y, 0)); return Vector3(cos(a) * c, y, sin(a) * c)
 
@@ -36,7 +36,7 @@ static func _make(f: String, r: RandomNumberGenerator, kind: String, pal: Array,
 	var trunk := W if kind == "terra" else (pal[2] as Color).darkened(.1); var glow := func(c: Color, k: float) -> Color: return Color(c.r, c.g, c.b, 1.0 - k)
 	match f:
 		"conifer":
-			var h := r.randf_range(8, 15); var w := h * r.randf_range(.19, .27); o.r = w; o.h = h; o.density = .75
+			var h := r.randf_range(8, 15); var w := h * r.randf_range(.19, .27); o.r = w; o.h = h; o.density = .75; o.tw = h * .021
 			if q:
 				m.tube([Vector3.ZERO, Vector3(0, h * .5, 0), Vector3(0, h * .96, 0)], [h * .022, h * .013, .02], 7, 18, trunk); var n := int(h * 1.05)
 				for i in n:
@@ -47,12 +47,13 @@ static func _make(f: String, r: RandomNumberGenerator, kind: String, pal: Array,
 				for j in 3: var a := PI * j / 3; m.card(Vector3(0, h * .04, 0), Vector3(0, h * .97, 0), Vector3(cos(a), 0, sin(a)) * w * 1.25, j % 2, leaf * .82, Vector3(0, h * .1, 0), .2, 1, 0, null, .3)
 		"broad", "birch", "acacia":
 			var bi := f == "birch"; var ac := f == "acacia"; var h := r.randf_range(5.5, 10.0); var tw := h * (.028 if bi else .042); var bk := 19 if bi else 16; if ac: bk = 18
-			var top := Vector3(r.randfn(0, .5), h * (.5 if not ac else .62), r.randfn(0, .5)); var lay: int = 4 if bi else (5 if ac else 2 + r.randi() % 2); var nl := r.randi_range(4, 6); var R := h * (.2 if bi else .27); o.r = R * 1.7; o.h = h
+			var top := Vector3(r.randfn(0, .5), h * (.5 if not ac else .62), r.randfn(0, .5)); var lay: int = 4 if bi else (5 if ac else 2 + r.randi() % 2); var nl := r.randi_range(4, 6); var R := h * (.2 if bi else .27); o.r = R * 1.7; o.h = h; o.tw = tw
 			m.tube([Vector3(0, -.2, 0), Vector3(0, .35, 0), top * .55 + Vector3(r.randfn(0, .15), 0, r.randfn(0, .15)), top], [tw * 1.6, tw * 1.05, tw * .85, tw * .6], 8 if q else 4, bk, trunk); var sh := Color(leaf.r, leaf.g, leaf.b)
 			for i in nl:
 				var a := TAU * i / nl + r.randfn(0, .25); var up := r.randf_range(.35, 1.0) if not ac else r.randf_range(.12, .3); var c := top + Vector3(cos(a) * R * (.75 if not ac else 1.15), h * .36 * up, sin(a) * R * (.75 if not ac else 1.15)); if i == nl - 1: c = top + Vector3(0, h * (.36 if not ac else .2), 0)
 				if q: m.tube([top * .82, top * .9 + (c - top) * .45 + Vector3(0, .1, 0), c], [tw * .5, tw * .3, tw * .12], 5, bk, trunk)
-				var s := Vector3(R, R * (.72 if not ac else .3), R) * r.randf_range(.75, 1.05); var rr := U.rng(r.randi()); _canopy(m, rr, c, s, (13 if not ac else 10) if q else 4, R * (1.0 if q else 1.75), lay, sh, .75 if ac else 0.0)
+				var s := Vector3(R, R * (.72 if not ac else .3), R) * r.randf_range(.75, 1.05); if q and f == "broad" and i < 5: o.fruit.append(c + Vector3(cos(a) * s.x * .35, -s.y * .86, sin(a) * s.z * .35))
+				var rr := U.rng(r.randi()); _canopy(m, rr, c, s, (13 if not ac else 10) if q else 4, R * (1.0 if q else 1.75), lay, sh, .75 if ac else 0.0)
 		"bush":
 			o.density = 1.1; o.scale = Vector2(.5, 1.5); o.tall = false; o.r = .9; o.h = 1.1; var lay := [2, 3, 4, 5, 13][r.randi() % 5] as int
 			for i in (15 if q else 5): var a := r.randf() * TAU; var t := r.randf_range(.1, 1.1); var d := Vector3(cos(a) * sin(t), cos(t), sin(a) * sin(t)); var l := r.randf_range(.9, 1.35) * (1.0 if q else 1.3); m.card(Vector3(cos(a), 0, sin(a)) * .12 - Vector3(0, .1, 0), d * l, d.cross(_dir(r)).normalized() * l * .45, lay, leaf * r.randf_range(.75, 1.1), Vector3(0, -.2, 0), .7, 1, .1)
@@ -67,7 +68,7 @@ static func _make(f: String, r: RandomNumberGenerator, kind: String, pal: Array,
 			for i in nf: var a := TAU * i * .382 * 1.0 + r.randfn(0, .1); var e := lerpf(1.1, -.15, float(i) / nf); var d := Vector3(cos(a), e, sin(a)).normalized(); var l := r.randf_range(3.0, 3.9); var tilt := rot(d.cross(Vector3.UP).normalized(), d, r.randfn(0, .35)); m.card(p, d * l, tilt * l * .30, 6, leaf * lerpf(1.1, .7, float(i) / nf), p - Vector3(0, 1.6, 0), .55, 5 if q else 2, l * r.randf_range(.45, .75), null, .5)
 			if q and not alien: for i in 5: m.ball(p + Vector3(cos(i * 1.3) * .22, -.18, sin(i * 1.3) * .22), Vector3(.12, .15, .12), 17, Color(.42, .3, .18), 4)
 		"mush":
-			var h := r.randf_range(2.5, 10); var w := h * r.randf_range(.3, .55); var k := r.randf_range(.45, .85); var b := Vector3(r.randfn(0, .06), 1, r.randfn(0, .06)) * h; o.r = w; o.h = h; var n := 9 if q else 4
+			var h := r.randf_range(2.5, 10); var w := h * r.randf_range(.3, .55); var k := r.randf_range(.45, .85); var b := Vector3(r.randfn(0, .06), 1, r.randfn(0, .06)) * h; o.r = w; o.h = h; o.tw = h * .06; var n := 9 if q else 4
 			m.tube([Vector3(0, -.2, 0), Vector3(0, h * .12, 0), b * .55, b * .97], [h * .10, h * .062, h * .045, h * .055], n, 17, trunk.lightened(.35)); m.ball(b * .93, Vector3(w, w * k, w), 14, glow.call(acc, .12), n, 0, .5, .1, glow.call(acc.darkened(.25), .3), .06, r.randi())
 			m.tube([b * .93, b * .89], [w, h * .05], n * 2, 15, glow.call(pal[0], .75)); if q:
 				for i in 22: var a := r.randf() * TAU; var e := r.randf_range(.15, 1.35); m.ball(b * .93 + Vector3(sin(e) * cos(a) * w, cos(e) * w * k, sin(e) * sin(a) * w), Vector3.ONE * w * r.randf_range(.03, .085) * Vector3(1, .5, 1), 17, glow.call(acc.lightened(.5), .75), 3)

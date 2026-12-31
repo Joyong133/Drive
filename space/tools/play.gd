@@ -2,11 +2,12 @@ extends Node
 ## 개발용: 실제 게임(main.tscn)을 대본대로 돌리고 스크린샷을 남긴다  인자: 출력 시나리오
 var m
 var out: String
-func shot(n: String, w := 6) -> void:
-	for i in w: await get_tree().process_frame
+func shot(n: String, w := 6) -> void: # 소프트웨어 렌더러에서도 게임 시간이 제대로 흐르도록 찍을 때만 3D 를 그린다
+	for i in w - 3: await get_tree().process_frame
+	get_viewport().disable_3d = false; for i in 3: await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	if get_viewport().use_xr: return # 스테레오는 창 화면을 밖에서 캡처한다
-	get_viewport().get_texture().get_image().save_png("%s_%s.png" % [out, n]); print("shot ", n, " fps ", Engine.get_frames_per_second(), " draws ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), " prims ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME))
+	get_viewport().get_texture().get_image().save_png("%s_%s.png" % [out, n]); print("shot ", n, " fps ", Engine.get_frames_per_second(), " draws ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), " prims ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)); get_viewport().disable_3d = true
 func w(t: float) -> void: await get_tree().create_timer(t).timeout
 func look(p: float, y: float) -> void: m.player.cam.rotation = Vector3(p, y, 0)
 func until(f: Callable, t := 40.0) -> bool:
@@ -26,7 +27,7 @@ func _ready() -> void:
 	m = load("res://main.tscn").instantiate(); add_child(m); m.player.cam.position = Vector3(0, 1.6, 0); m.player.cam.fov = 85; m.space.low = true
 	var xr := get_viewport().use_xr; if xr: get_viewport().msaa_3d = Viewport.MSAA_DISABLED; get_viewport().screen_space_aa = 0 as Viewport.ScreenSpaceAA # 시험용 SW 렌더러는 멀티뷰 MSAA 미지원
 	await until(func(): return not m.busy, 50); if xr: await w(1)
-	await call(a[1]); print("DONE ", a[1], " mode=", m.mode, " loc=", m.loc, " landed=", m.landed); get_tree().quit()
+	get_viewport().disable_3d = not xr; await call(a[1]); print("DONE ", a[1], " mode=", m.mode, " loc=", m.loc, " landed=", m.landed); get_tree().quit()
 func cockpit() -> void:
 	await w(3); await shot("a"); look(-.55, 0); await shot("b"); look(0, 1.3); await shot("c"); look(0, 0); m.toggle_menu(); await shot("d", 20); m.panel.visible = false
 	m.stand(); await w(.3); look(-.1, 0); await shot("e", 20); m.player.place(Vector3(0, 0, 4.6), 0, true); await shot("f", 20)
@@ -83,3 +84,99 @@ func ui() -> void:
 	await shot("b"); m.toggle_menu(); m.player.L.sim = {"ax": true}; await w(.3); print("X menu ", m.panel.visible); m.player.L.sim = {}; m.player.R.sim = {}; await w(.3); m.toggle_menu()
 	m.player.L.sim = {"stick": Vector2(0, 1)}; await w(2.5); print("throttle ", m.ship.throttle, " speed ", U.speed_str(m.speed)); m.player.L.sim = {}; var f0: Vector3 = -m.att.z; m.player.R.sim = {"stick": Vector2(1, 0)}; await w(2); print("yaw deg ", rad_to_deg(f0.angle_to(-m.att.z)), " right=", (m.att.x).dot(f0) < 0); m.player.R.sim = {"stick": Vector2(0, 1)}; f0 = -m.att.z; await w(2); print("stick fwd nose down=", (-m.att.z).dot(m.att.y) , " ", m.att.y.dot(f0) > 0)
 	m.player.L.sim = {"by": true}; await w(.3); print("Y stand ", m.mode); m.player.L.sim = {}
+func grab(p: Vector3, off := Vector3.ZERO, gr := 0.0, left := true) -> void: ## 손바닥을 월드 p 에 둔다
+	var h: Hand = m.player.L if left else m.player.R; var inv: Transform3D = m.player.global_transform.affine_inverse(); h.sim = {"aim": Transform3D(Basis(Vector3.RIGHT, -.5), inv * (p + off)), "grip": gr}
+func point(p: Vector3, gr := 0.0, tr := 0.0, left := true) -> void:
+	var h: Hand = m.player.L if left else m.player.R; var inv: Transform3D = m.player.global_transform.affine_inverse(); var hs: Vector3 = inv * (m.player.head() + m.player.head_yaw() * Vector3(-.2 if left else .2, -.35, -.35)); h.sim = {"aim": Transform3D(Basis.looking_at(inv * p - hs, Vector3.UP), hs), "grip": gr, "trigger": tr}
+func face(p: Vector3, d: float, up := 1.6) -> void: ## p 를 d 만큼 떨어져 바라본다
+	var a: Vector3 = p + Vector3(.35, 0, 1).normalized() * d; m.player.cam.rotation = Vector3.ZERO; m.player.place(Vector3(a.x, m._foot_y(a.x, a.z), a.z), atan2(a.x - p.x, a.z - p.z), true); await w(.15); var q: Vector3 = p - m.player.head(); look(atan2(q.y, Vector2(q.x, q.z).length()), 0)
+func toland(n: String, lat := INF, lon := 0.0, high := .5) -> void:
+	near(body(n), 2.5); await w(.3); m.enter_surface(body(n)); await until(func(): return not m.busy, 60)
+	if lat != INF: m.surface.start(body(n), deg_to_rad(lat), deg_to_rad(lon), m.landnode); m.sx = 0; m.sz = 0; await w(.5)
+	m._find_site(); m.landing = true; m.sx = m.site.x; m.sz = m.site.z; m.sy = m.site.y + 4; await until(func(): return m.landed, 60); await until(func(): return not m.surface.items.is_empty() or m.surface.finds.is_empty(), 15); m.exit_ship(); await w(.6)
+func pick() -> void:
+	await toland("지구", 40, 20); var F: Forage = m.forage; print("items ", m.surface.items.size(), " kinds ", m.surface.items.reduce(func(a, q): a[q.k] = a.get(q.k, 0) + 1; return a, {}), " finds ", m.surface.finds)
+	var its: Array = m.surface.items.filter(func(q): return q.k != "나무열매" and q.k != "조개껍데기"); its.sort_custom(func(a, b): return F.gp(a).length() < F.gp(b).length()); var it = its[0]; var p := F.gp(it); await face(p, .85); await w(.5); await shot("a"); print("near ", F.near.size())
+	grab(p, Vector3(0, .02, .02)); await w(.4); print("hover ", F.hov[true] != null, " far ", F.hov[true].far if F.hov[true] else "-"); await shot("b"); grab(p, Vector3(0, .02, .02), 1.0); await w(.2); print("state ", F.H[true].st if F.H[true] else "none"); grab(p, Vector3(0, .08, .05), 1.0); await w(.2); await shot("c"); grab(p, Vector3(.02, .22, .10), 1.0); await w(.3); print("state ", F.H[true].st if F.H[true] else "none"); var hd: Vector3 = m.player.head() + m.player.head_yaw() * Vector3(-.05, -.12, -.38); grab(hd, Vector3.ZERO, 1.0); await w(.8); look(-.1, 0); await shot("d"); grab(hd, Vector3.ZERO, 0.0); await w(.7); print("bag ", G.d.cargo, " used ", G.bag_used())
+	# 멀리서 끌어와 먹기
+	its = m.surface.items.filter(func(q): return Gen.BIO[q.k].has("eat") and q.k != "나무열매"); print("edible ", its.size()); if not its.is_empty():
+		it = its[0]; p = F.gp(it); await face(p, 5.0); await w(.5); p = F.gp(it); point(p); await w(.4); print("far hover ", F.hov[true] != null and F.hov[true].far, " ", F.hov[true].q.k if F.hov[true] else ""); await shot("e"); point(p, 1.0); await w(1.2); print("held ", F.H[true].st if F.H[true] else "none"); var c: Transform3D = m.player.cam.global_transform; grab(c.origin + c.basis * Vector3(0, -.09, -.10), Vector3.ZERO, 1.0); await w(.8); print("buff ", F.buff, " state ", F.H[true])
+	m.player.L.sim = {}
+	# 흙 담기
+	var g0: Vector3 = m.player.head() + m.player.head_yaw() * Vector3(0, 0, -.7); g0.y = m._foot_y(g0.x, g0.z); point(g0, 0.0); await w(.2); point(g0, 1.0); await w(1.0); print("scoop ", F.H[true].o.k if F.H[true] and F.H[true].has("o") else F.H[true]); await shot("f"); point(g0, 0.0); await w(.7); print("bag ", G.d.cargo)
+func chop() -> void:
+	await toland("지구", 40, 20); var F: Forage = m.forage; var S: Surface = m.surface; var best := []; var bd := 1e9; var me: Vector3 = m.terr(m.player.head())
+	for c in S._bufs: for si in S.species.size(): if S.species[si].tall: var b: PackedFloat32Array = S._bufs[c][si]; for i in range(0, b.size(), 12): var q := Vector3(b[i + 3] + c.x * Surface.CELL, b[i + 7], b[i + 11] + c.y * Surface.CELL); var d := q.distance_to(me) + (0.0 if S.species[si].form == "broad" else 60.0); if d < bd: bd = d; best = [q, S.species[si].form, c, si, i / 12]
+	print("tree ", best.slice(1), " d ", bd); var tp: Vector3 = best[0]; m.player.place(m.att.inverse() * (tp - Vector3(m.sx, m.sy, m.sz)) + Vector3(0, 0, 7), 0, true); await w(2.5); var p: Vector3 = m.att.inverse() * (tp - Vector3(m.sx, m.sy, m.sz)); print("hang ", F.hang.size(), " fruit ", S.items.filter(func(q): return q.k == "나무열매").size()); look(.12, 0); await shot("a")
+	point(p + Vector3(0, 1.1, 0), 0.0, 1.0, false); await w(.6); await shot("b"); var t0 := Time.get_ticks_msec(); await until(func(): return not F.falls.is_empty(), 25); print("felled in ", Time.get_ticks_msec() - t0, " cut ", S._cutd.size()); m.player.R.sim = {}; await w(.9); await shot("c"); await until(func(): return F.falls.is_empty(), 20); await w(1.2); print("loose ", F.loose.map(func(o): return o.k)); look(-.25, 0); await shot("d")
+	if not F.loose.is_empty(): var o = F.loose[0]; await face(o.n.global_position, 2.2); await w(.5); point(o.n.global_position, 0, 0, false); await w(.4); print("hov ", F.hov[false] != null); point(o.n.global_position, 1.0, 0, false); await w(1.2); print("hold ", F.H[false].st if F.H[false] else "none"); look(-.3, 0); await shot("e"); point(o.n.global_position, 0, 0, false); await w(.6); print("bag ", G.d.cargo)
+func feed() -> void:
+	await toland("지구", 40, 20); var F: Forage = m.forage; var S: Surface = m.surface; G.d.cargo["산딸기"] = 3; var t: Vector3 = m.terr(m.player.head()); var tr := 0
+	while S.fauna.herd.filter(func(h): return h.k.plan == "strider").is_empty() and tr < 60: S.fauna._spawn(t.x, t.z); tr += 1
+	var h: Dictionary = S.fauna.herd.filter(func(q): return q.k.plan == "strider")[0]; var a: Vector3 = m.player.head() + m.player.head_yaw() * Vector3(0, 0, -8); var ta: Vector3 = m.terr(a); h.node.position = Vector3(ta.x - S.ox, h.node.position.y, ta.z - S.oz); print("herd ", S.fauna.herd.size(), " ", h.k.name); F.take_out("산딸기"); await w(.4); print("out ", F.loose.size()); var o = F.loose[-1]; grab(o.n.global_position, Vector3.ZERO, 0.0, false); await w(.35); grab(o.n.global_position, Vector3.ZERO, 1.0, false); await w(.3); print("hold ", F.H[false].st if F.H[false] else "none"); var hp: Vector3 = m.player.head() + m.player.head_yaw() * Vector3(.15, -.45, -.6); grab(hp, Vector3.ZERO, 1.0, false); look(-.2, 0); print("munch ", await until(func(): return h.get("mu", 0.0) > .5, 25)); var hm: Vector3 = h.node.global_transform * Vector3(0, .1, -h.k.front * .8); print("muzzle to hand ", hm.distance_to(hp), " front ", h.k.front); m.player._toasts.clear(); look(-.3, 0); await shot("a"); print("tame ", await until(func(): return h.get("tame", false), 25), " d ", h.node.global_position.distance_to(m.player.head()), " fed ", G.d.stats.get("fed")); await shot("b"); m.player.R.sim = {}; await w(3); print("follow d ", h.node.global_position.distance_to(m.player.head())); var mn := 99.0; for i in 40: await w(.2); mn = minf(mn, h.node.global_position.distance_to(m.player.head()))
+	print("closest ", mn)
+func craft() -> void:
+	for k in Gen.BIO: if not Gen.BIO[k].has("made"): G.d.cargo[k] = 5
+	G.d.fuel = 20.0; m.toggle_menu(); m.menus.open("cargo"); await shot("a", 12); m.menus.open("craft"); await shot("b", 12); for c in Gen.CRAFT: if c[1].keys().all(func(k): return int(G.d.cargo.get(k, 0)) >= c[1][k]): m.menus._make(c); print("made ", c[0], " fuel ", G.d.fuel)
+	m.menus.open("cargo"); m.menus._scroll = 3; m.menus.open(); await shot("c", 12); m.menus.open("codex"); await shot("d", 12); m.menus.open("help"); await shot("e", 12); m.toggle_menu(); m.ship.set_shelf(); m.stand(); m.player.place(Vector3(.4, 0, 4.0), -PI / 2, true); look(-.05, 0); await shot("f", 12)
+func gas() -> void:
+	near(body("목성"), 2.5); await w(.3); m.enter_surface(body("목성")); await until(func(): return not m.busy, 60); m.ship.throttle = 1.0; await w(20); print("speed ", m.speed, " bag ", G.d.cargo)
+func alien(sid: String, n: String) -> void: ## 외계 행성에 내려 종류별로 하나씩 찍고 뜯어 본다
+	if sid != "": await m.space.load_system(G.cat.by_id(sid)); m._enter_system(); await w(.3)
+	await toland(n); await w(2); var F: Forage = m.forage; var its: Array = m.surface.items.duplicate(); print(n, " ", m.surface.body.kind, " n ", its.size(), " ", its.reduce(func(a, q): a[q.k] = a.get(q.k, 0) + 1; return a, {}), " finds ", m.surface.finds.map(func(q): return q[0])); var done := {}
+	its.sort_custom(func(a, b): return F.gp(a).length() < F.gp(b).length()); var i := 0
+	for it in its:
+		if done.has(it.k) or not F.ok(it) or i >= 3: continue
+		done[it.k] = 1; var p := F.gp(it); await face(p, .95 if i else .75); await w(.5); p = F.gp(it); await shot("%d" % i); i += 1; point(p); await w(.4); point(p, 1.0); await w(1.0); print("pick ", it.k, " -> ", F.H[true].o.k if F.H[true] and F.H[true].has("o") else F.H[true]); var hd: Vector3 = m.player.head() + m.player.head_yaw() * Vector3(-.05, -.12, -.42); grab(hd, Vector3.ZERO, 1.0); look(-.12, 0); await w(.7); await shot("%dh" % i); grab(hd, Vector3.ZERO, 0.0); await w(.6); m.player.L.sim = {}
+	print("bag ", G.d.cargo)
+func al_moon() -> void: await alien("", "달")
+func al_mars() -> void: await alien("", "화성")
+func al_lava() -> void: await alien("h:1", "카노푸스 b")
+func al_crys() -> void: await alien("h:1", "카노푸스 b-I")
+func al_toxic() -> void: await alien("h:1", "카노푸스 d")
+func al_ice() -> void: await alien("h:1", "카노푸스 e")
+func al_terra() -> void: await alien("h:2", "아르크투루스 d")
+func al_sand() -> void: await alien("h:1", "카노푸스 c")
+func cost() -> void: ## 채취물이 차지하는 그리기 비용
+	await toland("지구", 40, 20); await w(3); for y in 4:
+		look(-.12, y * PI / 2); await shot("on%d" % y); for q in m.surface.items: q.node.visible = false
+		await shot("off%d" % y); for q in m.surface.items: q.node.visible = true
+	print("items ", m.surface.items.size()); var t0 := Time.get_ticks_usec(); for i in 200: m.forage.tick(.0001)
+	print("tick us ", (Time.get_ticks_usec() - t0) / 200.0); t0 = Time.get_ticks_usec(); for i in 50: m.forage._hang_tick()
+	print("hang us ", (Time.get_ticks_usec() - t0) / 50.0); var t: Vector3 = m.terr(m.player.head()); t0 = Time.get_ticks_usec(); for i in 50: m.forage.tree_ray(t, Vector3(.6, -.05, -.8).normalized(), 34.0)
+	print("tree us ", (Time.get_ticks_usec() - t0) / 50.0, " near ", m.forage.near.size()); m.player.L.sim = {"aim": Transform3D(Basis.IDENTITY, Vector3(0, 1.2, -.3))}; await w(.2); t0 = Time.get_ticks_usec(); for i in 200: m.forage._hover(m.player.L)
+	print("hover us ", (Time.get_ticks_usec() - t0) / 200.0)
+func glint() -> void: ## 스쳐 가는 반짝임이 실제로 보이는지 밝기로 잰다
+	await toland("달"); var F: Forage = m.forage; var its: Array = m.surface.items.duplicate(); its.sort_custom(func(a, b): return F.gp(a).length() < F.gp(b).length()); await face(F.gp(its[0]), .8); await w(.5); get_viewport().disable_3d = false; var L := []; var mx := 0.0; var t0 := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < 11000:
+		await RenderingServer.frame_post_draw; var im := get_viewport().get_texture().get_image(); var c: Vector2 = m.player.cam.unproject_position(F.gp(its[0])); var s := 0.0; for y in range(-14, 15, 2): for x in range(-14, 15, 2): s += im.get_pixel(int(c.x) + x, int(c.y) + y).get_luminance()
+		L.append("%.1f:%.3f" % [(Time.get_ticks_msec() - t0) / 1000.0, s / 225.0]); if s > mx: mx = s; im.save_png(out + "_max.png")
+	print(" ".join(L))
+func toss() -> void: ## 던지기, 다시 줍기, 가득 찬 가방, 온실, 채취 의뢰
+	await toland("지구", 40, 20); var F: Forage = m.forage; G.d.cargo["나무열매"] = 3; F.take_out("나무열매"); await w(.4); var o = F.loose[-1]; var P := func() -> Vector3: return F.loose[-1].n.global_position if not F.loose.is_empty() else Vector3.ZERO
+	grab(P.call(), Vector3.ZERO, 0.0, false); await w(.35); grab(P.call(), Vector3.ZERO, 1.0, false); await w(.4); print("hold ", F.H[false].st if F.H[false] else "none"); var b: Vector3 = m.player.head() + m.player.head_yaw() * Vector3(.2, -.2, -.2); var f: Vector3 = m.player.head_yaw() * Vector3(0, .25, -1)
+	for i in 9: grab(b + f * i * .07, Vector3.ZERO, 1.0 if i < 8 else 0.0, false); await get_tree().physics_frame; await get_tree().process_frame
+	await get_tree().process_frame; print("thrown ", F.loose.has(o), " v ", o.v.length(), " held ", F.H[false]); await w(2.5); print("rest ", o.rest, " d ", P.call().distance_to(m.player.head()), " above ground ", P.call().y - F._floor(P.call())); point(P.call(), 0, 0, false); await w(.4); print("hov ", F.hov[false] != null, " same ", F.hov[false] != null and is_same(F.hov[false].q, o)); point(P.call(), 1.0, 0, false); await w(1.2); point(P.call(), 0, 0, false); await w(.7); print("bag ", G.d.cargo)
+	G.d.cargo["들꽃"] = G.bag_max() - G.bag_used(); F.take_out("나무열매"); G.d.cargo["들꽃"] += 1; await w(.3); o = F.loose[-1]; var pp: Vector3 = P.call(); grab(pp, Vector3.ZERO, 0.0, false); await w(.3); grab(pp, Vector3.ZERO, 1.0, false); await w(.4); grab(pp, Vector3.ZERO, 0.0, false); await w(.8); print("full ", G.bag_used(), "/", G.bag_max(), " dropped back ", F.loose.size()); m.player.R.sim = {}
+	G.d.cargo.clear(); for k in Structs.BASES: for q in Structs.BASES[k][1]: G.d.cargo[q] = 50
+	G.d.credits = 99999; var hp: Vector3 = m.player.head(); m.player.place(Vector3(hp.x + 45, m._foot_y(hp.x + 45, hp.z), hp.z), 0, true); await w(.5); m.build("green"); m.panel.visible = false; hp = m.player.head() + m.player.head_yaw() * Vector3(0, 0, -5); m.player.place(Vector3(hp.x, m._foot_y(hp.x, hp.z), hp.z), 0, true); await w(.3); m._context(); print("act ", m.act.get("label")); m.do_act(); await w(.2); print("harvest ", G.bag_used()); m._context(); print("act2 ", m.act.get("label"))
+	var n := 0; var bad := 0; var st: Body = null; for q in m.space.bodies: if q.kind == "station": st = q
+	for i in range(1, 40): for q in Missions.offers(G.cat.by_id("h:%d" % i), m.space.bodies, st): if q.type == "mine" and Gen.BIO.has(q.ore): n += 1; if n <= 3: print(q.title, " ", q.cr)
+	print("bio missions ", n); G.d.missions = [{"id": "t", "type": "mine", "ore": "들꽃", "need": 2, "have": 0, "title": "t", "cr": 500, "text": ""}]; var c0: int = G.d.credits; F.got("들꽃", 2); print("mission left ", G.d.missions.size(), " cr +", G.d.credits - c0)
+func crys() -> void: ## 수정 기둥 부수기 + 비싼 시점
+	await m.space.load_system(G.cat.by_id("h:1")); m._enter_system(); await w(.3); await toland("카노푸스 b-I"); var F: Forage = m.forage; var S: Surface = m.surface; print("species ", S.species.map(func(q): return q.form)); var best := []; var bd := 1e9; var me: Vector3 = m.terr(m.player.head())
+	for c in S._bufs: for si in S.species.size(): if S.species[si].tall: var b: PackedFloat32Array = S._bufs[c][si]; for i in range(0, b.size(), 12): var q := Vector3(b[i + 3] + c.x * Surface.CELL, b[i + 7], b[i + 11] + c.y * Surface.CELL); var d := q.distance_to(me); if d < bd: bd = d; best = [q, c, si, i / 12]
+	if best.is_empty(): print("no tall"); return
+	m.player.place(m.att.inverse() * (best[0] - Vector3(m.sx, m.sy, m.sz)) + Vector3(0, 0, 6), 0, true); await w(.6); await shot("a"); point(m.att.inverse() * (best[0] - Vector3(m.sx, m.sy, m.sz)) + Vector3(0, 1.0, 0), 0.0, 1.0, false); print("cut ", await until(func(): return not S._cutd.is_empty(), 12), " cargo ", G.d.cargo); m.player.R.sim = {}; await shot("b")
+func dip(sid: String, n: String, lat := INF, lon := 0.0) -> void: ## 물가를 찾아가 병에 담는다
+	if sid != "": await m.space.load_system(G.cat.by_id(sid)); m._enter_system(); await w(.3)
+	await toland(n, lat, lon); var S: Surface = m.surface; var F: Forage = m.forage; var t: Vector3 = m.terr(m.player.head()); var q := Vector2.INF
+	for r in range(4, 1500, 4):
+		for a in 32: var x := t.x + cos(a * TAU / 32) * r; var z := t.z + sin(a * TAU / 32) * r; if S.ground(x, z) < S.sea - .3: q = Vector2(x, z); break
+		if q != Vector2.INF: break
+	print(n, " sea ", S.sea, " water ", S.water != null, " at ", Vector2(t.x, t.z).distance_to(q) if q != Vector2.INF else -1.0); if q == Vector2.INF: return
+	var u := (Vector2(t.x, t.z) - q).normalized(); var c := q; for i in 400: if S.ground(c.x, c.y) < S.sea + .05: c += u * .1 # 물가까지 되짚어 나온다
+	var sh: Vector3 = m.att.inverse() * (Vector3(c.x, S.sea, c.y) - Vector3(m.sx, m.sy, m.sz)); var wa: Vector3 = m.att.inverse() * (Vector3(c.x - u.x * 1.1, S.sea, c.y - u.y * 1.1) - Vector3(m.sx, m.sy, m.sz)); m.player.place(Vector3(sh.x, m._foot_y(sh.x, sh.z), sh.z), atan2(sh.x - wa.x, sh.z - wa.z), true); await w(1.5); var g := wa; g.y = F._floor(wa); point(g, 0.0); await w(.3); point(g, 1.0); await w(1.0); print("scoop ", F.H[true].o.k if F.H[true] and F.H[true].has("o") else F.H[true]); look(-.35, 0); await shot("a"); point(g, 0.0); await w(.7); print("bag ", G.d.cargo)
+func dip_w() -> void: await dip("", "지구", 40, 20)
+func dip_t() -> void: await dip("h:3", "센타우루스자리 알파 A c")
+func dip_l() -> void: await dip("h:1", "카노푸스 b")

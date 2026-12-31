@@ -74,5 +74,24 @@ M={'music_0':([[33,45,52,59,64],[29,41,48,57,64],[36,48,55,59,64],[31,43,50,57,6
 def save(n,x):
     x=np.stack([x,x],1) if x.ndim==1 and n.startswith('music') else x; ch=1 if x.ndim==1 else 2
     subprocess.run(['ffmpeg','-y','-loglevel','error','-f','s16le','-ar',str(SR),'-ac',str(ch),'-i','-','-c:a','libvorbis','-q:a','3',f'{OUT}/{n}.ogg'],input=(np.clip(x,-1,1)*32767).astype('<i2').tobytes(),check=True)
-for n,a in M.items(): W[n]=music(*a)
+sel=sys.argv[2:]
+for n,a in M.items():
+    if not sel or n in sel: W[n]=music(*a)
+# --- 채취 (앞 소리들의 난수 순서를 바꾸지 않도록 맨 뒤에 둔다)
+rng=np.random.default_rng(21)
+def grains(d,n,lo,hi,tau,amp=lambda u:1.): # 부스럭거림: 짧은 알갱이 소리의 무리
+    x=np.zeros(int(SR*d)+4000)
+    for i in range(n): u=rng.random(); k=int(u*d*SR); m=int(SR*tau*rng.uniform(.5,1.6)*4); g=noise(m,lo*rng.uniform(.8,1.2),hi*rng.uniform(.8,1.1))*np.exp(-np.arange(m)/(m/5)); e=min(len(x),k+m); x[k:e]+=g[:e-k]*amp(u)*rng.uniform(.3,1)
+    return x[:int(SR*d)]
+def at(x,y,s): k=int(s*SR); e=min(len(x),k+len(y)); x[k:e]+=y[:e-k]; return x
+def snap(f,d=.05): T=t(d); return (np.sin(2*np.pi*f*T*(1-.8*T/d*.3))*.6+noise(len(T),f,f*5)*.9)*np.exp(-T*110)
+W['pluck']=norm(at(at(grains(.32,26,1800,9000,.006,lambda u:(1-u)**2)*.45,snap(900),.015),snap(1500,.03)*.5,.045)*env(.32,.001,.12),.7)
+W['scoop']=norm(grains(.55,130,900,7000,.005,lambda u:np.sin(np.pi*u)**.7)+noise(int(SR*.55),200,1200,.6)*.25*env(.55,.12,.3),.6)
+T=t(.6); w=np.zeros(len(T)); [at(w,np.sin(2*np.pi*np.cumsum(f*(1+2.2*np.linspace(0,1,int(SR*.07))**2))/SR)*np.exp(-np.linspace(0,5,int(SR*.07)))*a,k) for f,k,a in [(420,.06,.8),(560,.14,.6),(380,.22,.9),(720,.31,.5),(500,.37,.5)]]; W['splash']=norm(w+noise(len(T),700,5000,.4)*.5*env(.6,.02,.5)**2,.65)
+c=np.zeros(int(SR*.75)); [at(c,grains(.12,30,700,6500,.004,lambda u:1-u)*a+np.pad(snap(520,.04)*a,(0,int(SR*.12)-int(SR*.04))),k) for k,a in [(.0,1),(.22,.75),(.43,.6)]]; W['eat']=norm(c*env(.75,.001,.1),.7)
+W['bag']=norm(noise(int(SR*.32),500,5000,.5)*np.sin(np.pi*np.linspace(0,1,int(SR*.32))**.6)**2+at(np.zeros(int(SR*.32)),snap(260,.08)*.8,.2),.5)
+T=t(1.5); cr=np.sin(2*np.pi*np.cumsum(95+60*T+30*np.sin(T*19))/SR); cr=np.sign(cr)*np.abs(cr)**.3*noise(len(T),150,2600,.3)*(.3+.7*(np.sin(T*47)>.2))*env(1.5,.3,.3); [at(cr,snap(f,.09)*a,k) for f,k,a in [(320,.10,.7),(260,.48,.9),(400,.80,.8),(210,1.08,1.6),(330,1.18,1.0)]]; W['creak']=norm(reverb(cr,.8,.2),.75)
+T=t(1.6); W['treefall']=norm(reverb((np.sin(2*np.pi*np.cumsum(70*np.exp(-T*3)+34)/SR)*np.exp(-T*5)*1.2+noise(len(T),40,500,.8)*np.exp(-T*7)+grains(1.6,220,900,8000,.007,lambda u:np.exp(-u*3.2))*.5)*env(1.6,.003,.3),1.2,.25),.85)
+T=t(.9); W['munch']=norm(sum(np.pad(grains(.10,18,300,2600,.006),(int(k*SR),len(T)-int(k*SR)-int(SR*.10))) for k in(.02,.24,.45,.68))+np.sin(2*np.pi*(150+25*np.sin(T*13))*T)*.12*env(.9,.2,.3),.55)
+if sel: W={k:W[k] for k in sel}
 with ThreadPoolExecutor(4) as ex: list(ex.map(lambda k:save(k,W[k]),W))

@@ -6,6 +6,7 @@ var ship: Ship
 var player: Player
 var surface: Surface
 var lounge: Lounge
+var forage: Forage
 var env: Environment
 var sun: DirectionalLight3D
 var sysnode: Node3D                 # 항성계 축 (정거장, 소행성)
@@ -70,7 +71,7 @@ func _ready() -> void:
 		get_viewport().use_xr = true; DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED); get_viewport().msaa_3d = Viewport.MSAA_4X; xr.pose_recentered.connect(recenter); xr.session_begun.connect(_xr_begun); xr.session_visible.connect(func(): G.save())
 	env = Environment.new(); env.background_mode = Environment.BG_COLOR; env.background_color = Color.BLACK; env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; env.ambient_light_color = Color(.4, .5, .7); env.ambient_light_energy = .16; var we := WorldEnvironment.new(); we.environment = env; add_child(we)
 	sun = DirectionalLight3D.new(); sun.shadow_enabled = true; sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL; sun.directional_shadow_max_distance = 9.0; sun.shadow_bias = .04; sun.shadow_normal_bias = 1.2; sun.light_energy = 1.5; add_child(sun)
-	sysnode = Node3D.new(); add_child(sysnode); landnode = Node3D.new(); add_child(landnode); space = Space.new(); add_child(space); surface = Surface.new(); add_child(surface); ship = Ship.new(); add_child(ship); player = Player.new(); add_child(player)
+	sysnode = Node3D.new(); add_child(sysnode); landnode = Node3D.new(); add_child(landnode); space = Space.new(); add_child(space); surface = Surface.new(); add_child(surface); ship = Ship.new(); add_child(ship); player = Player.new(); add_child(player); forage = Forage.new(); forage.M = self; add_child(forage)
 	warp = U.shader_mat("res://shaders/warp.gdshader", 4); var wm := U.inst(self, U.disc_mesh(24, 48), warp); U.always_visible(wm); warp.set_meta("mi", wm)
 	dust = U.shader_mat("res://shaders/particles.gdshader", 3); dust.set_shader_parameter("box", 60.0); dust.set_shader_parameter("color", Color(.6, .75, 1, .5)); dust.set_shader_parameter("line", 1.0); dust_mi = U.inst(self, Surface.pt_mesh(420, true), dust); U.always_visible(dust_mi)
 	panel = VRPanel.make(Vector2i(1120, 760), Vector2(1.12, .76), true); add_child(panel); panel.visible = false; menus = Menus.new(self, panel)
@@ -158,7 +159,7 @@ func _process(dt: float) -> void:
 	dt = minf(dt, .05); RenderingServer.global_shader_parameter_set("u_t", fmod(Time.get_ticks_msec() * .001, 3600.0)); player.tick(dt)
 	if space.bodies.is_empty() or anchor == null: return
 	if test_hook.is_valid(): test_hook.call(dt)
-	space.tick(); _fly(dt); _frames(dt); _move(dt); _hands(dt); _hud(dt); _sound(dt); ship.update_controls(dt, _thr); ship.tick_toys(dt, Vector3(avel.y * .4, 0, absf(_thr - _pthr) * 3.0), _g if loc == "SURF" else 0.0); _pthr = _thr
+	space.tick(); _fly(dt); _frames(dt); _move(dt); _hands(dt); forage.tick(dt); _hud(dt); _sound(dt); ship.update_controls(dt, _thr); ship.tick_toys(dt, Vector3(avel.y * .4, 0, absf(_thr - _pthr) * 3.0), _g if loc == "SURF" else 0.0); _pthr = _thr
 	if mode == "LOUNGE" and lounge: lounge.tick(dt, player.head())
 	if tour: _tour(dt)
 	_save_t += dt; if _save_t > 45: _save_t = 0; G.save(); _income()
@@ -299,7 +300,7 @@ func _frames(dt: float) -> void:
 	# 우주먼지: 속도감
 	dust_mi.visible = loc == "SPACE" and _wv < .5 and mode != "LOUNGE"; var vis := clampf(log(1.0 + speed) * 1.4, 0, 34); _dtrav += Vector3(0, 0, -vis) * dt * 1.6; for i in 3: _dtrav[i] = fposmod(_dtrav[i], 60.0)
 	dust.set_shader_parameter("travel", _dtrav); dust.set_shader_parameter("streak", Vector3(0, 0, .04 + vis * .05)); dust.set_shader_parameter("rot", Basis.IDENTITY); dust.set_shader_parameter("color", Color(.6, .75, 1, .12 + minf(vis * .015, .4)))
-	var lp := player.cam.global_position if mode in ["FOOT", "EVA"] else Vector3(0, .4, -4.5); RenderingServer.global_shader_parameter_set("u_lamp_pos", lp); RenderingServer.global_shader_parameter_set("u_lamp_dir", -player.cam.global_transform.basis.z if mode in ["FOOT", "EVA"] else Vector3(0, -.18, -1).normalized()); RenderingServer.global_shader_parameter_set("u_lamp", 1.0 if ship.lamp_on or (mode == "FOOT" and loc == "SURF" and surface.day < .35) else 0.0)
+	var lp := player.cam.global_position if mode in ["FOOT", "EVA"] else Vector3(0, .4, -4.5); RenderingServer.global_shader_parameter_set("u_lamp_pos", lp); RenderingServer.global_shader_parameter_set("u_lamp_dir", -player.cam.global_transform.basis.z if mode in ["FOOT", "EVA"] else Vector3(0, -.18, -1).normalized()); RenderingServer.global_shader_parameter_set("u_lamp", (1.0 if ship.lamp_on or (mode == "FOOT" and loc == "SURF" and surface.day < .35) else 0.0) * (2.6 if forage.has("lamp") else 1.0))
 	ship.update_orrery(space.frame)
 var _wt_mode := 0
 
@@ -396,7 +397,7 @@ func _tour(dt: float) -> void:
 func sit() -> void: mode = "SEAT"; bike = false; player.place(Ship.SEAT); Sfx.play("click")
 func stand() -> void: mode = "CABIN"; player.place(Vector3(0, 0, 1.4), PI, true); Sfx.play("click"); G.say("객실: 무중력 장난감을 잡아 던져 보세요. 뒤쪽 문에서 밖으로 나갈 수 있어요")
 func exit_ship() -> void:
-	if loc == "SURF" and landed: mode = "FOOT"; vy = 0; player.place(Vector3(0, _foot_y(0, 8.6), 8.6), PI, true); Sfx.play("jet", -8); G.say("%s 표면  중력 %.2fg" % [near_body.name, near_body.g / 9.81])
+	if loc == "SURF" and landed: mode = "FOOT"; vy = 0; player.place(Vector3(0, _foot_y(0, 8.6), 8.6), PI, true); Sfx.play("jet", -8); G.say("%s 표면  중력 %.2fg" % [near_body.name, near_body.g / 9.81]); if not G.d.has("hint") and not surface.finds.is_empty(): G.say("반짝이는 것에 손을 대거나 가리키고 그립을 쥐면 채취합니다. 왼손 트리거로 스캔해 보세요", Color(1, .9, .6))
 	elif loc == "SPACE" and speed < 60: mode = "EVA"; auto = false; orbiting = false; ship.throttle = 0; speed = 0; player.place(Vector3(0, 1.3, 8.2), 0); player.vel = Vector3(0, 0, .5); Sfx.play("jet"); G.ach("eva"); G.say("우주 유영: 왼쪽 스틱 이동, 오른쪽 스틱 위아래 상승/하강")
 	else: G.say("멈춘 뒤에 나갈 수 있어요", Color(1, .6, .4))
 func board() -> void: bike = false; bike_n.visible = false; mode = "CABIN"; player.place(Vector3(0, 0, 4.3), 0, true); Sfx.play("jet", -8); G.save()
@@ -415,14 +416,14 @@ func _move(dt: float) -> void:
 			player.position += mv * dt * 1.9; var h := player.head(); var lo := Vector3(-1.05, 0, -.3); var hi := Vector3(.62 if h.z > 3.0 else 1.05, 0, 5.0); if mode == "LOUNGE": lo = Vector3(-6.6, 0, -4.7); hi = Vector3(6.6, 0, 5.6)
 			player.position.x += clampf(h.x, lo.x, hi.x) - h.x; player.position.z += clampf(h.z, lo.z, hi.z) - h.z; player.position.y = 0; _steps(mv.length() * dt * 1.9); player.vignette(mv.length() * .7 + turning * .5, dt)
 		"FOOT":
-			var sp := 26.0 if bike else 3.4 + (2.2 if L.click else 0.0); var g := maxf(near_body.g, .35); var v := mv * sp
+			var sp := 26.0 if bike else (3.4 + (2.2 if L.click else 0.0)) * (1.6 if forage.has("run") else 1.0); var g := maxf(near_body.g, .35) * (.38 if forage.has("float") else 1.0); var v := mv * sp
 			if bike: var fw := player.head_yaw() * Vector3(0, 0, -1); v = fw * L.stick.y * sp + player.head_yaw() * Vector3(L.stick.x * 6, 0, 0)
 			player.vel = player.vel.lerp(Vector3(v.x, 0, v.z), minf(dt * (3.0 if bike else 9.0 if air <= 0 else 1.2), 1)); player.position += player.vel * dt; var hd := player.head(); var gy := _foot_y(hd.x, hd.z); G.d.stats.steps += player.vel.length() * dt
 			if bike: player.position.y = U.damp(player.position.y, gy + .5, 7, dt); vy = 0; air = 0
 			else:
 				var by := player.position.y; vy -= g * dt
-				if R.hit("ax") and air <= .05: vy = 3.6; air = .1; Sfx.play("footstep", -4)
-				elif R.ax and vy < 5.0 * (1 + .2 * G.up("jet")) and air > .28 and jet > 0: vy += (g + 7.0) * dt; jet -= dt * .28 / (1 + .35 * (G.up("jet") - 1)); _jetting = .15
+				if R.hit("ax") and air <= .05: vy = 3.6 * (1.7 if forage.has("jump") else 1.0); air = .1; Sfx.play("footstep", -4)
+				elif R.ax and vy < 5.0 * (1 + .2 * G.up("jet")) and air > .28 and jet > 0: vy += (g + 7.0) * dt; jet -= dt * .28 / (1 + .35 * (G.up("jet") - 1)) * (.4 if forage.has("jet") else 1.0); _jetting = .15
 				by += vy * dt
 				if by <= gy: if vy < -4: Sfx.play("thud", -12); 
 				if by <= gy: by = gy; vy = 0; air = 0; jet = minf(jet + dt * .5, 1)
@@ -499,6 +500,10 @@ func _context() -> void:
 		"FOOT":
 			var h := player.head(); if Vector2(h.x, h.z).length() < 11: act = {"label": "함선 탑승", "f": board}; 
 			var t := terr(h); for p in surface.pois: if not p.done and (p.pos as Vector3).distance_to(t) < 17: act = {"label": "조사: " + p.name, "f": _investigate.bind(p)}
+			for b in G.d.base.get(surface.site_key(), []): if b.t == "green" and Vector2(b.x - t.x, b.z - t.z).length() < 9 and Time.get_unix_time_from_system() - float(b.get("hv", 0)) > 600: act = {"label": "온실 수확", "f": _harvest.bind(b)}
+
+func _harvest(b: Dictionary) -> void: ## 온실: 10분마다 익는다
+	b["hv"] = Time.get_unix_time_from_system(); Sfx.play("pluck"); for k in ["산딸기", "약초", "나무열매", "들꽃"]: if randf() < .75: forage.got(k, randi_range(2, 4))
 
 func do_act() -> void:
 	if not act.is_empty(): Sfx.play("confirm", -4); var f: Callable = act.f; act = {}; f.call()
@@ -544,7 +549,7 @@ func _hands(dt: float) -> void:
 		if mode == "SEAT": _button("auto")
 		elif mode == "FOOT": call_bike()
 		else: _scan()
-	R.tool_mesh.visible = mode in ["FOOT", "EVA"]
+	R.tool_mesh.visible = mode in ["FOOT", "EVA"] and not forage.busy(R)
 	var far := mode in ["FOOT", "EVA"] and player.head().distance_to(ship.global_position) > 26.0; if far == ship.inner.visible: ship.show_inside(not far) # 멀리서는 선내를 그리지 않는다
 	var inn := 0.0 if mode in ["FOOT", "EVA"] else 1.0; if inn != _inn: _inn = inn; L.light(inn); R.light(inn)
 	# 손목 메뉴 (맨손)
@@ -553,7 +558,7 @@ func _hands(dt: float) -> void:
 		wrist.global_transform = Transform3D(Basis.looking_at(to.normalized(), Vector3.UP), wp - to.normalized() * .06 + Vector3(0, .03, 0))
 		for p in wrist.get_children(): var q: Vector3 = p.global_transform.affine_inverse() * R.tip; p.set_meta("t", maxf(p.get_meta("t") - dt, 0)); if absf(q.x) < .04 and absf(q.y) < .02 and absf(q.z) < .018 and p.get_meta("t") <= 0: p.set_meta("t", .8); R.buzz(); _button(p.get_meta("id"))
 	for h: Hand in [L, R]: _hand(h, dt)
-	if scan_t <= 0 and L.hit("trigger") and not L.over_ui and L.held == null and mode in ["FOOT", "EVA", "CABIN"]: _scan()
+	if scan_t <= 0 and L.hit("trigger") and not L.over_ui and L.held == null and not forage.busy(L) and mode in ["FOOT", "EVA", "CABIN"]: _scan()
 var _lz := 0.0
 
 func _hand(h: Hand, dt: float) -> void:
@@ -582,6 +587,7 @@ func _hand(h: Hand, dt: float) -> void:
 		if _ui_hand == h: panel.point(hit.uv, h.trigger > .6)
 		return
 	elif _ui_hand == h: _ui_hand = null; if panel.visible: panel.leave()
+	if mode == "FOOT" and loc == "SURF" and forage.hand(h, dt): return
 	# 함선 버튼: 손끝 또는 레이저
 	if ship.visible and mode in ["SEAT", "CABIN"]:
 		for b in ship.buttons:
@@ -624,7 +630,9 @@ func _tool(h: Hand, o: Vector3, d: Vector3, dt: float) -> void:
 		var t := terr(s); var td := (att * d).normalized(); var best = null; var bt := 34.0
 		for q in surface.ores: var c: Vector3 = q.pos + Vector3(0, .45, 0) - t; var k := c.dot(td); if k > 0 and k < bt and (c - td * k).length() < .95 + k * .02: bt = k; best = q
 		if best == null: for i in 40: var p := t + td * i * .8; if p.y < surface.height(p.x, p.z): bt = i * .8; break
+		var tree = forage.aim_tree(t, td, bt, dt) if best == null else null; if tree != null: bt = tree[3]
 		e = s + d * bt; impact.visible = bt < 33; impact.position = e; impact.scale = Vector3.ONE * (.12 + randf() * .12)
+		if tree != null: forage.chop(tree, e, dt, pw)
 		if best != null:
 			best.hp -= dt * .55 * pw; best.node.scale = Vector3.ONE * (.35 + .65 * best.hp) * (1 + randf() * .06); if best.hp <= 0: surface.mined[best.key] = 1; best.node.queue_free(); surface.ores.erase(best); Sfx.play("explode", -14, 1.6); if G.add_cargo(best.ore, best.n): Sfx.play("pickup"); G.say("+%d %s" % [best.n, best.ore], (Gen.ORE_COL[best.ore] as Color).lightened(.2)); G.xp(3)
 	else:
@@ -656,10 +664,12 @@ func _hud(dt: float) -> void:
 			if mode == "FOOT": if Vector2(h.x, h.z).length() > 14: _mark(Vector3(0, 3.5, 2), "나래호\n%s" % U.dist_str(h.length()), Color(.5, 1, .7), .9)
 			var t := terr(h) if mode == "FOOT" else Vector3(sx, sy, sz); for p in surface.pois: var pd := (p.pos as Vector3).distance_to(t); if pd < (900 if scan_marks <= 0 else 2500) and pd > 20 and not p.done: _mark(att.inverse() * (p.pos + Vector3(0, 8, 0) - Vector3(sx, sy, sz)), "◇ %s\n%s" % [p.name if pd < 150 or scan_marks > 0 else "미확인 신호", U.dist_str(pd)], Color(1, .85, .5), .8)
 			if scan_marks > 0: var n := 0; for q in surface.ores: var od := (q.pos as Vector3).distance_to(t); if od < 160 and n < 9: _mark(att.inverse() * (q.pos + Vector3(0, 1.8, 0) - Vector3(sx, sy, sz)), "%s %d" % [q.ore, q.n], (Gen.ORE_COL[q.ore] as Color).lightened(.25), .7); n += 1
+		if loc == "SURF" and mode == "FOOT":
+			forage.labels(); if scan_marks > 0: var n := 0; for q in surface.items: if n < 10 and forage.ok(q): var gp: Vector3 = forage.gp(q); if gp.distance_to(h) < 60 and gp.distance_to(h) > 3: _mark(gp + Vector3(0, .5, 0), q.k, (Gen.BIO[q.k].c as Color).lightened(.3), .5); n += 1
 	for i in range(_mk, marks.size()): marks[i].visible = false
 	var key := "A" if mode == "SEAT" else "Y"; var s := ""
 	if not act.is_empty() and mode != "SEAT" or (not act.is_empty() and not auto and not panel.visible): s = "[%s] %s" % [key, act.label]
-	if mode == "FOOT" and loc == "SURF": s = "%s   %.2fg   %d°C%s\n%s" % [near_body.name, near_body.g / 9.81, near_body.temp - 273, "   제트 %d%%" % (jet * 100) if jet < .99 else "", s]
+	if mode == "FOOT" and loc == "SURF": s = "%s   %.2fg   %d°C%s\n%s" % [near_body.name, near_body.g / 9.81, near_body.temp - 273, "   제트 %d%%" % (jet * 100) if jet < .99 else "", (forage.status() + "\n" if not forage.buff.is_empty() else "") + s]
 	elif mode == "EVA": s = "우주 유영   함선 %s   %.1f m/s\n%s" % [U.dist_str(h.length()), player.vel.length(), s]
 	player.toast_l.position.y = .66 if panel.visible else .16; player.info_l.text = s if not busy else ""; _dash_t += dt
 	if _dash_t > .16 and ship.visible and mode == "SEAT": _dash_t = 0; ship.dash.ui.queue_redraw(); ship.dash.redraw()
