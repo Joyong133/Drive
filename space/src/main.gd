@@ -7,6 +7,7 @@ var player: Player
 var surface: Surface
 var lounge: Lounge
 var forage: Forage
+var travel: Travel
 var env: Environment
 var sun: DirectionalLight3D
 var sysnode: Node3D                 # 항성계 축 (정거장, 소행성)
@@ -71,10 +72,10 @@ func _ready() -> void:
 		get_viewport().use_xr = true; DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED); get_viewport().msaa_3d = Viewport.MSAA_4X; xr.pose_recentered.connect(recenter); xr.session_begun.connect(_xr_begun); xr.session_visible.connect(func(): G.save())
 	env = Environment.new(); env.background_mode = Environment.BG_COLOR; env.background_color = Color.BLACK; env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; env.ambient_light_color = Color(.4, .5, .7); env.ambient_light_energy = .16; var we := WorldEnvironment.new(); we.environment = env; add_child(we)
 	sun = DirectionalLight3D.new(); sun.shadow_enabled = true; sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL; sun.directional_shadow_max_distance = 9.0; sun.shadow_bias = .04; sun.shadow_normal_bias = 1.2; sun.light_energy = 1.5; add_child(sun)
-	sysnode = Node3D.new(); add_child(sysnode); landnode = Node3D.new(); add_child(landnode); space = Space.new(); add_child(space); surface = Surface.new(); add_child(surface); ship = Ship.new(); add_child(ship); player = Player.new(); add_child(player); forage = Forage.new(); forage.M = self; add_child(forage)
+	sysnode = Node3D.new(); add_child(sysnode); landnode = Node3D.new(); add_child(landnode); space = Space.new(); add_child(space); surface = Surface.new(); add_child(surface); ship = Ship.new(); add_child(ship); player = Player.new(); add_child(player); forage = Forage.new(); forage.M = self; add_child(forage); travel = Travel.new(); travel.M = self; add_child(travel)
 	warp = U.shader_mat("res://shaders/warp.gdshader", 4); var wm := U.inst(self, U.disc_mesh(24, 48), warp); U.always_visible(wm); warp.set_meta("mi", wm)
 	dust = U.shader_mat("res://shaders/particles.gdshader", 3); dust.set_shader_parameter("box", 60.0); dust.set_shader_parameter("color", Color(.6, .75, 1, .5)); dust.set_shader_parameter("line", 1.0); dust_mi = U.inst(self, Surface.pt_mesh(420, true), dust); U.always_visible(dust_mi)
-	panel = VRPanel.make(Vector2i(1120, 760), Vector2(1.12, .76), true); add_child(panel); panel.visible = false; menus = Menus.new(self, panel)
+	panel = VRPanel.make(Vector2i(1120, 760), Vector2(1.12, .76), true); add_child(panel); panel.menu_style(); panel.visible = false; menus = Menus.new(self, panel)
 	var du := DashUI.new(); du.M = self; du.set_anchors_preset(Control.PRESET_FULL_RECT); ship.dash.set_ui(du)
 	for i in 28: var l := U.label(self, "", .034, Vector3.ZERO); l.billboard = BaseMaterial3D.BILLBOARD_ENABLED; l.render_priority = 12; l.outline_size = 6; l.outline_modulate = Color(0, .03, .06, .6); l.visible = false; marks.append(l)
 	beam = _beam(Color(.35, 1, .9)); beam2 = _beam(Color(1, .5, .25)); var im := SphereMesh.new(); im.radius = .5; im.height = 1; im.radial_segments = 10; im.rings = 5; impact = U.inst(self, im, U.shader_mat("res://shaders/holo.gdshader", 7)); impact.visible = false
@@ -83,7 +84,7 @@ func _ready() -> void:
 	await space.load_system(G.cat.by_id(G.d.star)); _enter_system(true); await get_tree().create_timer(.3).timeout; recenter(); Sfx.music(0); busy = false
 	await _fade(1.0, 0.0, 2.0)
 	if G.d.first:
-		G.d.first = 0; for t in ["나래호에 오신 걸 환영합니다. 지금 진짜 지구 궤도 위에 있어요", "오른손 B를 누르면 달까지 자동항법으로 날아갑니다", "왼손 X는 메뉴. 도움말에 모든 조작이 있어요"]: G.say(t, Color(1, .9, .6)); await get_tree().create_timer(5.0).timeout
+		G.d.first = 0; for t in ["나래호에 오신 걸 환영합니다. 지금 진짜 지구 궤도 위에 있어요", "가고 싶은 행성이나 별을 가리키고 트리거를 당기면 이동 창이 떠요. 오른손 B를 누르면 바로 달로 갑니다", "왼손 X는 메뉴. 레이저로 가리키고 트리거, 또는 스틱으로 칸을 옮기고 A를 누르세요"]: G.say(t, Color(1, .9, .6)); await get_tree().create_timer(5.0).timeout
 	else: G.say("다시 만나서 반갑습니다, %s님. 여행을 이어갑니다" % G.rank())
 
 func _xr_begun() -> void:
@@ -147,24 +148,32 @@ func status() -> String:
 func set_target(b: Body) -> void:
 	target = b; auto = false; orbiting = false; ship.set_orrery(space.bodies, b); Sfx.play("confirm", -6); if b: G.say("목표: %s  %s" % [b.name, U.dist_str(b.dist - b.R)])
 func start_auto() -> void:
-	if target == null: G.say("먼저 하늘을 가리켜 목표를 고르거나 메뉴에서 선택하세요"); return
-	if loc != "SPACE": return
-	auto = true; orbiting = false; Sfx.play("confirm"); G.say("자동항법 시작: %s" % target.name)
+	if target == null: show_menu("nav"); G.say("목적지를 골라 주세요"); return
+	travel.go(target)
 func toggle_tour() -> void:
-	tour = not tour; tour_t = 0; if tour: G.say("무한 유람을 시작합니다. 편하게 구경하세요", Color(1, .85, .6)); if panel.visible: toggle_menu()
+	tour = not tour; tour_t = 0; travel.trip = {}; if tour: G.say("무한 유람을 시작합니다. 편하게 구경하세요", Color(1, .85, .6)); if panel.visible: toggle_menu()
 	else: auto = false
 
 # ================= 매 프레임 =================
 func _process(dt: float) -> void:
-	dt = minf(dt, .05); RenderingServer.global_shader_parameter_set("u_t", fmod(Time.get_ticks_msec() * .001, 3600.0)); player.tick(dt)
+	dt = minf(dt, .05); RenderingServer.global_shader_parameter_set("u_t", fmod(Time.get_ticks_msec() * .001, 3600.0)); player.tick(dt); _menu_input(dt)
 	if space.bodies.is_empty() or anchor == null: return
 	if test_hook.is_valid(): test_hook.call(dt)
-	space.tick(); _fly(dt); _frames(dt); _move(dt); _hands(dt); forage.tick(dt); _hud(dt); _sound(dt); ship.update_controls(dt, _thr); ship.tick_toys(dt, Vector3(avel.y * .4, 0, absf(_thr - _pthr) * 3.0), _g if loc == "SURF" else 0.0); _pthr = _thr
+	space.tick(); _fly(dt); _frames(dt); _move(dt); _hands(dt); forage.tick(dt); travel.tick(dt); _hud(dt); _sound(dt); ship.update_controls(dt, _thr); ship.tick_toys(dt, Vector3(avel.y * .4, 0, absf(_thr - _pthr) * 3.0), _g if loc == "SURF" else 0.0); _pthr = _thr
 	if mode == "LOUNGE" and lounge: lounge.tick(dt, player.head())
 	if tour: _tour(dt)
 	_save_t += dt; if _save_t > 45: _save_t = 0; G.save(); _income()
 	G.d.fuel = minf(G.d.fuel + dt * (.15 + (5.0 if space.bodies[0].kind == "star" and space.bodies[0].dist < space.bodies[0].R * 9 else 0.0)), G.fuel_max())
 var _pthr := 0.0
+var mo := false    # 메뉴 창이 떠 있다: 스틱과 A, B는 메뉴가 쓴다
+var _hush := false # 메뉴에서 밀던 스틱은 한 번 놓아야 다시 움직임에 쓰인다
+func _menu_input(dt: float) -> void:
+	var L := player.L; var R := player.R; mo = not busy and (panel.visible or travel.pop.visible); L.las.visible = false; R.las.visible = false; L.dot.scale = Vector3.ONE; R.dot.scale = Vector3.ONE
+	travel.pop.nav(dt, [L, R]); if not travel.pop.visible: panel.nav(dt, [L, R])
+	var still := L.stick == Vector2.ZERO and R.stick == Vector2.ZERO; _hush = not still and (mo or _hush); if _hush: L.stick = Vector2.ZERO; R.stick = Vector2.ZERO
+func close_menu() -> void:
+	if travel.pop.visible: travel.pop.visible = false; Sfx.play("click")
+	elif panel.visible: panel.visible = false; Sfx.play("click")
 
 func _income() -> void:
 	## 기지 자동 수입 (45초마다)
@@ -178,19 +187,25 @@ func _controls(dt: float) -> Vector3:
 	## 스틱 입력 -> ship.stick (pitch, yaw, roll)
 	var L := player.L; var R := player.R; var want := Vector3.ZERO
 	if mode != "SEAT" or busy: ship.stick = ship.stick.lerp(Vector3.ZERO, minf(dt * 6, 1)); return Vector3.ZERO
-	if not panel.visible or L.grab_id != "" or R.grab_id != "":
+	if not mo:
 		var inv := -1.0 if G.opt("invert") > 0 else 1.0; want = Vector3(R.stick.y * inv, R.stick.x, L.stick.x if absf(L.stick.x) > .35 else 0.0); ship.throttle = clampf(ship.throttle + L.stick.y * dt * .8, 0, 1)
 	for h: Hand in [L, R]:
 		if h.grab_id == "": continue
 		var loc_t := player.global_transform.affine_inverse() * h.palm
-		if h.grab_id == "thr": ship.throttle = clampf(h.g_val + (h.g0.origin.z - loc_t.origin.z) / .24, 0, 1); if ship.throttle < .04: ship.throttle = 0
+		if h.grab_id == "thr": ship.throttle = clampf(h.g_val + (h.g0.origin.z - loc_t.origin.z) / .24, 0, 1); ship.throttle = 0.0 if ship.throttle < .04 else ship.throttle
 		else:
 			var e := (loc_t.basis.orthonormalized() * h.g0.basis.orthonormalized().inverse()).get_euler(); var f := func(v: float) -> float: var d := signf(v) * maxf(absf(v) - .06, 0) / .5; return clampf(d, -1, 1)
 			want = Vector3(f.call(e.x), f.call(-e.y), f.call(-e.z))
-	if want.length() > .25 and (auto or landing) and R.grab_id == "stk": auto = false; orbiting = false; G.say("수동 조종으로 전환")
+	if (auto or landing or not travel.trip.is_empty()) and (want.length() > .25 and R.grab_id == "stk" or R.stick.length() > .7): # 조종간이나 스틱을 밀고 있으면 수동으로
+		_manual += dt; if _manual > (.1 if R.grab_id == "stk" else .45): _manual = 0; travel.cancel(false); G.say("수동 조종으로 전환")
+	else: _manual = 0
 	ship.stick = ship.stick.lerp(want, minf(dt * 9, 1)); return ship.stick
 
+var _manual := 0.0
+var _ad := 0.0 # 자동항법 출발 때 거리
+
 func _fly(dt: float) -> void:
+	if landed and mode == "SEAT" and not busy and ship.throttle > .45: takeoff() # 추력을 올리면 이륙
 	var st := _controls(dt); var cur: Vector3 = Vector3(st.x * absf(st.x), -st.y * absf(st.y), -st.z * absf(st.z)) * Vector3(.75, .7, 1.1); avel = avel.lerp(cur, minf(dt * 3.5, 1)); _g = clampf(near_body.g if near_body else 9.8, .02, 30.0)
 	if mode == "EVA" or mode == "LOUNGE" or landed: _thr = U.damp(_thr, 0, 3, dt); speed = 0 if landed or mode == "LOUNGE" else U.damp(speed, 0, 3, dt)
 	if not landed and mode != "LOUNGE" and not busy:
@@ -209,10 +224,11 @@ func _fly_space(dt: float) -> void:
 	var na := space.bodies[0]; var nd := 1e30
 	for b in space.bodies: if not b.is_star() and b.dist < maxf(b.R * 60.0, 3e7 if b.kind != "station" else 2e5) and b.dist < nd: nd = b.dist; na = b
 	if na != anchor: var x := _px(); var y := _py(); var z := _pz(); anchor = na; sx = x - na.x; sy = y - na.y; sz = z - na.z
-	var vmax := clampf(lim * .55, 45.0, G.max_c() * U.C); var v := ship.throttle * vmax
+	_ad = maxf(_ad, target.dist) if auto and target and not orbiting else 0.0; var cap := maxf(G.max_c() * U.C, _ad / (7.0 / (1 + .1 * (G.up("engine") - 1)))) # 자동항법은 아무리 멀어도 30초 안팎
+	var vmax := clampf(lim * (1.7 if auto else .55), 45.0, cap); var v := ship.throttle * vmax
 	if auto and target: v = _autopilot(dt, vmax)
 	if absf(v) < 1.0: v = 0.0
-	speed = U.damp(speed, v, 2.2 if v > speed else 4.0, dt); if v > 0 and speed > vmax: speed = vmax
+	speed = U.damp(speed, v, (4.0 if auto else 2.2) if v > speed else (7.0 if auto else 4.0), dt); if v > 0 and speed > vmax: speed = vmax
 	_thr = U.damp(_thr, clampf(speed / maxf(vmax, 1), 0, 1) if v > 0 else 0.0, 3, dt); var f := -att.z; if not orbiting: sx += f.x * speed * dt; sy += f.y * speed * dt; sz += f.z * speed * dt
 	G.d.stats.dist += speed * dt; if speed > U.C * 1.05: G.ach("speed")
 	if near_body.kind == "bh" and near_body.dist < near_body.R * 2.3: _wormhole(); return
@@ -247,7 +263,7 @@ func _autopilot(dt: float, vmax: float) -> float:
 		var o := Vector3(sx, sy, sz) if t == anchor else -t.dir * d; var ax := (Vector3(0, 1, 0) - o.normalized() * o.normalized().y).normalized(); var w := .011 if t.kind != "station" else .025; var bo := Basis(ax, w * dt)
 		if t == anchor: var n := bo * (o / d); sx = n.x * d; sy = n.y * d; sz = n.z * d
 		_turn_to(t.dir.rotated(Vector3.UP, .30 if t.kind != "station" else 0.0), dt, .9); return 0.0
-	var al := _turn_to(aim, dt, 1.5); return minf(vmax, maxf((d - stop) * .6, 8.0)) if al > .985 else 0.0
+	var al := _turn_to(aim, dt, 2.4); return minf(vmax, maxf((d - stop) * 1.35, 8.0)) if al > .985 else 0.0
 
 func _turn_to(d: Vector3, dt: float, rate: float) -> float:
 	var up := Vector3.UP if absf(d.y) < .96 else att.y; var q := Basis.looking_at(d, up).get_rotation_quaternion(); var c := att.get_rotation_quaternion(); var an := c.angle_to(q); if an > 1e-4: att = Basis(c.slerp(q, minf(minf(rate * dt / an * .5 + rate * dt * .55, 1), 1))).orthonormalized()
@@ -263,20 +279,20 @@ func _fly_surf(dt: float) -> void:
 	if sy < gy + 3: sy = gy + 3
 	if sy > 6500 and not busy: leave_surface()
 
-func _find_site() -> void:
-	var bx := sx - att.z.x * minf(speed * 2.0, 400); var bz := sz - att.z.z * minf(speed * 2.0, 400); var best := 1e9
+func find_site(at := Vector3.INF) -> void: ## at 을 주면 그 둘레에서 찾는다
+	var bx := sx - att.z.x * minf(speed * 2.0, 400); var bz := sz - att.z.z * minf(speed * 2.0, 400); var best := 1e9; if at != Vector3.INF: bx = at.x; bz = at.z
 	for i in 160:
-		var a := i * 2.4; var r := 9.0 * sqrt(i) * (1.0 + i * .012); var x := bx + cos(a) * r; var z := bz + sin(a) * r; var h := surface.height(x, z); if h < surface.sea + 1.5: continue
+		var a := i * 2.4; var r := 9.0 * sqrt(i) * (1.0 + i * .012); var x := bx + cos(a) * r; var z := bz + sin(a) * r; var h := surface.height(x, z); if h < surface.sea + 1.5 or (at != Vector3.INF and r < 26.0): continue
 		var s := 0.0; for k in [[5, 0], [-5, 0], [0, 6], [0, -6]]: s = maxf(s, absf(surface.height(x + k[0], z + k[1]) - h))
 		var c := s * 40 + r * .25; if c < best: best = c; site = Vector3(x, h + 1.12 + s * .5, z)
 	if best > 1e8: site = Vector3.INF
 
 func _autoland(dt: float, _gy: float) -> void:
-	var dx := site.x - sx; var dz := site.z - sz; var d := sqrt(dx * dx + dz * dz); var hv := clampf(d * .7, 0, 170); if d > .05: sx += dx / d * minf(hv * dt, d); sz += dz / d * minf(hv * dt, d)
-	var ty := site.y if d < 25 else maxf(maxf(site.y, surface.height(sx, sz)) + 60, surface.sea + 60); var e := ty - sy; sy += clampf(e * .8, -90, 60) * dt if absf(e) > .6 else signf(e) * minf(.7 * dt, absf(e)); speed = maxf(hv, absf(e)); _thr = U.damp(_thr, .45, 3, dt)
+	var dx := site.x - sx; var dz := site.z - sz; var d := sqrt(dx * dx + dz * dz); var hv := clampf(d * .7, 0, maxf(170, d * .16)); if d > .05: sx += dx / d * minf(hv * dt, d); sz += dz / d * minf(hv * dt, d)
+	var ty := site.y if d < 25 else maxf(maxf(site.y, surface.height(sx, sz)) + 60, surface.sea + 60); var e := ty - sy; sy += clampf(e * .8, -maxf(90, -e * .3), maxf(60, e * .3)) * dt if absf(e) > .6 else signf(e) * minf(.7 * dt, absf(e)); speed = maxf(hv, absf(e)); _thr = U.damp(_thr, .45, 3, dt)
 	var r := att.get_euler(); att = Basis.from_euler(Vector3(lerp_angle(r.x, 0, minf(dt * 1.5, 1)), r.y, lerp_angle(r.z, 0, minf(dt * 1.5, 1))))
 	if d < .3 and absf(site.y - sy) < .02:
-		landing = false; landed = true; speed = 0; ship.throttle = 0; att = Basis(Vector3.UP, r.y); Sfx.play("thud"); player.L.buzz(.8, .25); player.R.buzz(.8, .25); G.d.stats.lands += 1; var b := near_body; G.say("%s 착륙 완료" % b.name, Color(.5, 1, .8)); Missions.event("land", {"kind": b.kind}); G.discover(space.star.id + b.name + "/land", b.name + " 첫 착륙", 400); G.xp(15)
+		landing = false; landed = true; fresh = true; speed = 0; ship.throttle = 0; att = Basis(Vector3.UP, r.y); Sfx.play("thud"); player.L.buzz(.8, .25); player.R.buzz(.8, .25); G.d.stats.lands += 1; var b := near_body; G.say("%s 착륙 완료" % b.name, Color(.5, 1, .8)); Missions.event("land", {"kind": b.kind}); G.discover(space.star.id + b.name + "/land", b.name + " 첫 착륙", 400); G.xp(15)
 		if b.name == "달": G.ach("moon")
 		if b.name == "화성": G.ach("mars")
 		if b.name == "지구" and G.d.visited.size() > 1: G.ach("home")
@@ -338,8 +354,22 @@ func leave_surface() -> void:
 	if busy: return
 	busy = true; G.say("대기권을 벗어납니다"); await _fade(0, 1, 1.0); var b := surface.body; var S := surface.basis_sys(sx, sz); var u := S.y; att = (S * att).orthonormalized(); surface.stop(); space.star_gain = 1.0; loc = "SPACE"; landed = false; landing = false; space.hide_body = null; anchor = b; var r := b.R * 1.09 + 30000; sx = u.x * r; sy = u.y * r; sz = u.z * r; att = Basis.looking_at((u * .6 - S.z * .8).normalized(), u).orthonormalized(); speed = 0; ship.throttle = 0; await get_tree().process_frame; await _fade(1, 0, 1.0); busy = false; Sfx.music(0)
 
-func takeoff() -> void:
-	landed = false; busy = true; Sfx.play("jet", 0, .6); var y0 := sy; var tw := create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT); _thr = .8; tw.tween_method(func(v: float): sy = y0 + v; _thr = .8, 0.0, 70.0, 4.0); await tw.finished; busy = false; ship.throttle = .25; G.say("위로 기수를 들어 올라가면 우주로 나갑니다 (또는 A)")
+var fresh := false # 막 내려서 아직 밖에 안 나가 봤다
+var _going := false
+func to_space() -> void: ## 어디에 있든 함선을 타고 우주로
+	if _going or busy: return
+	_going = true
+	match mode:
+		"LOUNGE": await undock()
+		"FOOT", "EVA": busy = true; await _fade(0, 1, .4); busy = false; board(); sit(); _fade(1, 0, .6)
+	if loc == "SURF":
+		landing = false; if landed: await takeoff(true)
+		await leave_surface()
+	_going = false
+
+func takeoff(quiet := false) -> void:
+	if busy or not landed: return
+	landed = false; busy = true; landing = false; Sfx.play("jet", 0, .6); var y0 := sy; var tw := create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT); _thr = .8; tw.tween_method(func(v: float): sy = y0 + v; _thr = .8, 0.0, 70.0, 4.0); await tw.finished; busy = false; ship.throttle = .25; if not quiet: G.say("위로 기수를 들어 올라가면 우주로 나갑니다. 메뉴에서 목적지를 골라도 됩니다")
 
 func dock(b: Body) -> void:
 	busy = true; auto = false; orbiting = false; G.say("%s 도킹 중" % b.name); await _fade(0, 1, 1.2); docked = b; mode = "LOUNGE"; speed = 0; ship.throttle = 0; anchor = b; var p := b.parent; var d := Vector3(p.x - b.x, p.y - b.y, p.z - b.z).normalized(); sx = d.x * 60; sy = d.y * 60; sz = d.z * 60; att = Basis.looking_at(d.rotated(Vector3.UP, .15), Vector3.UP)
@@ -349,11 +379,7 @@ func dock(b: Body) -> void:
 func undock() -> void:
 	busy = true; panel.visible = false; await _fade(0, 1, .8); lounge.queue_free(); lounge = null; ship.visible = true; var b := docked; docked = null; mode = "SEAT"; var p := b.parent; var d := Vector3(p.x - b.x, p.y - b.y, p.z - b.z).normalized(); var sd := d.cross(Vector3.UP).normalized(); sx = sd.x * 900; sy = sd.y * 900 + 80; sz = sd.z * 900; att = Basis.looking_at((-sd + d * .5).normalized(), Vector3.UP); recenter(); Sfx.music(0); await _fade(1, 0, .8); busy = false
 
-func plan_jump(s: Dictionary) -> void:
-	if s.id == space.star.id: return
-	if panel.visible: toggle_menu()
-	G.d.route = {"id": s.id, "name": s.name}; if mode == "CABIN": sit()
-	next_hop()
+func plan_jump(s: Dictionary) -> void: travel.go_star(s)
 
 func next_hop() -> void:
 	if G.d.get("route", {}).is_empty() or not can_fly(): return
@@ -374,7 +400,7 @@ func jump(s: Dictionary, free := false) -> void:
 	_wt_mode = 0; warp.set_shader_parameter("mode", 0.0); warp.set_shader_parameter("tint", U.star_color(s.cls).lerp(Color(.25, .45, 1), .65)); Sfx.play("jump_charge"); ship.boost = 2.0; tw = create_tween().set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_IN); tw.tween_method(_warp_amt, 0.0, 1.0, 3.1); await tw.finished; Sfx.play("jump_boom"); player.L.buzz(1, .4); player.R.buzz(1, .4)
 	_warp_snd = 1.0; var t0 := Time.get_ticks_msec(); await space.load_system(s); _enter_system(); while Time.get_ticks_msec() - t0 < 6500: await get_tree().process_frame
 	_warp_snd = 0.0; Sfx.play("jump_boom", -3, 1.3); tw = create_tween().set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT); tw.tween_method(_warp_amt, 1.0, 0.0, 1.6); await tw.finished; ship.boost = 0; busy = false; G.d.stats.jumps += 1; G.ach("first_jump"); G.xp(12); Sfx.music(hash(s.id) % 4)
-	if not G.d.get("route", {}).is_empty(): G.say("항로: %s까지 계속 가려면 A" % G.d.route.name)
+	if not G.d.get("route", {}).is_empty() and travel.trip.is_empty(): G.say("항로: %s까지 계속 가려면 A" % G.d.route.name)
 var _warp_snd := 0.0
 
 func gate(s: Dictionary, cr: int) -> void:
@@ -386,7 +412,8 @@ func _wormhole() -> void:
 	await jump(c[0], true); G.say("여기는 %d번째 은하. 아무도 본 적 없는 하늘입니다" % (g + 1), Color(1, .8, 1)); G.xp(150)
 
 func _tour(dt: float) -> void:
-	if busy or mode in ["LOUNGE", "EVA", "FOOT"] or loc == "SURF": return
+	if busy or _going: return
+	if mode in ["LOUNGE", "EVA", "FOOT"] or loc == "SURF": to_space(); return
 	if auto and not orbiting: return
 	tour_t -= dt; if tour_t > 0: return
 	var c := space.bodies.filter(func(b): return not tour_seen.has(b.id) and b != near_body and (b.kind != "station" or randf() < .5)); if tour_seen.size() < 6 and not c.is_empty():
@@ -397,23 +424,30 @@ func _tour(dt: float) -> void:
 func sit() -> void: mode = "SEAT"; bike = false; player.place(Ship.SEAT); Sfx.play("click")
 func stand() -> void: mode = "CABIN"; player.place(Vector3(0, 0, 1.4), PI, true); Sfx.play("click"); G.say("객실: 무중력 장난감을 잡아 던져 보세요. 뒤쪽 문에서 밖으로 나갈 수 있어요")
 func exit_ship() -> void:
-	if loc == "SURF" and landed: mode = "FOOT"; vy = 0; player.place(Vector3(0, _foot_y(0, 8.6), 8.6), PI, true); Sfx.play("jet", -8); G.say("%s 표면  중력 %.2fg" % [near_body.name, near_body.g / 9.81]); if not G.d.has("hint") and not surface.finds.is_empty(): G.say("반짝이는 것에 손을 대거나 가리키고 그립을 쥐면 채취합니다. 왼손 트리거로 스캔해 보세요", Color(1, .9, .6))
+	if loc == "SURF" and landed:
+		mode = "FOOT"; fresh = false; ship.throttle = 0; vy = 0; player.place(Vector3(0, _foot_y(0, 8.6), 8.6), PI, true); Sfx.play("jet", -8); G.say("%s 표면  중력 %.2fg" % [near_body.name, near_body.g / 9.81])
+		if not G.d.has("hint") and not surface.finds.is_empty(): G.say("반짝이는 것에 손을 대거나 가리키고 그립을 쥐면 채취합니다. 왼손 트리거로 스캔해 보세요", Color(1, .9, .6))
 	elif loc == "SPACE" and speed < 60: mode = "EVA"; auto = false; orbiting = false; ship.throttle = 0; speed = 0; player.place(Vector3(0, 1.3, 8.2), 0); player.vel = Vector3(0, 0, .5); Sfx.play("jet"); G.ach("eva"); G.say("우주 유영: 왼쪽 스틱 이동, 오른쪽 스틱 위아래 상승/하강")
-	else: G.say("멈춘 뒤에 나갈 수 있어요", Color(1, .6, .4))
+	elif loc == "SPACE": # 멈춘 다음 알아서 나간다
+		travel.cancel(false); ship.throttle = 0; G.say("멈춘 뒤 밖으로 나갑니다"); var t0 := Time.get_ticks_msec(); while speed >= 60 and Time.get_ticks_msec() - t0 < 9000 and not travel.active(): await get_tree().process_frame
+		if speed < 60 and loc == "SPACE" and mode in ["SEAT", "CABIN"] and not busy and not travel.active(): exit_ship()
+	elif surface.body.is_gas(): G.say("가스 행성에는 내릴 땅이 없어요", Color(1, .6, .4))
+	else: G.say("착륙한 뒤 나갈 수 있어요. 착륙합니다"); travel.go(surface.body, "land")
 func board() -> void: bike = false; bike_n.visible = false; mode = "CABIN"; player.place(Vector3(0, 0, 4.3), 0, true); Sfx.play("jet", -8); G.save()
 
+func bounds(z: float) -> Array: return [Vector3(-6.6, 0, -4.7), Vector3(6.6, 0, 5.6)] if mode == "LOUNGE" else [Vector3(-1.05, 0, -.3), Vector3(.62 if z > 3.0 else 1.05, 0, 5.0)]
 func terr(w: Vector3) -> Vector3: return att * w + Vector3(sx, sy, sz)   # 월드 -> 지형 좌표
 func _foot_y(x: float, z: float) -> float: var t := terr(Vector3(x, 0, z)); return maxf(surface.ground(t.x, t.z), surface.sea - 1.0) - sy
 
 func _move(dt: float) -> void:
-	var L := player.L; var R := player.R; var ui := panel.visible and (L.over_ui or R.over_ui); var mv := player.move_vec(); var turning := 0.0
-	if mode in ["FOOT", "CABIN", "LOUNGE", "EVA"] and not busy:
-		if G.opt("turn") > 0 and not bike: var f := R.flick(); if f: player.turn(-deg_to_rad(G.opt("turn")) * f)
+	var L := player.L; var R := player.R; var mv := player.move_vec(); var turning := 0.0
+	if mode in ["FOOT", "CABIN", "LOUNGE", "EVA"] and not busy and not travel.aiming:
+		if G.opt("turn") > 0 and not bike: player.turn(-deg_to_rad(G.opt("turn")) * R.flick())
 		elif absf(R.stick.x) > .2: player.turn(-R.stick.x * dt * 1.7); turning = absf(R.stick.x)
 	match mode:
 		"CABIN", "LOUNGE":
 			if busy: return
-			player.position += mv * dt * 1.9; var h := player.head(); var lo := Vector3(-1.05, 0, -.3); var hi := Vector3(.62 if h.z > 3.0 else 1.05, 0, 5.0); if mode == "LOUNGE": lo = Vector3(-6.6, 0, -4.7); hi = Vector3(6.6, 0, 5.6)
+			player.position += mv * dt * 1.9; var h := player.head(); var B := bounds(h.z); var lo: Vector3 = B[0]; var hi: Vector3 = B[1]
 			player.position.x += clampf(h.x, lo.x, hi.x) - h.x; player.position.z += clampf(h.z, lo.z, hi.z) - h.z; player.position.y = 0; _steps(mv.length() * dt * 1.9); player.vignette(mv.length() * .7 + turning * .5, dt)
 		"FOOT":
 			var sp := 26.0 if bike else (3.4 + (2.2 if L.click else 0.0)) * (1.6 if forage.has("run") else 1.0); var g := maxf(near_body.g, .35) * (.38 if forage.has("float") else 1.0); var v := mv * sp
@@ -422,8 +456,8 @@ func _move(dt: float) -> void:
 			if bike: player.position.y = U.damp(player.position.y, gy + .5, 7, dt); vy = 0; air = 0
 			else:
 				var by := player.position.y; vy -= g * dt
-				if R.hit("ax") and air <= .05: vy = 3.6 * (1.7 if forage.has("jump") else 1.0); air = .1; Sfx.play("footstep", -4)
-				elif R.ax and vy < 5.0 * (1 + .2 * G.up("jet")) and air > .28 and jet > 0: vy += (g + 7.0) * dt; jet -= dt * .28 / (1 + .35 * (G.up("jet") - 1)) * (.4 if forage.has("jet") else 1.0); _jetting = .15
+				if R.hit("ax") and air <= .05 and not mo: vy = 3.6 * (1.7 if forage.has("jump") else 1.0); air = .1; Sfx.play("footstep", -4)
+				elif R.ax and not mo and vy < 5.0 * (1 + .2 * G.up("jet")) and air > .28 and jet > 0: vy += (g + 7.0) * dt; jet -= dt * .28 / (1 + .35 * (G.up("jet") - 1)) * (.4 if forage.has("jet") else 1.0); _jetting = .15
 				by += vy * dt
 				if by <= gy: if vy < -4: Sfx.play("thud", -12); 
 				if by <= gy: by = gy; vy = 0; air = 0; jet = minf(jet + dt * .5, 1)
@@ -449,19 +483,24 @@ func _wrist() -> void:
 	wrist = Node3D.new(); add_child(wrist); wrist.visible = false; var i := 0
 	for d in [["menu", "메뉴"], ["act", "행동"], ["jumpup", "점프"], ["bike", "바이크"]]: var p := VRPanel.make(Vector2i(200, 90), Vector2(.075, .034)); wrist.add_child(p); p.position = Vector3((i % 2 - .5) * .082, .10 - (i / 2) * .042, 0); var b := Label.new(); b.text = d[1]; b.set_anchors_preset(Control.PRESET_FULL_RECT); b.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; b.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; b.add_theme_font_override("font", G.font); b.add_theme_font_size_override("font_size", 42); var sb := StyleBoxFlat.new(); sb.bg_color = Color(.05, .25, .38, .92); sb.set_corner_radius_all(18); b.add_theme_stylebox_override("normal", sb); p.set_ui(b); p.set_meta("id", d[0]); p.set_meta("t", 0.0); i += 1
 
+func show_menu(pg: String) -> void:
+	if not panel.visible: toggle_menu()
+	menus.open(pg)
 func toggle_menu() -> void:
-	panel.visible = not panel.visible; Sfx.play("click")
+	var hd := player.head(); var lost := panel.visible and (panel.global_position.distance_to(hd) > 2.4 or (player.head_yaw() * Vector3(0, 0, -1)).dot((panel.global_position - hd).normalized()) < .2) # 두고 온 창은 닫지 말고 앞으로
+	panel.visible = lost or not panel.visible; travel.pop.visible = false; Sfx.play("click")
 	if panel.visible:
-		var h := player.head(); var f := player.head_yaw() * Vector3(0, 0, -1); var p := h + f * (.92 if mode == "SEAT" else 1.25) + Vector3(0, -.02 if mode != "SEAT" else .06, 0); panel.global_transform = Transform3D(Basis.looking_at(f, Vector3.UP), p); menus.open()
+		var h := player.head(); var f := player.head_yaw() * Vector3(0, 0, -1); var p := h + f * (.92 if mode == "SEAT" else 1.25) + Vector3(0, -.02 if mode != "SEAT" else .06, 0); if mode == "FOOT" and loc == "SURF": p.y = maxf(p.y, maxf(_foot_y(p.x, p.z), _foot_y(p.x - f.x * .4, p.z - f.z * .4)) + .5)
+		panel.global_transform = Transform3D(Basis.looking_at(f, Vector3.UP), p); panel.reset_nav(); menus.open()
 
 func _button(id: String) -> void:
 	Sfx.play("click")
 	match id:
-		"auto": if auto: auto = false; orbiting = false; G.say("자동항법 해제") 
+		"auto": if travel.active() or landing: travel.cancel() 
 		else: start_auto()
 		"action", "act": do_act()
 		"jump": if not G.d.get("route", {}).is_empty(): next_hop() 
-		else: toggle_menu(); menus.open("map")
+		else: show_menu("map")
 		"menu": toggle_menu()
 		"scan": _scan()
 		"lamp": ship.lamp_on = not ship.lamp_on
@@ -483,20 +522,20 @@ func _context() -> void:
 	match mode:
 		"SEAT":
 			if loc == "SURF":
-				if landed: act = {"label": "이륙", "f": takeoff}
-				elif landing: act = {"label": "착륙 취소", "f": func(): landing = false}
+				if landed: act = {"label": "내리기", "f": exit_ship} if fresh else {"label": "이륙", "f": takeoff}
+				elif landing: act = {"label": "착륙 취소", "f": travel.cancel}
 				elif near_body.is_gas() or att.z.y < -.45 or sy > 4500: act = {"label": "우주로", "f": leave_surface}
-				else: act = {"label": "자동 착륙", "f": func(): _find_site(); landing = site != Vector3.INF; G.say("착륙 지점으로 하강합니다" if landing else "주변에 내릴 땅이 없어요. 더 날아가 보세요")}
+				else: act = {"label": "자동 착륙", "f": travel.go.bind(surface.body, "land")}
 			else:
 				for b in stations: if b.dist < 5000: act = {"label": "도킹: " + b.name, "f": dock.bind(b)}; return
-				if near_body and near_body.landable() and near_body.dist < near_body.R * 3.4: act = {"label": "%s 착륙" % near_body.name if not near_body.is_gas() else "%s 구름 진입" % near_body.name, "f": enter_surface.bind(near_body)}
-				elif not G.d.get("route", {}).is_empty(): act = {"label": "다음 점프", "f": next_hop}
+				if near_body and near_body.landable() and near_body.dist < near_body.R * 3.4: act = {"label": "%s 착륙" % near_body.name if not near_body.is_gas() else "%s 구름 진입" % near_body.name, "f": travel.go.bind(near_body, "land")}
+				elif not G.d.get("route", {}).is_empty() and travel.trip.is_empty(): act = {"label": "다음 점프", "f": func(): travel.go_star(G.cat.by_id(G.d.route.id))}
 				elif target and not auto: act = {"label": "%s 출발" % target.name, "f": start_auto}
 		"CABIN": var z := player.head().z; act = {"label": "밖으로 나가기", "f": exit_ship} if z > 3.3 else {"label": "조종석 앉기", "f": sit}
 		"EVA": if player.head().distance_to(Vector3(0, 1, 6)) < 5: act = {"label": "함선 탑승", "f": board}
 		"LOUNGE":
 			var h := player.head(); if h.z > 4.2 and absf(h.x) < 1.2: act = {"label": "출항", "f": undock}; return
-			for k in lounge.kiosks: if Vector2(h.x - k.pos.x, h.z - k.pos.z).length() < 1.5: act = {"label": k.label, "f": func(): panel.visible = false; toggle_menu(); menus.open(k.id)}
+			for k in lounge.kiosks: if Vector2(h.x - k.pos.x, h.z - k.pos.z).length() < 1.5: act = {"label": k.label, "f": show_menu.bind(k.id)}
 		"FOOT":
 			var h := player.head(); if Vector2(h.x, h.z).length() < 11: act = {"label": "함선 탑승", "f": board}; 
 			var t := terr(h); for p in surface.pois: if not p.done and (p.pos as Vector3).distance_to(t) < 17: act = {"label": "조사: " + p.name, "f": _investigate.bind(p)}
@@ -541,11 +580,15 @@ func _hands(dt: float) -> void:
 	if busy: for h: Hand in [L, R]: h.beam.visible = false; h.dot.visible = false; h.grab_id = ""
 	if busy: return
 	if L.hit("ax") or L.hit("menu"): toggle_menu()
-	if L.hit("by"): 
+	var P: VRPanel = travel.pop if travel.pop.visible else panel
+	if mo:
+		if R.hit("ax"): P.act()
+		elif R.hit("by") or L.hit("by"): close_menu()
+	elif L.hit("by"):
 		if mode == "SEAT": stand()
 		else: do_act()
-	if R.hit("ax") and (mode != "FOOT"): do_act()
-	if R.hit("by"):
+	if R.hit("ax") and mode != "FOOT" and not mo: do_act()
+	if R.hit("by") and not mo:
 		if mode == "SEAT": _button("auto")
 		elif mode == "FOOT": call_bike()
 		else: _scan()
@@ -558,12 +601,17 @@ func _hands(dt: float) -> void:
 		wrist.global_transform = Transform3D(Basis.looking_at(to.normalized(), Vector3.UP), wp - to.normalized() * .06 + Vector3(0, .03, 0))
 		for p in wrist.get_children(): var q: Vector3 = p.global_transform.affine_inverse() * R.tip; p.set_meta("t", maxf(p.get_meta("t") - dt, 0)); if absf(q.x) < .04 and absf(q.y) < .02 and absf(q.z) < .018 and p.get_meta("t") <= 0: p.set_meta("t", .8); R.buzz(); _button(p.get_meta("id"))
 	for h: Hand in [L, R]: _hand(h, dt)
-	if scan_t <= 0 and L.hit("trigger") and not L.over_ui and L.held == null and not forage.busy(L) and mode in ["FOOT", "EVA", "CABIN"]: _scan()
+	if mo and P.visible and P.sk: for h: Hand in [L, R]: if not h.over_ui and h.held == null and h.grab_id == "" and h.hit("trigger"): P.act(); break # 스틱으로 고른 칸은 어디를 향해 있든 트리거로 눌린다
+	if scan_t <= 0 and not mo and L.hit("trigger") and not L.over_ui and L.held == null and not forage.busy(L) and mode in ["FOOT", "EVA", "CABIN"]: _scan()
 var _lz := 0.0
 
 func _hand(h: Hand, dt: float) -> void:
 	h.over_ui = false; h.beam.visible = false; h.dot.visible = false
-	if not h.active(): h.grab_id = ""; return
+	if not h.active(): h.grab_id = ""; panel.drop(h); travel.pop.drop(h); ship.dash.drop(h); return
+	# 창이 먼저다: 그립을 쥐고 있어도 누를 수 있다
+	var used := h.held != null; for p: VRPanel in [travel.pop, panel]: if used: p.drop(h)
+	else: used = p.feed(h)
+	if used and h.held == null: h.grab_id = ""; ship.dash.drop(h); return
 	var loc_t := player.global_transform.affine_inverse() * h.palm
 	# 잡고 있는 것
 	if h.held != null:
@@ -577,38 +625,26 @@ func _hand(h: Hand, dt: float) -> void:
 	if h.hit("grip"):
 		if ship.visible and mode in ["SEAT", "CABIN", "EVA"]: for t in ship.toys: if not t.held and t.node.global_position.distance_to(h.palm.origin) < .2: t.held = true; t.b = h.palm.basis.orthonormalized().inverse() * t.node.global_basis.orthonormalized(); h.held = t; h.buzz(); if t.cat: Sfx.play("meow", -6, randf_range(.9, 1.15)); G.say("야옹", Color(1, .8, .5)); 
 		if h.held != null: return
-		if mode == "SEAT": h.grab_id = "thr" if h.left else "stk"; h.g0 = loc_t; h.g_val = ship.throttle; h.buzz(.5, .05); return
-	var ray := h.ray(); var o: Vector3 = ray[0]; var d: Vector3 = ray[1]
-	# 메뉴 패널
-	var hit := panel.ray(o, d)
-	if not hit.is_empty():
-		h.over_ui = true; h.beam.visible = true; h.beam.scale = Vector3(1, 1, hit.t); h.dot.visible = true; h.dot.global_position = hit.p; if h.hit("trigger"): h.buzz(.3, .03); _ui_hand = h
-		if _ui_hand == null: _ui_hand = h
-		if _ui_hand == h: panel.point(hit.uv, h.trigger > .6)
-		return
-	elif _ui_hand == h: _ui_hand = null; if panel.visible: panel.leave()
+		if mode == "SEAT" and (not (panel.visible or travel.pop.visible) or h.palm.origin.distance_to((ship.throttle_node if h.left else ship.stick_node).global_position) < .3): h.grab_id = "thr" if h.left else "stk"; h.g0 = loc_t; h.g_val = ship.throttle; h.buzz(.5, .05); return
+	var ray := h.ray(); var o: Vector3 = ray[0]; var d: Vector3 = ray[1]; var low := d.y < -.12 # 수평보다 위를 가리키면 계기판이 아니라 하늘을 고르는 것이다
 	if mode == "FOOT" and loc == "SURF" and forage.hand(h, dt): return
+	if mo: # 메뉴가 떠 있는 동안 손에서 레이저가 늘 나온다
+		h.laser(2.5, false); if panel.visible or travel.pop.sk: return
 	# 함선 버튼: 손끝 또는 레이저
 	if ship.visible and mode in ["SEAT", "CABIN"]:
 		for b in ship.buttons:
 			var p: Vector3 = b.node.global_position; var tip := h.tip.distance_to(p); if tip < maxf(b.r * .75, .026): if b.t <= 0 and not b.get("in", false): b.t = 1.0; b["in"] = true; h.buzz(.7, .05); _button(b.id); return
 			elif tip > b.r + .03 and (not b.get("in", false) or player.L.tip.distance_to(p) > .06 and player.R.tip.distance_to(p) > .06): b["in"] = false
-			var c := p - o; var t := c.dot(d); if t > .02 and t < 2.5 and (c - d * t).length() < b.r * .8: h.beam.visible = true; h.beam.scale = Vector3(1, 1, t); h.dot.visible = true; h.dot.global_position = o + d * t; h.over_ui = true; if h.hit("trigger"): b.t = 1.0; h.buzz(); _button(b.id); return
+			var c := p - o; var t := c.dot(d); if (low or mode != "SEAT") and t > .02 and t < 2.5 and (c - d * t).length() < b.r * .95 + t * .008: h.beam.visible = true; h.beam.scale = Vector3(1, 1, t); h.dot.visible = true; h.dot.global_position = o + d * t; h.over_ui = true; if h.hit("trigger"): b.t = 1.0; h.buzz(); _button(b.id); return
 	if h.over_ui: return
-	# 하늘 가리켜 목표 지정
-	if mode == "SEAT" and loc == "SPACE":
-		var sd := space.frame.transposed() * d; var best: Body = null; var ba := 999.0; for b in space.bodies: var a := sd.angle_to(b.dir) - asin(minf(b.R / maxf(b.dist, 1), 1)); if a < .05 and a < ba and b != near_body or (b == near_body and a < 0 and best == null): ba = a; best = b
-		if h.hit("trigger"):
-			if best: set_target(best)
-			else: _pick_star(sd)
+	if mode == "SEAT" and ship.visible and ship.dash.feed(h, low): return # 계기판 화면의 단추
+	ship.dash.drop(h)
+	# 가리켜서 고르기: 행성, 별, 유적 신호, 함선, 문, 좌석, 가게
+	if travel.hover(h): return
+	if mode == "SEAT":
+		if h.hit("trigger"): travel.pick_sky(h)
 		if h.trigger > .15: h.beam.visible = true; h.beam.scale = Vector3(1, 1, 3)
 	if not h.left and mode in ["FOOT", "EVA"] and h.trigger > .5: _tool(h, o, d, dt)
-var _ui_hand: Hand = null
-
-func _pick_star(sd: Vector3) -> void:
-	var best := {}; var ba := .035; for s in G.cat.near(space.star.pos, G.jump_range(), space.star.gal, 80): if s.id == space.star.id: continue
-	else: var a := sd.angle_to((s.pos as Vector3) - (space.star.pos as Vector3)); if a < ba: ba = a; best = s
-	if not best.is_empty(): menus.sel_star = best; G.d.route = {"id": best.id, "name": best.name}; Sfx.play("confirm"); G.say("점프 목표: %s  %.1f광년" % [best.name, (best.pos as Vector3).distance_to(space.star.pos) * 3.2616], U.star_color(best.cls))
 
 func _mine_rock(F: Field, r: Dictionary, dt: float, pw: float) -> void:
 	r.hp -= dt * pw * 14.0 / (r.r + 6.0); if r.hp <= 0: F.kill(r); Sfx.play("explode", -4); if G.add_cargo(r.ore, r.n): G.say("+%d %s" % [r.n, r.ore], Gen.ORE_COL[r.ore]); G.xp(4); Sfx.play("pickup")
@@ -642,36 +678,45 @@ func _tool(h: Hand, o: Vector3, d: Vector3, dt: float) -> void:
 	_set_beam(beam, s, e, .008)
 
 # ================= HUD =================
+func _spot(p: Vector3, t: String, c: Color, sz: float, f: Callable, tol := .055) -> void: ## 가리켜 누를 수 있는 표시
+	var on := false; for q in travel._hov.values(): on = on or q != null and q.label == t
+	_mark(p, t + ("\n트리거: 가기" if on else ""), c.lightened(.5) if on else c, sz * (1.25 if on else 1.0)); if _mk > 0: marks[_mk - 1].no_depth_test = on; travel.add(marks[_mk - 1].position, t, f, tol)
 func _mark(p: Vector3, t: String, c: Color, sz := 1.0) -> void:
 	if _mk >= marks.size(): return
-	var l := marks[_mk]; _mk += 1; var h := player.head(); var d := p - h; var k := minf(d.length(), 22.0); l.position = h + d.normalized() * k; l.pixel_size = .034 / 48.0 * k * .82 * sz; l.text = t; l.modulate = c; l.visible = true
+	var l := marks[_mk]; _mk += 1; var h := player.head(); var d := p - h; var k := minf(d.length(), 22.0); l.position = h + d.normalized() * k; l.no_depth_test = false; l.pixel_size = .034 / 48.0 * k * .82 * sz; l.text = t; l.modulate = c; l.visible = true
 
 func _hud(dt: float) -> void:
-	_mk = 0; var h := player.head()
+	_mk = 0; travel.spots.clear(); var h := player.head(); var hb = travel._hov[true].get("body") if travel._hov[true] else null; if travel._hov[false] and travel._hov[false].has("body"): hb = travel._hov[false].body
 	if not busy and mode != "LOUNGE":
 		if G.opt("labels") > 0:
 			var shown := 0; var used: Array[Vector3] = []; var bs := space.bodies.duplicate(); bs.sort_custom(func(a, b): return a.dist < b.dist)
 			for b in bs:
-				if b == space.hide_body or shown > 9 and b != target: continue
-				var big: float = b.R / maxf(b.dist, 1); if b != target and ((b.parent and not b.parent.is_star() and b.dist > b.parent.R * 250) or big > .7): continue
+				if b == space.hide_body or shown > 9 and b != target and b != hb: continue
+				var big: float = b.R / maxf(b.dist, 1); if b != target and b != hb and ((b.parent and not b.parent.is_star() and b.dist > b.parent.R * 250) or big > .7): continue
 				var w: Vector3 = space.frame * b.dir; if w.y < 0 and loc == "SURF" and landed: continue
-				if b != target and used.any(func(q): return q.angle_to(w) < .075): continue
+				if b != target and b != hb and used.any(func(q): return q.angle_to(w) < .075): continue
 				used.append(w)
-				var up := player.cam.global_transform.basis.y * (big * 1.05 + .035); _mark(h + (w + up).normalized() * 100, ("◎ " if b == target else "") + b.name + "\n" + U.dist_str(b.dist - b.R), Color(1, .8, .35) if b == target else Color(.6, .85, 1, .75), 1.0 if b == target else .8); shown += 1
+				var up := player.cam.global_transform.basis.y * (big * 1.05 + .035); _mark(h + (w + up).normalized() * 100, ("◎ " if b == target else "") + b.name + "\n" + U.dist_str(b.dist - b.R) + ("\n트리거: 고르기" if b == hb else ""), Color(1, 1, .8) if b == hb else Color(1, .8, .35) if b == target else Color(.6, .85, 1, .75), 1.15 if b == hb else 1.0 if b == target else .8); shown += 1
 			if not G.d.get("route", {}).is_empty() and mode == "SEAT": var s := G.cat.by_id(G.d.route.id); if s.gal == space.star.gal: _mark(h + space.frame * ((s.pos as Vector3) - (space.star.pos as Vector3)).normalized() * 100, "✦ %s\n%.1f 광년" % [s.name.split(" (")[0], (s.pos as Vector3).distance_to(space.star.pos) * 3.2616], Color(.8, .65, 1))
 		if loc == "SPACE": for b in fields: if fields[b].visible and b.dist < 25000: _mark(sysnode.basis * fields[b].position, "소행성 지대\n" + U.dist_str(fields[b].position.length()), Color(.8, .75, .6), .8); for q in fields[b].drones: _mark(fields[b].global_transform * q.n.position, "▼ 드론", Color(1, .3, .2), .8)
 		if loc == "SURF":
-			if mode == "FOOT": if Vector2(h.x, h.z).length() > 14: _mark(Vector3(0, 3.5, 2), "나래호\n%s" % U.dist_str(h.length()), Color(.5, 1, .7), .9)
-			var t := terr(h) if mode == "FOOT" else Vector3(sx, sy, sz); for p in surface.pois: var pd := (p.pos as Vector3).distance_to(t); if pd < (900 if scan_marks <= 0 else 2500) and pd > 20 and not p.done: _mark(att.inverse() * (p.pos + Vector3(0, 8, 0) - Vector3(sx, sy, sz)), "◇ %s\n%s" % [p.name if pd < 150 or scan_marks > 0 else "미확인 신호", U.dist_str(pd)], Color(1, .85, .5), .8)
+			if mode == "FOOT": if Vector2(h.x, h.z).length() > 14: _spot(Vector3(0, 3.5, 2), "나래호", Color(.5, 1, .7), .9, travel.go_ship)
+			var t := terr(h) if mode == "FOOT" else Vector3(sx, sy, sz); for p in surface.pois: var pd := (p.pos as Vector3).distance_to(t); if pd < (900 if scan_marks <= 0 else 2500) and pd > 20 and not p.done: var pn: String = p.name if pd < 150 or scan_marks > 0 else "미확인 신호"; _spot(att.inverse() * (p.pos + Vector3(0, 8, 0) - Vector3(sx, sy, sz)), "◇ %s  %s" % [pn, U.dist_str(pd)], Color(1, .85, .5), .8, travel.go_place.bind(p.pos, pn))
 			if scan_marks > 0: var n := 0; for q in surface.ores: var od := (q.pos as Vector3).distance_to(t); if od < 160 and n < 9: _mark(att.inverse() * (q.pos + Vector3(0, 1.8, 0) - Vector3(sx, sy, sz)), "%s %d" % [q.ore, q.n], (Gen.ORE_COL[q.ore] as Color).lightened(.25), .7); n += 1
 		if loc == "SURF" and mode == "FOOT":
 			forage.labels(); if scan_marks > 0: var n := 0; for q in surface.items: if n < 10 and forage.ok(q): var gp: Vector3 = forage.gp(q); if gp.distance_to(h) < 60 and gp.distance_to(h) > 3: _mark(gp + Vector3(0, .5, 0), q.k, (Gen.BIO[q.k].c as Color).lightened(.3), .5); n += 1
+	if not busy and not panel.visible: # 실내에서 가리켜 갈 수 있는 곳
+		if mode == "CABIN": _spot(Vector3(0, 1.52, .55), "조종석", Color(.5, .9, 1), .55, sit, .13); _spot(Vector3(0, 1.35, 5.3), "밖으로", Color(.5, 1, .7), .55, exit_ship, .13)
+		elif mode == "LOUNGE" and lounge: for k in lounge.kiosks: _spot(k.pos + Vector3(0, 1.45, .6), k.label, Color(1, .85, .5), .6, show_menu.bind(k.id), .11)
+		if mode == "LOUNGE": _spot(Vector3(0, 1.5, 5.2), "출항", Color(.5, 1, .7), .7, undock, .09)
+		elif mode == "EVA" and h.length() > 7: _spot(Vector3(0, 3.0, 2), "나래호", Color(.5, 1, .7), .9, travel.ride, .08)
 	for i in range(_mk, marks.size()): marks[i].visible = false
 	var key := "A" if mode == "SEAT" else "Y"; var s := ""
 	if not act.is_empty() and mode != "SEAT" or (not act.is_empty() and not auto and not panel.visible): s = "[%s] %s" % [key, act.label]
 	if mode == "FOOT" and loc == "SURF": s = "%s   %.2fg   %d°C%s\n%s" % [near_body.name, near_body.g / 9.81, near_body.temp - 273, "   제트 %d%%" % (jet * 100) if jet < .99 else "", (forage.status() + "\n" if not forage.buff.is_empty() else "") + s]
 	elif mode == "EVA": s = "우주 유영   함선 %s   %.1f m/s\n%s" % [U.dist_str(h.length()), player.vel.length(), s]
-	player.toast_l.position.y = .66 if panel.visible else .16; player.info_l.text = s if not busy else ""; _dash_t += dt
+	var ln := travel.line(); if ln != "" and mode in ["SEAT", "CABIN"]: s = ln + ("\n[B] 멈추기" if mode == "SEAT" else "") 
+	player.toast_l.position.y = .66 if panel.visible else .16; player.info_l.text = s if not busy and not mo else ""; _dash_t += dt
 	if _dash_t > .16 and ship.visible and mode == "SEAT": _dash_t = 0; ship.dash.ui.queue_redraw(); ship.dash.redraw()
 
 func _sound(_dt: float) -> void:

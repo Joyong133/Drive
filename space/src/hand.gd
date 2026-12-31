@@ -21,6 +21,8 @@ var g0 := Transform3D.IDENTITY
 var g_val := 0.0
 var beam: MeshInstance3D
 var dot: MeshInstance3D
+var las: MeshInstance3D              # 메뉴가 떠 있을 때 손에서 나가는 굵은 레이저
+var _lm: StandardMaterial3D
 var glove: MeshInstance3D
 var over_ui := false
 var vel := Vector3.ZERO
@@ -38,6 +40,7 @@ func setup(l: bool, origin: Node3D) -> void:
 	glove = U.inst(origin, load("res://assets/mesh/glove_%s.res" % ("l" if l else "r")), mat); glove.custom_aabb = AABB(Vector3.ONE * -3, Vector3.ONE * 6); glove.visible = false
 	var b := MB.new(); b.cur = 1; b.cone(Vector3.ZERO, Vector3(0, 0, -1), .0016, .0006, 5, Color(.5, .85, 1), false, Color(.2, .4, .6)); var bmt := StandardMaterial3D.new(); bmt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; bmt.vertex_color_use_as_albedo = true; bmt.blend_mode = BaseMaterial3D.BLEND_MODE_ADD; bmt.render_priority = 30; beam = U.inst(aim, b.build(), bmt); beam.visible = false
 	var sp := SphereMesh.new(); sp.radius = .006; sp.height = .012; sp.radial_segments = 10; sp.rings = 5; var dm := StandardMaterial3D.new(); dm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; dm.albedo_color = Color(.6, .95, 1); dm.render_priority = 31; dm.no_depth_test = true; dm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; dot = U.inst(self, sp, dm); dot.top_level = true; dot.visible = false
+	var lb := MB.new(); lb.cur = 1; lb.cone(Vector3.ZERO, Vector3(0, 0, -1), .0028, .0028, 6, Color.WHITE, false, Color.WHITE); _lm = StandardMaterial3D.new(); _lm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; _lm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; _lm.no_depth_test = true; _lm.render_priority = 32; las = U.inst(aim, lb.build(), _lm); las.visible = false; las.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if not l:
 		gear = mat.duplicate(); gear.set_shader_parameter("skin", false); tool_mesh = Node3D.new(); aim.add_child(tool_mesh); U.inst(tool_mesh, load("res://assets/mesh/tool.res"), gear); tool_mesh.visible = false
 
@@ -110,4 +113,6 @@ func flick() -> int: ## 스냅턴
 	return int(signf(stick.x)) if absf(stick.x) > .7 and absf((_p.stick as Vector2).x) <= .7 else 0
 func ray() -> Array: return [aim.global_position, -aim.global_transform.basis.z]
 func buzz(a := .4, d := .04) -> void: if sim.is_empty(): aim.trigger_haptic_pulse("haptic", 0, a, d, 0)
+func laser(l: float, on: bool) -> void: ## 메뉴 레이저. on = 메뉴에 닿아 있다
+	las.visible = true; las.scale = Vector3(1, 1, l); _lm.albedo_color = Color(.35, .95, 1, .95) if on else Color(.35, .75, 1, .55); dot.scale = Vector3.ONE * 1.7
 func active() -> bool: return aim.get_has_tracking_data() or not sim.is_empty()

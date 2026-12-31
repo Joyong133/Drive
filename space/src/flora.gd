@@ -30,7 +30,7 @@ static func _canopy(m: PB, r: RandomNumberGenerator, c: Vector3, s: Vector3, n: 
 
 static func _make(f: String, r: RandomNumberGenerator, kind: String, pal: Array, earth: bool, q: int, o: Dictionary) -> ArrayMesh:
 	var m := PB.new(); var acc: Color = pal[3]; var W := Color(1, 1, 1); var leaf := W; var alien := f.begins_with("x")
-	if kind == "terra": leaf = Color(1.0, .97, .92) if earth else Color(r.randf_range(.92, 1.12), r.randf_range(.9, 1.08), r.randf_range(.75, 1.05)); m.tintmix = 0.0 if earth or r.randf() < .55 else .55; if m.tintmix > 0: leaf = (pal[1] as Color).lightened(.18)
+	if kind == "terra": leaf = Color(1.0, .97, .92) if earth else Color(r.randf_range(.92, 1.12), r.randf_range(.9, 1.08), r.randf_range(.75, 1.05)); m.tintmix = 0.0 if earth or r.randf() < .55 else .55; leaf = (pal[1] as Color).lightened(.18) if m.tintmix > 0 else leaf
 	elif kind == "toxic": m.tintmix = .82; leaf = (pal[1] as Color).lerp(acc, r.randf_range(.1, .7)).lightened(.22)
 	if alien: f = f.substr(1)
 	var trunk := W if kind == "terra" else (pal[2] as Color).darkened(.1); var glow := func(c: Color, k: float) -> Color: return Color(c.r, c.g, c.b, 1.0 - k)

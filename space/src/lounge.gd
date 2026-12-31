@@ -36,6 +36,7 @@ func tick(dt: float, head: Vector3) -> void:
 			n.rotation.y = lerp_angle(n.rotation.y, atan2(-d.x, -d.z), minf(dt * 4, 1)); if b.talk <= 0: b.talk = 14.0; G.say("로봇: " + TALK[randi() % TALK.size()], Color(.7, 1, .9)); Sfx.play("scan", -14, 1.8)
 		elif not b.fix:
 			var e: Vector3 = b.to - n.position; e.y = 0
-			if e.length() < .2: b.to = Vector3(randf_range(-5.5, 4), 0, randf_range(-2, 3.6)); if Vector2(b.to.x, b.to.z - .2).length() < 1.5: b.to.x += 2.5
+			if e.length() < .2:
+				b.to = Vector3(randf_range(-5.5, 4), 0, randf_range(-2, 3.6)); if Vector2(b.to.x, b.to.z - .2).length() < 1.5: b.to.x += 2.5
 			else: n.position += e.normalized() * dt * .6; n.rotation.y = lerp_angle(n.rotation.y, atan2(-e.x, -e.z), minf(dt * 2, 1))
 		n.position.y = .05 + sin(_t * 2 + n.position.x) * .03

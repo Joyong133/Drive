@@ -66,7 +66,7 @@ func _controls() -> void:
 	for i in defs.size():
 		var side := -1 if i < 4 else 1; var k := i % 4; var b := Basis(Vector3.UP, -side * .45) * Basis(Vector3.RIGHT, .55); var p := Vector3(side * .74, .826, -.78) + b * Vector3((k % 2 - .5) * .2, 0, (k / 2 - .5) * .15); _button(defs[i][0], defs[i][1], defs[i][2], Transform3D(b, p), .055)
 	_button("exit", "하선", Color(.3, 1, .5), Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3(.98, 1.2, 5.2)), .09); _button("coffee", "커피", Color(.9, .6, .3), Transform3D(Basis(Vector3(0, 0, 1), PI / 2), Vector3(.95, 1.17, 4.68)), .03); _button("sit", "조종석 앉기", Color(.3, .8, 1), Transform3D(Basis(Vector3.RIGHT, PI / 2) * Basis(Vector3(0, 1, 0), PI), Vector3(.45, 1.35, .69)), .07)
-	dash = VRPanel.make(Vector2i(900, 300), Vector2(.93, .31)); add_child(dash); dash.clickable = false; dash.transform = Transform3D(Basis(Vector3.RIGHT, -.95), Vector3(0, .795, -.772)); dash.quad.material_override.render_priority = 9
+	dash = VRPanel.make(Vector2i(900, 300), Vector2(.93, .31)); add_child(dash); dash.transform = Transform3D(Basis(Vector3.RIGHT, -.95), Vector3(0, .795, -.772)); dash.quad.material_override.render_priority = 9
 	orrery = Node3D.new(); orrery.position = Vector3(0, 1.02, -1.02); add_child(orrery); shelf = Node3D.new(); add_child(shelf)
 
 func _prop(p: Node3D, nm: String) -> void:
