@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="kr.haemaji.sunrise" android:versionCode="1" android:versionName="1.0.0">
+  <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="32"/>
+  <uses-permission android:name="android.permission.INTERNET"/>
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+  <queries><package android:name="com.oculus.browser"/><intent><action android:name="android.intent.action.VIEW"/><data android:scheme="http"/></intent></queries>
+  <application android:label="@string/app" android:icon="@drawable/icon" android:theme="@android:style/Theme.Material.NoActionBar" android:hasCode="true">
+    <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask">
+      <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+    </activity>
+    <service android:name=".ServerService" android:exported="false"/>
+  </application>
+</manifest>

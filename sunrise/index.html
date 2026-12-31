@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>새해 해맞이 VR</title><meta name="description" content="메타 퀘스트로 보는 동해 새해 해돋이. 풍등에 소원을 적어 띄울 수 있어요.">
+<style>
+@font-face{font-family:"Gowun Batang";src:url(assets/GowunBatang-Bold.woff2);font-weight:400 900;font-display:swap}
+@font-face{font-family:"Nanum Brush Script";src:url(assets/NanumBrushScript-Regular.woff2);font-display:swap}
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:#14101c;color:#fff3e2;font:17px/1.6 "Gowun Batang",serif;overflow:hidden}
+canvas.gl{position:fixed;inset:0;width:100%;height:100%;touch-action:none;outline:0}
+#start{position:fixed;inset:0;display:grid;align-content:end;justify-items:start;padding:6vh max(6vw,env(safe-area-inset-left)) 7vh;background:linear-gradient(0deg,rgba(18,10,20,.88),rgba(18,10,20,.25) 62%,transparent);overflow:auto;transition:opacity .8s}
+#start.off{opacity:0;pointer-events:none}
+h1{font:400 clamp(54px,9vw,104px)/1 "Nanum Brush Script",cursive;margin:0 0 6px}p{margin:0 0 16px;max-width:34em}
+input,button{font:inherit;color:inherit;border-radius:10px;min-height:48px}
+input{width:min(30em,88vw);background:rgba(255,243,226,.12);border:1px solid rgba(255,243,226,.4);padding:10px 14px;font-size:17px}label{display:block;margin-bottom:18px}label span{display:block;margin-bottom:4px}
+button{cursor:pointer;border:1px solid rgba(255,243,226,.5);background:rgba(20,12,22,.45);padding:10px 20px}button.go{background:#e2542b;border-color:#e2542b;font-size:20px;padding:12px 28px}button:disabled{opacity:.55;cursor:default}
+button:focus-visible,input:focus-visible{outline:3px solid #ffd58a;outline-offset:2px}.row{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px}
+#note{font-size:15px;opacity:.85;margin:0}#past{font-size:15px;opacity:.9;margin-top:12px}
+#hud{position:fixed;left:0;right:0;bottom:max(16px,env(safe-area-inset-bottom));display:none;gap:8px;justify-content:center;flex-wrap:wrap;padding:0 12px}#hud.on{display:flex}
+#clock{position:fixed;top:16px;left:20px;font-size:18px;text-shadow:0 1px 6px #000;display:none}#kb{position:fixed;left:50%;top:-80px;opacity:0;width:200px}
+</style>
+<script type="importmap">{"imports":{"three":"../vendor/three/three.module.js","three/addons/":"./vendor/jsm/"}}</script></head>
+<body><div id="clock"></div>
+<section id="start"><h1>새해 해맞이</h1><p id="intro">동해 바닷가 전망대에서 새해 첫 해를 기다립니다. 해가 뜨면 두 손을 모아 소원을 빌고, 풍등에 적어 하늘로 띄워 보세요.</p>
+<label><span>소원을 미리 적어 둘 수 있어요 (선택)</span><input id="wish" maxlength="40" placeholder="예: 우리 가족 모두 건강하게" autocomplete="off"></label>
+<div class="row"><button id="vr" class="go" disabled>풍경을 그리는 중…</button><button id="flat" disabled>화면으로 보기</button></div>
+<div class="row"><label style="margin:0;display:flex;gap:8px;align-items:center;min-height:44px"><input type="checkbox" id="live" style="width:22px;height:22px;min-height:0"> <span style="margin:0">실제 시각 그대로 보기 (빨리 감지 않음)</span></label></div>
+<p id="note"></p><div id="past"></div></section>
+<div id="hud"><button data-a="wish">소원 쓰기</button><button id="pray">두 손 모으기 (길게)</button><button data-a="soon">해 뜨기 직전으로</button><button data-a="speed">빠르게</button><button data-a="sound">소리 끄기</button><button data-a="home">처음 화면</button></div>
+<input id="kb" aria-hidden="true" tabindex="-1" autocomplete="off">
+<script type="module" src="js/main.js"></script></body></html>
