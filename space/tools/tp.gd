@@ -20,7 +20,11 @@ func _ready():
 	var t0 := Time.get_ticks_msec(); print('loaded ', t0); var px := 0.0; var pz := 0.0
 	if sf.sea > -9000:
 		for i in 400: if sf.height(px, pz) < 3.0 or sf.height(px, pz) > 60: px += 37; pz += 11
-	var views := [[1.7, 0.0, -.02], [1.7, 2.2, -.05], [60.0, 1.0, -.25], [900.0, .3, -.3]]
+	if OS.get_cmdline_user_args().has("--shore"): # 물가를 찾아 물 쪽을 본다
+		for i in 6000:
+			var x := (i % 80) * 23.0 - 900; var z := (i / 80) * 23.0 - 900; var h := sf.height(x, z); if h > .5 and h < 1.4 and sf.height(x + 14, z) < -1.0 and sf.height(x + 60, z) < -3.0: px = x; pz = z; break
+	var views := [[1.7, -PI / 2, -.12], [1.7, -PI / 2 + .9, -.35], [9.0, -PI / 2 - .7, -.3]] if OS.get_cmdline_user_args().has("--shore") and not OS.get_cmdline_user_args().has("--shade") else [[1.7, 0.0, -.02], [1.7, 2.2, -.05], [60.0, 1.0, -.25], [900.0, .3, -.3]]
+	var shade := OS.get_cmdline_user_args().has("--shade"); if shade: views = [[1.7, 0.0, -.10], [1.7, .75, -.12], [1.7, -.75, -.12]]
 	for vi in views.size():
 		var v: Array = views[vi]
 		for f in 200:
@@ -30,6 +34,13 @@ func _ready():
 			sp.render(b.x + up.x * b.R, b.y + up.y * b.R, b.z + up.z * b.R, S.transposed()); sf.update(.03, px, c.position.y, pz, Basis.IDENTITY, sp, Vector3.ZERO); RenderingServer.global_shader_parameter_set("u_t", 2.0 + f * .03)
 			get_viewport().disable_3d = f % 12 != 11; await get_tree().process_frame
 			if f > (45 if vi == 0 else 25) and sf._pending.is_empty() and sf._cbusy.is_empty() and sf._gbusy.is_empty() and not sf._nbusy: break
+		if shade and vi == 0: # 기지 + 동물 배치
+			var i := 0
+			for t in ["statue", "habitat", "solar", "green", "antenna"]: sf.spawn_base({"t": t, "x": px - 26 + i * 13, "z": pz - 19 - (i % 2) * 5, "r": .6}); i += 1
+			if sf.fauna.kinds: for q in 3: sf.fauna._spawn(px, pz)
+			i = 0
+			for h in sf.fauna.herd: h.node.position = Vector3(px - 9 + (i % 7) * 3.0 - sf.ox, h.node.position.y, pz - 7 - (i / 7) * 3.5 - sf.oz); h.next = 1e9; h.tsp = .6 if i % 3 == 0 else 0.0; h.sp = h.tsp; h.yaw = i * 1.1; h.ty = h.yaw; i += 1
+			for q in 6: sf.update(.03, px, c.position.y, pz, Basis.IDENTITY, sp, Vector3.ZERO)
 		if vi == 0: print(b.name, " ", b.kind, " ready ms ", Time.get_ticks_msec() - t0, " chunks ", sf._chunks.size(), " cells ", sf._cells.size(), " herd ", sf.fauna.herd.size(), " poi ", sf.pois.map(func(p): return p.name), " sun ", sf.sun_h, " draws ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), " prims ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME))
 		get_viewport().disable_3d = false; await get_tree().process_frame; await RenderingServer.frame_post_draw; print('shot ', vi, ' ', Time.get_ticks_msec() - t0); get_viewport().get_texture().get_image().save_png("%s_%d.png" % [out, vi])
 	sf.stop(); get_tree().quit()

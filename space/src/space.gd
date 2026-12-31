@@ -21,6 +21,7 @@ var _orbits: MeshInstance3D
 var _detail: Texture2D
 var _suntex: Texture2D
 var hide_body: Body = null
+var star_gain := 1.0 # 낮 하늘에서는 별이 묻힌다
 var fade_all := 1.0
 var obs := Vector3.ZERO              # 은하 좌표(pc)
 var progress := 0.0
@@ -79,7 +80,7 @@ func load_system(s: Dictionary) -> void:
 	for b in bodies:
 		if b.mi: b.mi.queue_free()
 		if b.ringmi: b.ringmi.queue_free()
-	bodies = Gen.system(s); star = s; obs = s.pos; hide_body = null
+	bodies = Gen.system(s); star = s; obs = s.pos; hide_body = null; star_gain = 1.0
 	for b in bodies: b.update(G.time)
 	await _bake_sky(s)
 	var todo := bodies.filter(func(b: Body) -> bool: return b.landable()); var n := 0
@@ -149,7 +150,7 @@ func render(px: float, py: float, pz: float, fr: Basis, warp := 0.0) -> void:
 	frame = fr; RenderingServer.global_shader_parameter_set("u_frame", Projection(Transform3D(fr, Vector3.ZERO))); visible = warp < .98
 	if bodies.is_empty(): return
 	var s0 := bodies[0]; var o := obs + Vector3(px / U.PC, py / U.PC, pz / U.PC)
-	for p in _pts: p.material_override.set_shader_parameter("obs", o)
+	for p in _pts: p.material_override.set_shader_parameter("obs", o); p.material_override.set_shader_parameter("gain", star_gain)
 	_lines.visible = G.opt("lines") >= 1 and star.gal == 0 and star.pos.length() < 6.0; _orbits.visible = G.opt("lines") >= 1 and hide_body == null
 	if _lines.visible: _lines.material_override.set_shader_parameter("obs", o)
 	if _orbits.visible: _orbits.material_override.set_shader_parameter("obs", Vector3(px / U.AU, py / U.AU, pz / U.AU))
@@ -168,7 +169,7 @@ func render(px: float, py: float, pz: float, fr: Basis, warp := 0.0) -> void:
 			continue
 		var ah := 1.0 + (.012 + .012 * b.atm) * 3.0 if b.atm > 0.0 else 1.0
 		if q > 900.0:
-			var dm: ShaderMaterial = mi.get_meta("dot"); mi.material_override = dm; mi.mesh = _disc_lo; dm.set_shader_parameter("p_dir", b.dir); dm.set_shader_parameter("theta", .0035); var ph := .5 - .5 * b.dir.dot(-(Vector3(b.x - s0.x, b.y - s0.y, b.z - s0.z).normalized())); dm.set_shader_parameter("gain", clampf(pow(900.0 / q, .45) * (.35 + ph), .0, 1.2))
+			var dm: ShaderMaterial = mi.get_meta("dot"); mi.material_override = dm; mi.mesh = _disc_lo; dm.set_shader_parameter("p_dir", b.dir); dm.set_shader_parameter("theta", .0035); var ph := .5 - .5 * b.dir.dot(-(Vector3(b.x - s0.x, b.y - s0.y, b.z - s0.z).normalized())); dm.set_shader_parameter("gain", clampf(pow(900.0 / q, .45) * (.35 + ph), .0, 1.2) * lerpf(.15, 1.0, star_gain))
 			if b.ringmi: b.ringmi.visible = false
 			continue
 		mi.mesh = _disc_hi if q < 40.0 else _disc_lo

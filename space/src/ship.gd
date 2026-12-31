@@ -86,6 +86,11 @@ func _toys() -> void:
 		else: _prop(n, "toy_%d" % i)
 		n.position = Vector3((-1.0 if i % 2 else 1.0) * randf_range(.45, .75), randf_range(1.0, 1.7), randf_range(1.6, 3.6)); n.rotation = Vector3(randf_range(-.4, .4), randf() * TAU, randf_range(-.4, .4)); toys.append({"node": n, "v": Vector3(randf(), randf(), randf()) * .06 - Vector3.ONE * .03, "w": Vector3(randf(), randf(), randf()) * .6 - Vector3.ONE * .3, "r": r, "held": false, "cat": i == 6})
 
+func show_inside(on: bool) -> void:
+	inner.visible = on; dash.visible = on; orrery.visible = on; shelf.visible = on; throttle_node.visible = on; stick_node.visible = on
+	for t in toys: t.node.visible = on
+	for b in buttons: b.node.visible = on
+
 func tick_toys(dt: float, acc: Vector3, g: float) -> void:
 	for t in toys:
 		if t.held: continue

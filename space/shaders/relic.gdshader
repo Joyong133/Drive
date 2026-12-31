@@ -8,7 +8,7 @@ uniform float layer=7.0; uniform float metal=0.0; uniform float scale=0.22; unif
 varying vec3 v_p; varying vec3 v_n; varying vec3 v_w; varying vec4 v_c;
 void vertex(){ v_p=VERTEX; v_n=NORMAL; v_w=(MODEL_MATRIX*vec4(VERTEX,1.0)).xyz; v_c=vec4(COLOR.rgb*COLOR.rgb,COLOR.a); }
 void fragment(){
-	vec3 n=normalize(v_n); if(!FRONT_FACING) n=-n; vec3 cam=CAMERA_POSITION_WORLD; float d=distance(cam,v_w); vec3 dir=(v_w-cam)/d; vec3 T,B; vec3 c=v_c.rgb; float ao; float ro=0.8;
+	vec3 n=normalize(v_n); if(!FRONT_FACING) n=-n; vec3 cam=CAMERA_POSITION_WORLD; float d=distance(cam,v_w); vec3 dir=(v_w-cam)/d; vec3 T,B; vec3 c=v_c.rgb*0.85+0.028; float ao; float ro=0.8;
 	vec4 t=box_tex(tn,layer,v_p,n,scale,T,B); vec2 m=t.xy*2.0-1.0;
 	if(metal>0.5){ ao=t.w; ro=t.z; c*=mix(1.0,ao*1.12,0.9); } else { vec3 a=box_tex(ta,layer,v_p,n,scale,T,B).rgb; ao=t.z; c*=a*a*4.0*mix(1.0,ao,0.8); }
 	n=normalize(n+(T*m.x+B*m.y)*bump); vec3 W=normalize(mat3(MODEL_MATRIX)*n); float gr=0.45+0.55*smoothstep(-0.3,1.6,v_p.y); vec3 l=land_light(v_w,W)*mix(gr,1.0,max(dot(W,u_sun),0.0)*0.6);

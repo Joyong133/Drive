@@ -335,7 +335,7 @@ func _sunward(b: Body) -> Vector3: var s := space.bodies[0]; return b.rot(G.time
 
 func leave_surface() -> void:
 	if busy: return
-	busy = true; G.say("대기권을 벗어납니다"); await _fade(0, 1, 1.0); var b := surface.body; var S := surface.basis_sys(sx, sz); var u := S.y; att = (S * att).orthonormalized(); surface.stop(); loc = "SPACE"; landed = false; landing = false; space.hide_body = null; anchor = b; var r := b.R * 1.09 + 30000; sx = u.x * r; sy = u.y * r; sz = u.z * r; att = Basis.looking_at((u * .6 - S.z * .8).normalized(), u).orthonormalized(); speed = 0; ship.throttle = 0; await get_tree().process_frame; await _fade(1, 0, 1.0); busy = false; Sfx.music(0)
+	busy = true; G.say("대기권을 벗어납니다"); await _fade(0, 1, 1.0); var b := surface.body; var S := surface.basis_sys(sx, sz); var u := S.y; att = (S * att).orthonormalized(); surface.stop(); space.star_gain = 1.0; loc = "SPACE"; landed = false; landing = false; space.hide_body = null; anchor = b; var r := b.R * 1.09 + 30000; sx = u.x * r; sy = u.y * r; sz = u.z * r; att = Basis.looking_at((u * .6 - S.z * .8).normalized(), u).orthonormalized(); speed = 0; ship.throttle = 0; await get_tree().process_frame; await _fade(1, 0, 1.0); busy = false; Sfx.music(0)
 
 func takeoff() -> void:
 	landed = false; busy = true; Sfx.play("jet", 0, .6); var y0 := sy; var tw := create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT); _thr = .8; tw.tween_method(func(v: float): sy = y0 + v; _thr = .8, 0.0, 70.0, 4.0); await tw.finished; busy = false; ship.throttle = .25; G.say("위로 기수를 들어 올라가면 우주로 나갑니다 (또는 A)")
@@ -545,6 +545,7 @@ func _hands(dt: float) -> void:
 		elif mode == "FOOT": call_bike()
 		else: _scan()
 	R.tool_mesh.visible = mode in ["FOOT", "EVA"]
+	var far := mode in ["FOOT", "EVA"] and player.head().distance_to(ship.global_position) > 26.0; if far == ship.inner.visible: ship.show_inside(not far) # 멀리서는 선내를 그리지 않는다
 	var inn := 0.0 if mode in ["FOOT", "EVA"] else 1.0; if inn != _inn: _inn = inn; L.light(inn); R.light(inn)
 	# 손목 메뉴 (맨손)
 	var wp := L.palm.origin; var to := wp - player.head(); wrist.visible = L.bare and to.length() < .65 and -player.cam.global_transform.basis.z.dot(to.normalized()) > .9

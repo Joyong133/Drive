@@ -1,6 +1,6 @@
 # 무한우주 (Endless Voyage)
 
-메타 퀘스트 3용 네이티브 VR 우주여행 게임입니다. 설치 파일은 [`dist/EndlessVoyage.apk`](dist/EndlessVoyage.apk) (약 49MB)이고, 인터넷 없이 돌아갑니다.
+메타 퀘스트 3용 네이티브 VR 우주여행 게임입니다. 설치 파일은 [`dist/EndlessVoyage.apk`](dist/EndlessVoyage.apk) (약 101MB, v1.1.0)이고, 인터넷 없이 돌아갑니다.
 
 ## 설치
 1. 휴대폰 Meta Horizon 앱에서 퀘스트의 **개발자 모드**를 켭니다.
@@ -15,6 +15,7 @@
 - **행성 표면**: 걷기, 제트팩, 호버바이크, 채굴, 생물 스캔, 유적 조사, 기지 건설(자동 수입)
 - **우주**: 유영, 소행성 채굴, 고장난 드론 퇴치, 정거장 라운지(거래, 의뢰, 함선 개조)
 - **객실**: 무중력 장난감과 우주 고양이
+- **살아 있는 세계**: 풀을 뜯고 고개를 돌려 쳐다보는 동물, 바람에 흔들리는 숲, 물거품이 밀려드는 물가, 정거장을 드나드는 셔틀과 화물선
 - **무한 유람**: 메뉴에서 켜면 앉아서 별과 행성을 끝없이 구경합니다.
 
 개조 단계와 의뢰에도 끝이 없고, 진행은 자동 저장됩니다.
@@ -42,11 +43,25 @@ Godot 4.6.3, OpenXR Vendors 5.1.0, JDK 17, Android SDK 36을 씁니다. `tools/s
 
 개발용 시험: `godot --xr-mode off res://tools/play.tscn -- /tmp/out cockpit --fresh` (시나리오 이름은 `tools/play.gd` 참고)
 
+### 에셋 다시 만들기
+모델은 대부분 코드로 만듭니다. `tools/build_*.py`가 형태를 만들고 Embree로 간접광을 구워 바이너리로 내보내면, `tools/raw2res.gd`가 `assets/mesh/*.res`로 바꿉니다.
+
+| 스크립트 | 만드는 것 |
+|---|---|
+| `build_ship.py`, `build_props.py` | 나래호 안팎, 레버·버튼·장난감·로봇 |
+| `build_lounge.py` | 정거장 라운지 |
+| `build_world.py` | 정거장, ISS, 화물선, 셔틀, 드론, 호버바이크, 기지, 착륙선, 로버, 소행성 |
+| `build_organic.py` | 관절 장갑, 멀티툴, 동물 9종 |
+| `build_nature.py`, `make_meshes.gd` | 스캔 소재로 지면·바위·잎 텍스처와 식물·바위 모델 |
+| `build_hull.py`, `build_cloud.py` | 선체 질감과 표지, 구름 |
+
+예: `pip install numpy pillow embreex scikit-image fast-simplification && python3 tools/build_world.py out.bin && godot --headless --xr-mode off --path . -s tools/raw2res.gd -- out.bin`
+
 ## 출처
 - 행성 텍스처: [Solar System Scope](https://www.solarsystemscope.com/textures/) (CC BY 4.0), 게임용으로 크기와 형식을 바꿈
 - 별 목록: [HYG Database](https://github.com/astronexus/HYG-Database) v4.1 (CC BY-SA 4.0), `assets/data/stars.bin`과 `star_names.json`도 같은 조건
 - 별자리 선: [d3-celestial](https://github.com/ofrohn/d3-celestial) (BSD 3-Clause)
-- 지면과 금속 질감: [Poly Haven](https://polyhaven.com) (CC0)
+- 지면, 바위, 나무껍질, 잎, 화분 등 스캔 소재: [Poly Haven](https://polyhaven.com) (CC0)
 - 글꼴: [Pretendard](https://github.com/orioncactus/pretendard) (SIL OFL 1.1)
 - 엔진: [Godot](https://godotengine.org) (MIT), [Godot OpenXR Vendors](https://github.com/GodotVR/godot_openxr_vendors) (MIT)
 - 효과음과 음악은 `tools/build_audio.py`로 직접 합성

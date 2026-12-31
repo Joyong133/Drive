@@ -407,7 +407,8 @@ const SH_R := {"flag": [.5, 1.6], "light": [.6, 2.0], "habitat": [5.6, 2.0], "gr
 func _shadow_for(n: Node3D, t: String) -> void: var q: Array = SH_R.get(t, [2.0, 1.0]); _sh_fix = _sh_fix.filter(func(v): return is_instance_valid(v[0])); _sh_fix.append([n, q[0], q[1]])
 
 func spawn_base(b: Dictionary) -> void:
-	var n := Structs.base(b.t); root.add_child(n); n.position = Vector3(b.x - ox, ground(b.x, b.z), b.z - oz); n.rotation.y = b.get("r", 0.0); _shadow_for(n, b.t)
+	var n := Structs.base(b.t); root.add_child(n); var y0 := ground(b.x, b.z); var y := y0; var rr: float = SH_R.get(b.t, [1.0])[0] * .75; for i in 8: y = maxf(y, ground(b.x + cos(i * TAU / 8) * rr, b.z + sin(i * TAU / 8) * rr)) # 경사지: 높은 쪽에 맞추고 기초가 아래를 받친다
+	n.position = Vector3(b.x - ox, lerpf(y0, minf(y, y0 + 3.2), .7), b.z - oz); n.rotation.y = b.get("r", 0.0); _shadow_for(n, b.t)
 
 # ---------- 날씨/하늘 ----------
 func _setup_weather(b: Body) -> void:
@@ -459,6 +460,7 @@ func update(dt: float, px: float, py: float, pz: float, to_world: Basis, space: 
 	gl.global_shader_parameter_set("u_amb", amb); sky.visible = b.atm > .04 or b.kind == "ice"
 	var S := sky_mat; S.set_shader_parameter("to_local", to_world.transposed()); S.set_shader_parameter("zen", zen); S.set_shader_parameter("hor", hor); S.set_shader_parameter("setc", setc); S.set_shader_parameter("dens", dens * thin); S.set_shader_parameter("day", day); S.set_shader_parameter("cloud", b.cloud if form != 5 else .8); S.set_shader_parameter("off", Vector2(px, pz) * 4e-5); S.set_shader_parameter("flash", _flash); S.set_shader_parameter("aurora", 1.0 if b.kind == "ice" else (.6 if absf(lat0) > 1.0 else 0.0)); if b.pal.size() == 4 and b.kind == "ice": S.set_shader_parameter("aur", Color(.2, 1, .6))
 	blob_mat.set_shader_parameter("strength", lerpf(.93, .62, dens) * (.35 + .65 * sv))
+	space.star_gain = 1.0 - clampf(day * 1.5, 0, 1) * smoothstep(.25, .7, dens * thin)
 	if weather:
 		var wv: Vector3 = {"snow": Vector3(wind * 2, -1.4, .4), "rain": Vector3(wind, -9, 0), "dust": Vector3(4 + wind * 9, -.1, 1), "ember": Vector3(.5, .9, .2), "spore": Vector3(.25, .08, .1)}[weather_kind]; _wt += (vel * -1.0 + wv) * dt
 		wmat.set_shader_parameter("rot", to_world); wmat.set_shader_parameter("travel", -_wt); weather.visible = g < 900

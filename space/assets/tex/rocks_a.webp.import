@@ -3,8 +3,8 @@
 importer="2d_array_texture"
 type="CompressedTexture2DArray"
 uid="uid://dh1por11a47yi"
-path.bptc="res://.godot/imported/rocks_a.webp-a4e3d61e4889e1611a187964707791c4.bptc.ctexarray"
-path.astc="res://.godot/imported/rocks_a.webp-a4e3d61e4889e1611a187964707791c4.astc.ctexarray"
+path.s3tc="res://.godot/imported/rocks_a.webp-a4e3d61e4889e1611a187964707791c4.s3tc.ctexarray"
+path.etc2="res://.godot/imported/rocks_a.webp-a4e3d61e4889e1611a187964707791c4.etc2.ctexarray"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -13,12 +13,12 @@ metadata={
 [deps]
 
 source_file="res://assets/tex/rocks_a.webp"
-dest_files=["res://.godot/imported/rocks_a.webp-a4e3d61e4889e1611a187964707791c4.bptc.ctexarray", "res://.godot/imported/rocks_a.webp-a4e3d61e4889e1611a187964707791c4.astc.ctexarray"]
+dest_files=["res://.godot/imported/rocks_a.webp-a4e3d61e4889e1611a187964707791c4.s3tc.ctexarray", "res://.godot/imported/rocks_a.webp-a4e3d61e4889e1611a187964707791c4.etc2.ctexarray"]
 
 [params]
 
 compress/mode=2
-compress/high_quality=true
+compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

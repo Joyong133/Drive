@@ -34,5 +34,8 @@ void fragment(){
 	vec3 o=c*land_light(v_w,wn)*v_ao;
 	float gl=max(gloss,wet*0.8); if(gl>0.01){ vec3 r=reflect(dir,wn); float f=0.04+0.5*pow(1.0-max(dot(-dir,wn),0.0),5.0); o+=gl*(u_suncol.rgb*pow(max(dot(r,u_sun),0.0),42.0)*0.9+f*(u_fogcol.rgb+u_amb.rgb*0.5)*(0.5+0.5*dot(r,v_ty))); }
 	if(glow>0.0){ float cr=abs(t1.r-0.5)+abs(texture(detail,p*0.012+0.7).r-0.5); float lw=smoothstep(40.0,2.0,v_l.y-sea); float g=smoothstep(0.075,0.0,cr)*lw; o+=(glowc*g+glowc*glowc*0.35*smoothstep(0.22,0.0,cr)*lw)*glow*(0.7+0.3*sin(u_t*0.8+p.x*0.1)); }
+	if(sea>-9000.0&&glow<=0.0&&v_l.y<sea+1.5){ // 물가: 깊이별 흡수, 물결 무늬, 밀려드는 거품
+		float dp=max(sea-v_l.y,0.0); vec2 q=p*0.11; float ca=1.0-abs(texture(detail,q+u_t*vec2(0.021,0.013)).r+texture(detail,q*1.37-u_t*vec2(0.017,0.023)).r-1.0)*5.0; o*=(1.0+1.1*max(ca,0.0)*exp(-dp*0.5)*smoothstep(0.05,0.5,dp)*smoothstep(90.0,20.0,d))*exp(-dp*vec3(0.62,0.20,0.14));
+		float sw=sin(u_t*0.55+t2.r*22.0+t1.g*3.0)*0.22+0.10; float e=v_l.y-sea-sw; float ft=texture(detail,p*0.33+u_t*0.01).a*0.6+t1.a*0.4; float fo=max(smoothstep(0.09,0.0,abs(e)),0.55*smoothstep(-0.55,-0.02,e)*step(e,0.0))*smoothstep(0.40,0.62,ft+0.10*smoothstep(0.05,0.0,abs(e)))*smoothstep(260.0,120.0,d); o=mix(o,(u_suncol.rgb*(0.25+0.6*max(u_sun.y,0.0))+u_amb.rgb)*0.85,fo*0.85); }
 	ALBEDO=land_fog(o,d,dir);
 }
