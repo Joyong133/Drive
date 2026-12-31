@@ -46,7 +46,7 @@ func _grass() -> void:
 	for k in cells:
 		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = true; mm.mesh = make_tuft(); mm.instance_count = cells[k].size(); var i := 0
 		for g in cells[k]: var sh := floorf(g.w / 10.0); var s: float = g.w - sh * 10.0; mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, g.x * 7.3 + g.z * 3.1).scaled(Vector3(1.5, s * 1.15, 1.5)), Vector3(g.x, g.y - .02, g.z))); mm.set_instance_custom_data(i, Color(fposmod(g.x * 3.7 + g.z * 1.9, 1.0), sh / 9.0, 0, 0)); i += 1
-		var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.material_override = m; mi.visibility_range_end = 27.0; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(mi)
+		var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.material_override = m; mi.visibility_range_end = 23.0; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(mi)
 static var _noise: Texture2D
 static func noise() -> Texture2D:
 	if _noise == null:
@@ -62,7 +62,7 @@ func _environment() -> void:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; env.ambient_light_color = Color.html(bio.amb); env.ambient_light_sky_contribution = .45; env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY; env.tonemap_mode = Environment.TONE_MAPPER_ACES; env.tonemap_white = 5.0
 	env.fog_enabled = true; env.fog_mode = Environment.FOG_MODE_EXPONENTIAL; env.fog_light_color = Color.html(bio.fog); env.fog_density = bio.fogd * mood[3]; env.fog_sky_affect = clampf(.14 * mood[3], .06, .6) if bio.style != "cave" else .9; env.fog_sun_scatter = .12
 	sun = DirectionalLight3D.new(); var s := Vector3(bk.hd.sun[0], bk.hd.sun[1], bk.hd.sun[2]); add_child(sun); sun.look_at_from_position(s * 10.0, Vector3.ZERO, Vector3.UP); sun.light_color = Color.html(bio.sun) * Color.html(mood[0]); sun.shadow_enabled = false
-	base = {"sun": bio.sune * mood[1] * 1.6, "amb": .85 * mood[2], "sky": {"b9": .45, "b4": .85}.get(bio.key, 1.0), "exp": mood[4]}
+	base = {"sun": bio.sune * mood[1] * 1.6, "amb": .85 * mood[2] * {"b9": 1.7, "b7": 1.3, "b2": 1.15}.get(bio.key, 1.0), "sky": {"b9": .45, "b4": .85}.get(bio.key, 1.0), "exp": mood[4]}
 func _motes() -> void:
 	var c: Dictionary = {"pollen": ["#fff0a0", .02, .10, 70], "dust": ["#c8e8ff", .015, -.05, 60], "bubble": ["#a0f0ff", .03, .35, 60], "seed": ["#fff4d8", .025, .08, 60], "spore": ["#80f0ff", .03, .16, 90], "snow": ["#ffffff", .03, -.8, 170], "ember": ["#ff8030", .025, .7, 100], "sand": ["#ffe0a0", .016, .0, 80], "mote": ["#ffd8a0", .015, -.04, 60], "star": ["#c8d8ff", .025, .12, 80]}
 	var q: Array = c[bio.part]; var p := CPUParticles3D.new(); p.amount = q[3]; p.lifetime = 7.0; p.preprocess = 7.0; p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX; p.emission_box_extents = Vector3(13, 5, 13); p.direction = Vector3(.3, signf(q[2]), .2); p.spread = 35; p.gravity = Vector3.ZERO; p.initial_velocity_min = absf(q[2]) * .6; p.initial_velocity_max = absf(q[2]) * 1.3 + .1
@@ -72,7 +72,7 @@ func add_halos() -> void:
 	for h in halos: var b := Fx.halo(h[0], h[1], Color(1, .62, .28), .8); add_child(b); h.append(b); b.visible = h[2]
 ## 0 = dark floor, 1 = relit. The shader handles the travelling wave; this eases the global light.
 func set_lit(k: float) -> void:
-	lit = k; sun.light_energy = base.sun * lerpf(.62, 1.0, k); env.ambient_light_energy = base.amb * lerpf(.70, 1.0, k); env.background_energy_multiplier = lerpf(.45, 1.0, k) * base.sky; env.fog_light_energy = lerpf(.45, .95, k); env.tonemap_exposure = base.exp
+	lit = k; sun.light_energy = base.sun * lerpf(.72, 1.0, k); env.ambient_light_energy = base.amb * lerpf(.82, 1.0, k); env.background_energy_multiplier = lerpf(.60, 1.0, k) * base.sky; env.fog_light_energy = lerpf(.60, .95, k); env.tonemap_exposure = base.exp
 func _process(dt: float) -> void:
 	for s in spin: (s[0] as Node3D).rotate_object_local(Vector3.BACK, s[1] * dt * lerpf(.25, 1.0, lit))
 	var c := get_viewport().get_camera_3d()

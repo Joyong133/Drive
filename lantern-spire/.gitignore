@@ -6,3 +6,4 @@ export_credentials.cfg
 *.keystore
 *.jks
 build/
+game/addons/

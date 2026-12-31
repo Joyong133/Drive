@@ -41,7 +41,7 @@ static func mesh(path: String) -> Mesh:
 	for i in me.get_surface_count(): me.surface_set_material(i, by_name(me.surface_get_name(i), .5 if path.contains("g_fern") else 0.0))
 	cache[k] = me; return me
 static func prop(n: String) -> Mesh: return mesh("res://assets/props/%s.glb" % n)
-static func gear(n: String) -> ShaderMaterial: return monster(n, "gear")
+static func gear(n: String) -> ShaderMaterial: var m := monster(n, "gear"); m.set_shader_parameter("emis_mul", 1.1); return m
 static func monster(n: String, dir := "monsters") -> ShaderMaterial:
 	var m := ShaderMaterial.new(); m.shader = load("res://shaders/monster.gdshader")
 	for k in [["t_albedo", "_a"], ["t_normal", "_n"], ["t_orm", "_r"], ["t_emis", "_e"]]:

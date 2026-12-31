@@ -30,7 +30,9 @@ func music(n: String, fade := 1.6) -> void:
 	var s := get_s("m_" + n)
 	if s == null: return
 	s.loop = true; a.stream = s; a.volume_db = -40.0; a.play(); create_tween().tween_property(a, "volume_db", 0.0, fade); var c := get_s("c_" + n)
-	if c: c.loop = true; await get_tree().create_timer(fade * .6).timeout; if cur == n: layer.stream = c; layer.volume_db = -60; layer.play(a.get_playback_position())
+	if c:
+		c.loop = true; await get_tree().create_timer(fade * .6).timeout
+		if cur == n: layer.stream = c; layer.volume_db = -60; layer.play(a.get_playback_position())
 	else: layer.stop()
 func set_fight(on: bool) -> void: fight_t = 1.0 if on else 0.0
 func _process(dt: float) -> void:
