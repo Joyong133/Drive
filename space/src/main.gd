@@ -110,7 +110,7 @@ var _wv := 0.0
 func _enter_system(first := false) -> void:
 	for d in [stations, fields]: for k in d: d[k].queue_free()
 	stations.clear(); fields.clear(); target = null; tour_seen.clear(); auto = false; orbiting = false; speed = 0; ship.throttle = 0
-	for b in space.bodies: if b.kind == "station": var n := Structs.station(b.poi == "iss", b.seed); sysnode.add_child(n); stations[b] = n; if b.poi != "iss": var f := Field.new(); sysnode.add_child(f); f.build(b); fields[b] = f
+	for b in space.bodies: if b.kind == "station": var n := Structs.station(b.poi == "iss", b.seed); sysnode.add_child(n); stations[b] = n; var tr := Traffic.new(); n.add_child(tr); tr.build(b.seed, b.poi == "iss"); if b.poi != "iss": var f := Field.new(); sysnode.add_child(f); f.build(b); fields[b] = f
 	G.d.star = space.star.id; G.d.gal = space.star.gal; var nw: bool = not G.d.visited.has(space.star.id); G.d.visited[space.star.id] = 1
 	var st := space.bodies[0]; var a := st; var k := 6.0; var dir := Vector3(.5, .22, .84).normalized(); space.tick()
 	if first and space.star.id == "sol":
@@ -285,7 +285,7 @@ func _frames(dt: float) -> void:
 	var inv := att.inverse()
 	if loc == "SPACE":
 		space.render(_px(), _py(), _pz(), inv, _wv if _wt_mode == 0 else 0.0); sysnode.basis = inv; sysnode.visible = _wv < .9
-		for b in stations: var n: Node3D = stations[b]; var d: float = b.dist; n.visible = d < 60000 and not (docked == b); if n.visible: n.position = Vector3(b.x - _px(), b.y - _py(), b.z - _pz()); n.basis = Basis.looking_at((Vector3(b.x - b.parent.x, 0, b.z - b.parent.z)).normalized(), Vector3.UP); var rg := n.get_node_or_null("ring"); if rg: rg.rotation.z += dt * .06
+		for b in stations: var n: Node3D = stations[b]; var d: float = b.dist; n.visible = d < 60000 and not (docked == b); if n.visible: n.position = Vector3(b.x - _px(), b.y - _py(), b.z - _pz()); n.basis = Basis.looking_at((Vector3(b.x - b.parent.x, 0, b.z - b.parent.z)).normalized(), Vector3.UP); var rg := n.get_node_or_null("ring"); if rg: rg.rotation.z += dt * .06; n.get_node("traffic").tick(dt)
 		for b in fields: var F: Field = fields[b]; var o := Vector3(b.x - _px(), b.y - _py(), b.z - _pz()); F.visible = b.dist < 40000; F.position = F.center + o if F.visible else F.position; if b.dist < 40000: var bn := 0; for m in G.d.missions: if m.type == "bounty": bn = int(m.need) - int(m.have); F.tick(dt, -F.position, bn if F.position.length() < 6000 else 0)
 		var sc := Space.star_col(space.bodies[0]).lerp(Color.WHITE, .5) * (2.0 * space.sun_vis); RenderingServer.global_shader_parameter_set("u_suncol", sc); RenderingServer.global_shader_parameter_set("u_amb", Color(.10, .11, .15)); RenderingServer.global_shader_parameter_set("u_fog", 0.0); sun.light_energy = (1.7 if mode != "LOUNGE" else .55) * space.sun_vis * (1.0 - _wv); sun.directional_shadow_max_distance = 24.0 if mode == "LOUNGE" else 9.0; sun.light_color = Space.star_col(space.bodies[0]).lerp(Color.WHITE, .5); env.ambient_light_color = Color(.4, .5, .7); env.ambient_light_energy = .22 + _wv * .5
 		if surface.active: surface.update(dt, 0, 2200, 0, inv, space, Vector3.ZERO) 

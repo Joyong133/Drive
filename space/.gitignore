@@ -1,5 +1,6 @@
-.godot/
-android/
-addons/
-dist/*.idsig
 *.uid
+.godot/
+__pycache__/
+addons/
+android/
+dist/*.idsig

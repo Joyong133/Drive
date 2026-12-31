@@ -7,14 +7,18 @@ var mm: Array = []
 var drones: Array = []
 var center := Vector3(5200, 900, -7600)
 var _t := 0.0
+static var _rm: ShaderMaterial
+static func _rock() -> ShaderMaterial:
+	if _rm == null: _rm = U.shader_mat("res://shaders/astrock.gdshader"); _rm.set_shader_parameter("ta", U.tex_arr("res://assets/tex/ground_a.webp")); _rm.set_shader_parameter("tn", U.tex_arr("res://assets/tex/ground_n.webp"))
+	return _rm
 func build(b: Body) -> void:
 	var r := U.rng(b.seed + 9); 
 	for i in CNT:
 		var R := 6.0 + pow(r.randf(), 4) * 130.0; var p := Vector3(r.randfn(0, 1), r.randfn(0, .3), r.randfn(0, 1)) * 1500.0; var li: Array = b.parent.ores if not b.parent.ores.is_empty() else Gen.ORES.slice(0, 5); var o: String = li[r.randi() % li.size()] if r.randf() < .7 else Gen.ORES[r.randi() % 9]
 		rocks.append({"p": p, "r": R, "ore": o, "n": 2 + int(R / 9), "hp": 1.0, "k": i % 3, "i": 0, "b": Basis(Vector3(r.randf(), r.randf(), 1).normalized(), r.randf() * TAU).scaled(Vector3.ONE * R)})
 	for k in 3:
-		var m := MultiMesh.new(); m.transform_format = MultiMesh.TRANSFORM_3D; m.mesh = Structs.asteroid(b.seed + k); var l := rocks.filter(func(q): return q.k == k); m.instance_count = l.size(); for j in l.size(): m.set_instance_transform(j, Transform3D(l[j].b, l[j].p)); l[j].i = j
-		var mi := MultiMeshInstance3D.new(); mi.multimesh = m; mi.material_override = Structs.mat(); mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(mi); mm.append(m)
+		var m := MultiMesh.new(); m.transform_format = MultiMesh.TRANSFORM_3D; m.mesh = Structs.asteroid(k); var l := rocks.filter(func(q): return q.k == k); m.instance_count = l.size(); for j in l.size(): m.set_instance_transform(j, Transform3D(l[j].b, l[j].p)); l[j].i = j
+		var mi := MultiMeshInstance3D.new(); mi.multimesh = m; mi.material_override = _rock(); mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(mi); mm.append(m)
 	position = center
 func kill(q: Dictionary) -> void: mm[q.k].set_instance_transform(q.i, Transform3D(Basis.from_scale(Vector3.ONE * .001), q.p)); q.hp = 0.0
 

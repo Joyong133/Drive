@@ -51,7 +51,34 @@ static func star_color(cls: int) -> Color:
 	return [Color(0.55, 0.68, 1.0), Color(0.65, 0.76, 1.0), Color(0.82, 0.88, 1.0), Color(1.0, 0.97, 0.92), Color(1.0, 0.92, 0.78), Color(1.0, 0.76, 0.5), Color(1.0, 0.5, 0.28), Color(0.85, 0.92, 1.0)][clampi(cls, 0, 7)]
 
 static func shader_mat(path: String, prio := 0) -> ShaderMaterial:
-	var m := ShaderMaterial.new(); m.shader = load(path); m.render_priority = prio; return m
+	var m := ShaderMaterial.new(); m.shader = load(path); m.render_priority = prio
+	if raw(): # 소프트웨어 렌더링 테스트: 비등방 필터 끔
+		if not _rs.has(path): var q := Shader.new(); q.code = (m.shader as Shader).code.replace("_mipmap_anisotropic", "_mipmap").replace("#include \"", "#include \"res://shaders/"); _rs[path] = q
+		m.shader = _rs[path]
+	return m
+static var _rs := {}
+static var _raw := -1
+static func raw() -> bool:
+	if _raw < 0: _raw = 1 if OS.has_feature("editor") and "--raw" in OS.get_cmdline_user_args() else 0
+	return _raw == 1
+static func tex_arr(path: String) -> TextureLayered:
+	var t: TextureLayered = load(path)
+	if not raw(): return t
+	if not _rs.has(path):
+		var im: Array[Image] = []
+		for i in t.get_layers():
+			var g := t.get_layer_data(i); g.clear_mipmaps(); g.decompress()
+			if g.get_width() > 512: g.resize(512, 512, Image.INTERPOLATE_BILINEAR)
+			g.convert(Image.FORMAT_RGBA8); g.generate_mipmaps(); im.append(g)
+		var o := Texture2DArray.new(); o.create_from_images(im); _rs[path] = o
+	return _rs[path]
+
+static func tex2(path: String) -> Texture2D:
+	var t: Texture2D = load(path)
+	if not raw(): return t
+	if not _rs.has(path):
+		var g := t.get_image(); g.clear_mipmaps(); g.decompress(); g.convert(Image.FORMAT_RGBA8); g.generate_mipmaps(); _rs[path] = ImageTexture.create_from_image(g)
+	return _rs[path]
 
 static func disc_mesh(nr: int, na: int) -> ArrayMesh:
 	## x=반경 0..1, y=각도 (셰이더가 방향으로 변환)
