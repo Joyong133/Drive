@@ -38,6 +38,7 @@ find_cli() { CLI=$(command -v agent || command -v cursor-agent); }
 setup_cli() {
   find_cli && return 0
   echo; echo "${b}Cursor CLI 를 공식 사이트(cursor.com)에서 받는 중이에요${n}"
+  echo "${d}약 170MB 라 와이파이를 권해요. 푸는 데도 잠시 걸려요.${n}"
   curl -fsSL --retry 2 --connect-timeout 20 https://cursor.com/install -o /tmp/cursor-install.sh && bash /tmp/cursor-install.sh
   rm -f /tmp/cursor-install.sh; hash -r
   find_cli && return 0
@@ -59,10 +60,11 @@ while true; do
     echo; echo "${d}Cursor 가 끝났어요 (코드 $rc).${n}"
   fi
   while true; do
-    printf '%s[Enter]%s 다시 시작   %s[l]%s 로그인   %s[s]%s 셸   %s[q]%s 탭 닫기 > ' "$b" "$n" "$b" "$n" "$b" "$n" "$b" "$n"
+    printf '%s[Enter]%s 새로 시작  %s[r]%s 지난 대화  %s[l]%s 로그인  %s[s]%s 셸  %s[q]%s 닫기 > ' "$b" "$n" "$b" "$n" "$b" "$n" "$b" "$n" "$b" "$n"
     read -r a || exit 0
     case $a in
       "") echo; break ;;
+      r|R) find_cli && "$CLI" ls ;;
       l|L) find_cli && "$CLI" login ;;
       s|S) exec bash -l ;;
       q|Q) exit 0 ;;

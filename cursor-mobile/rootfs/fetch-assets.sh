@@ -5,7 +5,7 @@
 set -euo pipefail
 ARCH=$1; OUT=$(realpath -m "$2"); HERE=$(cd "$(dirname "$0")" && pwd)
 VER=24.04.5
-PACKAGES="ca-certificates curl git openssh-client less nano procps ripgrep"
+PACKAGES="ca-certificates curl git openssh-client less nano procps ripgrep tzdata"
 case $ARCH in
   arm64) SHA=a91d5a93010193712d346d761372b7c9db6dfcf093893161c64ca107f05914f2; MIRROR=http://ports.ubuntu.com/ubuntu-ports ;;
   amd64) SHA=e77b6f10c2590cef872b33ee9f635a0e3fd1f57fb074c0e52b5c7f56147a0c86; MIRROR=http://archive.ubuntu.com/ubuntu ;;

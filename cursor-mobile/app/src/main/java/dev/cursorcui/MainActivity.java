@@ -31,6 +31,7 @@ import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.PopupMenu;
 import android.widget.ProgressBar;
@@ -198,9 +199,10 @@ public final class MainActivity extends Activity implements TerminalSessionClien
         input.setPadding(dp(14), dp(10), dp(14), dp(10));
         input.setBackground(round(R.color.key, 22));
         row.addView(input, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView go = label("↵", 20, R.color.text);
+        ImageView go = new ImageView(this);
+        go.setImageResource(R.drawable.ic_send);
+        go.setScaleType(ImageView.ScaleType.CENTER);
         go.setContentDescription("보내기");
-        go.setGravity(Gravity.CENTER);
         go.setBackground(ripple(R.color.key_on, 22));
         go.setOnClickListener(v -> submit());
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(52), dp(44));
@@ -281,7 +283,7 @@ public final class MainActivity extends Activity implements TerminalSessionClien
 
     private void installFailed(Exception e) {
         setupBar.setVisibility(View.GONE);
-        setupText.setText("준비하지 못했어요. 저장 공간(1GB 이상)을 확인한 뒤\n화면을 눌러 다시 시도해 주세요.\n\n" + e.getMessage());
+        setupText.setText("준비하지 못했어요. 저장 공간(2GB 이상)을 확인한 뒤\n화면을 눌러 다시 시도해 주세요.\n\n" + e.getMessage());
         setup.setOnClickListener(v -> install());
     }
 
@@ -360,7 +362,7 @@ public final class MainActivity extends Activity implements TerminalSessionClien
                 case 3 -> onPasteTextFromClipboard(terminal.getCurrentSession());
                 case 4 -> askApiKey();
                 case 5 -> connectStorage();
-                case 6 -> open("업데이트", List.of("/bin/bash", "-lc", "agent update || cursor-agent update; echo; read -rp '[Enter] 닫기 '"));
+                case 6 -> open("업데이트", List.of("/bin/bash", "-lc", "agent update; echo; read -rp '[Enter] 닫기 '"));
                 case 7 -> confirmReset();
             }
             return true;

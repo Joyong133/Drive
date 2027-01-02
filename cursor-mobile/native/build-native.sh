@@ -56,7 +56,7 @@ git -C "$W" init -q p && git -C "$W/p" fetch -q --depth 1 https://github.com/ter
 cd "$W/p/src"
 # 32비트 게스트는 쓰지 않습니다 (Cursor CLI 는 64비트 전용).
 sed -i '/define HAS_LOADER_32BIT true/d' arch.h
-CPPFLAGS="-I$W/t/include" LDFLAGS="-L$W/t/lib -Wl,-z,max-page-size=16384" \
+CPPFLAGS="-I$W/t/include" LOADER_LDFLAGS="-Wl,-z,max-page-size=16384" LDFLAGS="-L$W/t/lib -Wl,-z,max-page-size=16384" \
   make -j"$(nproc)" PROOT_UNBUNDLE_LOADER=/nonexistent proot
 "$STRIP" proot; "$STRIP" loader/loader
 cp proot "$OUT/libproot.so"; cp loader/loader "$OUT/libprootloader.so"
