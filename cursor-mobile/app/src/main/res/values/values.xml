@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Cursor CUI</string>
+    <color name="bg">#141414</color>
+    <color name="bar">#1E1E1E</color>
+    <color name="key">#2A2A2A</color>
+    <color name="key_on">#4A6CF7</color>
+    <color name="line">#333333</color>
+    <color name="text">#E8E8E8</color>
+    <color name="dim">#9A9A9A</color>
+    <style name="AppTheme" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:colorBackground">@color/bar</item>
+        <item name="android:statusBarColor">@color/bar</item>
+        <item name="android:navigationBarColor">@color/bar</item>
+        <item name="android:colorAccent">#7C95FF</item>
+    </style>
+</resources>

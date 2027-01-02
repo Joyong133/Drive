@@ -1,0 +1,5 @@
+#!/bin/sh
+# CLI 가 브라우저를 열려고 할 때, 주소를 앱에 넘겨 폰 브라우저로 엽니다 (로그인 등).
+mkdir -p /run/cursorcui
+t=$(mktemp /run/cursorcui/.url.XXXXXX) || exit 1
+printf '%s' "$1" > "$t" && mv "$t" /run/cursorcui/open-url

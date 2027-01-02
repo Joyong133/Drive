@@ -1,0 +1,12 @@
+.gradle/
+.cache/
+build/
+.cxx/
+local.properties
+keystore.properties
+*.jks
+*.apk
+# build.sh 가 채우는 파일들
+app/src/*/assets/rootfs.tgz
+app/src/*/assets/debs/
+app/src/*/jniLibs/

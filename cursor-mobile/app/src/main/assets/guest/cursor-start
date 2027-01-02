@@ -1,0 +1,71 @@
+#!/bin/bash
+# 앱의 "Cursor" 탭이 실행하는 스크립트. 필요한 것을 설치하고 Cursor CLI 를 띄웁니다.
+DONE=/opt/cursorcui/packages-done
+LOG=/opt/cursorcui/setup.log
+b=$'\e[1m'; d=$'\e[2m'; r=$'\e[31m'; g=$'\e[32m'; n=$'\e[0m'
+
+setup_packages() {
+  [ -e "$DONE" ] && return 0
+  # 탭을 여러 개 열어도 설치는 한 번만.
+  exec 9>/opt/cursorcui/lock; flock 9
+  if [ ! -e "$DONE" ]; then
+    echo "${b}기본 도구를 설치하는 중이에요 (git, curl 등)${n}"
+    echo "${d}처음 한 번만, 몇 분 걸릴 수 있어요. 앱을 켜 두세요.${n}"
+    : > "$LOG"
+    (
+      export DEBIAN_FRONTEND=noninteractive
+      dpkg --configure -a --force-unsafe-io
+      apt-get install -y --no-install-recommends -o Dpkg::Options::=--force-unsafe-io /opt/cursorcui/debs/*.deb
+    ) < /dev/null >> "$LOG" 2>&1 9>&- &
+    local pid=$! total c u; total=$(ls /opt/cursorcui/debs/*.deb | wc -l)
+    while kill -0 $pid 2>/dev/null; do
+      c=$(grep -c '^Setting up' "$LOG"); u=$(grep -c '^Unpacking' "$LOG")
+      printf '\r  %3d%% ' $(( (c + u) * 50 / total > 99 ? 99 : (c + u) * 50 / total ))
+      sleep 1
+    done
+    if wait $pid; then
+      printf '\r  %s완료%s   \n' "$g" "$n"; touch "$DONE"; rm -rf /opt/cursorcui/debs
+    else
+      printf '\r  %s실패%s   \n' "$r" "$n"; tail -n 15 "$LOG"
+      flock -u 9; return 1
+    fi
+  fi
+  flock -u 9; exec 9>&-
+}
+
+find_cli() { CLI=$(command -v agent || command -v cursor-agent); }
+
+setup_cli() {
+  find_cli && return 0
+  echo; echo "${b}Cursor CLI 를 공식 사이트(cursor.com)에서 받는 중이에요${n}"
+  curl -fsSL --retry 2 --connect-timeout 20 https://cursor.com/install -o /tmp/cursor-install.sh && bash /tmp/cursor-install.sh
+  rm -f /tmp/cursor-install.sh; hash -r
+  find_cli && return 0
+  echo "${r}설치하지 못했어요. 인터넷 연결을 확인해 주세요.${n}"; return 1
+}
+
+clone_repo() {
+  [ -n "$CURSORCUI_CLONE" ] || return 0
+  cd /root/workspace || return 1
+  local name; name=$(basename "${CURSORCUI_CLONE%/}" .git)
+  [ -d "$name" ] || git clone -- "$CURSORCUI_CLONE" "$name" || return 1
+  CURSORCUI_DIR=/root/workspace/$name; unset CURSORCUI_CLONE
+}
+
+while true; do
+  if setup_packages && setup_cli && clone_repo; then
+    mkdir -p "$CURSORCUI_DIR"; cd "$CURSORCUI_DIR" || cd /root/workspace
+    "$CLI" "$@"; rc=$?
+    echo; echo "${d}Cursor 가 끝났어요 (코드 $rc).${n}"
+  fi
+  while true; do
+    printf '%s[Enter]%s 다시 시작   %s[l]%s 로그인   %s[s]%s 셸   %s[q]%s 탭 닫기 > ' "$b" "$n" "$b" "$n" "$b" "$n" "$b" "$n"
+    read -r a || exit 0
+    case $a in
+      "") echo; break ;;
+      l|L) find_cli && "$CLI" login ;;
+      s|S) exec bash -l ;;
+      q|Q) exit 0 ;;
+    esac
+  done
+done

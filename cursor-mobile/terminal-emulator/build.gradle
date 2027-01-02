@@ -1,0 +1,15 @@
+// Termux terminal-emulator (Apache-2.0). 출처와 커밋은 ../NOTICE.md 참고.
+plugins { id 'com.android.library' }
+android {
+    namespace 'com.termux.emulator'
+    compileSdk 35
+    ndkVersion '27.2.12479018'
+    defaultConfig {
+        minSdk 26
+        externalNativeBuild { ndkBuild { cFlags '-std=c11', '-Wall', '-Wextra', '-Os', '-fno-stack-protector', '-Wl,--gc-sections' } }
+        ndk { abiFilters 'arm64-v8a', 'x86_64' }
+    }
+    externalNativeBuild { ndkBuild { path 'src/main/jni/Android.mk' } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+dependencies { implementation 'androidx.annotation:annotation:1.9.1' }
